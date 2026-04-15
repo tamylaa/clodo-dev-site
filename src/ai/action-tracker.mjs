@@ -3,7 +3,7 @@
  * Tracks the complete recommendation -> action -> progress -> impact -> closure cycle
  *
  * Lifecycle states:
- *   generated → viewed → acted → completed → [impact measured]
+ *   generated → viewed → acted → completed → verified → [impact measured]
  *                 ↓                               ↓
  *             dismissed                    → feeds learning memory
  *
@@ -13,6 +13,11 @@
 
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { createActionContractEngine } from './action-contract.mjs';
+import {
+  RECOMMENDATION_STATUS,
+  RESOLVED_RECOMMENDATION_STATUSES,
+  RECOMMENDATION_PROOF_COPY,
+} from '../config/recommendation-lifecycle.mjs';
 
 export class ActionTracker {
   constructor(env) {
@@ -24,7 +29,7 @@ export class ActionTracker {
    */
   async trackRecommendationViewed(recommendationId, contactInfo) {
     await this.updateRecommendationStatus(recommendationId, {
-      status: 'viewed',
+      status: RECOMMENDATION_STATUS.VIEWED,
       viewedAt: new Date().toISOString(),
       viewedBy: contactInfo,
     });
@@ -35,7 +40,7 @@ export class ActionTracker {
    */
   async trackActionTaken(recommendationId, actionData) {
     const update = {
-      status: 'acted',
+      status: RECOMMENDATION_STATUS.ACTED,
       actedAt: new Date().toISOString(),
       actionDetails: actionData,
       actionType: actionData && actionData.type,
@@ -82,7 +87,7 @@ export class ActionTracker {
    */
   async trackActionCompleted(recommendationId, completionData) {
     await this.updateRecommendationStatus(recommendationId, {
-      status: 'completed',
+      status: RECOMMENDATION_STATUS.COMPLETED,
       completedAt: new Date().toISOString(),
       completionDetails: completionData,
     });
@@ -109,18 +114,22 @@ export class ActionTracker {
     // Build timeline from lifecycle events
     const timeline = [];
     if (rec.generatedAt) {
-      timeline.push({ event: 'generated', at: rec.generatedAt, label: 'Recommendation created' });
+      timeline.push({
+        event: RECOMMENDATION_STATUS.GENERATED,
+        at: rec.generatedAt,
+        label: 'Recommendation created',
+      });
     }
     if (rec.viewedAt) {
       timeline.push({
-        event: 'viewed',
+        event: RECOMMENDATION_STATUS.VIEWED,
         at: rec.viewedAt,
         label: 'Viewed by ' + (rec.viewedBy || 'user'),
       });
     }
     if (rec.actedAt) {
       timeline.push({
-        event: 'started',
+        event: RECOMMENDATION_STATUS.ACTED,
         at: rec.actedAt,
         label: rec.actionDescription || 'Work started',
       });
@@ -130,14 +139,21 @@ export class ActionTracker {
     }
     if (rec.completedAt) {
       timeline.push({
-        event: 'completed',
+        event: RECOMMENDATION_STATUS.COMPLETED,
         at: rec.completedAt,
         label: rec.completionDetails?.notes || 'Marked complete',
       });
     }
+    if (rec.verifiedAt) {
+      timeline.push({
+        event: RECOMMENDATION_STATUS.VERIFIED,
+        at: rec.verifiedAt,
+        label: rec.verification?.summary || RECOMMENDATION_PROOF_COPY.VERIFIED_TIMELINE_DETAIL,
+      });
+    }
     if (rec.dismissedAt) {
       timeline.push({
-        event: 'dismissed',
+        event: RECOMMENDATION_STATUS.DISMISSED,
         at: rec.dismissedAt,
         label: 'Dismissed: ' + (rec.reason || 'no reason'),
       });
@@ -155,7 +171,10 @@ export class ActionTracker {
     // Calculate age and staleness
     const ageMs = Date.now() - new Date(rec.generatedAt || Date.now()).getTime();
     const ageDays = Math.floor(ageMs / TTL_MS.ONE_DAY);
-    const isStale = (rec.status === 'generated' || rec.status === 'viewed') && ageDays > 14;
+    const isStale =
+      (rec.status === RECOMMENDATION_STATUS.GENERATED ||
+        rec.status === RECOMMENDATION_STATUS.VIEWED) &&
+      ageDays > 14;
 
     return {
       ...rec,
@@ -193,9 +212,13 @@ export class ActionTracker {
         let updated = false;
         for (const rec of batch.recommendations) {
           checked++;
-          if ((rec.status === 'generated' || rec.status === 'viewed') && rec.generatedAt) {
+          if (
+            (rec.status === RECOMMENDATION_STATUS.GENERATED ||
+              rec.status === RECOMMENDATION_STATUS.VIEWED) &&
+            rec.generatedAt
+          ) {
             if (new Date(rec.generatedAt) < cutoff) {
-              rec.status = 'expired';
+              rec.status = RECOMMENDATION_STATUS.EXPIRED;
               rec.expiredAt = new Date().toISOString();
               rec.reason = `Auto-expired after ${maxAgeDays} days without action`;
               expired++;
@@ -207,7 +230,7 @@ export class ActionTracker {
         if (updated) {
           // Update batch status if all recs are resolved
           const allResolved = batch.recommendations.every((r) =>
-            ['completed', 'dismissed', 'expired'].includes(r.status)
+            RESOLVED_RECOMMENDATION_STATUSES.includes(r.status)
           );
           if (allResolved) {
             batch.status = 'resolved';
@@ -277,7 +300,7 @@ export class ActionTracker {
         const batch = await this.env.KV_HISTORY.get(key.name, 'json');
         if (batch && batch.status === 'active') {
           for (const rec of batch.recommendations) {
-            if (rec.status !== 'completed' && rec.status !== 'dismissed') {
+            if (!RESOLVED_RECOMMENDATION_STATUSES.includes(rec.status)) {
               recommendations.push({
                 ...rec,
                 batchId: batch.id,
@@ -348,6 +371,12 @@ export class ActionTracker {
               ...updates,
             };
 
+            batch.status = batch.recommendations.every((r) =>
+              RESOLVED_RECOMMENDATION_STATUSES.includes(r.status)
+            )
+              ? 'resolved'
+              : 'active';
+
             // Save updated batch
             await this.env.KV_HISTORY.put(key.name, JSON.stringify(batch), {
               expirationTtl: TTL.PROGRESS_HISTORY,
@@ -367,7 +396,7 @@ export class ActionTracker {
             {
               id: recommendationId,
               title: updates.title || recommendationId,
-              status: 'generated',
+              status: RECOMMENDATION_STATUS.GENERATED,
               generatedAt: new Date().toISOString(),
               source: 'computed-insight',
               ...updates,

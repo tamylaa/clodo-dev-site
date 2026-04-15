@@ -99,7 +99,9 @@ export function getRankedSummary(ranked) {
   const activeCount = ranked.filter(
     (p) => p.status === 'acted' || p.status === 'in-progress'
   ).length;
-  const completedCount = ranked.filter((p) => p.status === 'completed').length;
+  const completedCount = ranked.filter(
+    (p) => p.status === 'completed' || p.status === 'verified'
+  ).length;
   const readyCount = ranked.filter(
     (p) => !p.status || p.status === 'generated' || p.status === 'not-started'
   ).length;

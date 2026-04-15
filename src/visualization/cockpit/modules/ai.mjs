@@ -290,7 +290,7 @@ export function getAICode() {
           opportunities: D.opportunities,
 
           // Completed tasks and action items (derived from ranked)
-          completedTasks: (D.ranked || []).filter(function(r) { return r.status === 'completed'; }),
+          completedTasks: (D.ranked || []).filter(function(r) { return r.status === 'completed' || r.status === 'verified'; }),
           actionItems: D.ranked,
 
           // Recent forecasts and predictions

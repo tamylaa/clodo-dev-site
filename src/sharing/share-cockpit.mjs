@@ -492,7 +492,7 @@ function buildShareBanner(share, brand) {
   let helperText = '';
   if (isCollaborator && hasActionScope) {
     helperText =
-      '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">You can view task details and mark tasks as done when completed.</div>';
+      '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">You can view task details and mark tasks as completed. Proof validation is then handled in the owner cockpit.</div>';
   } else if (hasActionScope) {
     helperText =
       '<div style="font-size:12px;color:var(--text-tertiary,#94a3b8);margin-top:4px;">Review the task details below. Contact the owner to discuss next steps.</div>';

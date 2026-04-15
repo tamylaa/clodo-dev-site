@@ -266,7 +266,7 @@ export const OPENAPI_SPEC = {
         type: 'object',
         properties: {
           insightId: { type: 'string' },
-          action: { type: 'string', enum: ['start', 'complete', 'dismiss', 'snooze'] },
+          action: { type: 'string', enum: ['start', 'complete', 'verify', 'dismiss', 'snooze'] },
           notes: { type: 'string' },
         },
         required: ['insightId', 'action'],
@@ -1230,7 +1230,7 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Actions'],
         summary: 'Update action status (v1)',
-        description: 'Mark insight as started/complete/dismissed/snoozed. Returns envelope.',
+        description: 'Mark insight as started/completed/verified/dismissed/snoozed. Returns envelope.',
         operationId: 'v1UpdateActionStatus',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {

@@ -4,7 +4,7 @@ import { createActionTracker } from '../../src/ai/action-tracker.mjs';
 
 /**
  * Tests for the complete Recommendation Lifecycle:
- *   Generate → View → Start (Act) → Progress → Complete → Impact Measured → Learning Memory
+ *   Generate → View → Start (Act) → Progress → Complete → Verify → Impact Measured → Learning Memory
  *                        ↓
  *                     Dismiss / Expire
  */
@@ -48,7 +48,7 @@ describe('Recommendation Lifecycle', () => {
     tracker = createActionTracker(env);
   });
 
-  describe('Full cycle: Generate → View → Act → Progress → Complete', () => {
+  describe('Full cycle: Generate → View → Act → Progress → Complete → Verify', () => {
     it('should progress through the full lifecycle', async () => {
       const rec = makeRec();
       const batch = makeBatch([rec]);
@@ -83,16 +83,26 @@ describe('Recommendation Lifecycle', () => {
       expect(updated.progressNotes[0].text).toBe('Updated homepage meta description');
       expect(updated.progressNotes[1].text).toBe('Updated blog meta descriptions');
 
-      // 4. Acted → Completed (closes the loop)
+      // 4. Acted → Completed (operator says work is done)
       await tracker.trackActionCompleted(rec.id, { notes: 'All pages updated' });
       stored = await env.KV_HISTORY.get(`recommendations:${batch.id}`, 'json');
       updated = stored.recommendations.find(r => r.id === rec.id);
       expect(updated.status).toBe('completed');
       expect(updated.completedAt).toBeTruthy();
 
-      // 5. Verify it no longer appears in active recommendations
+      // 5. Completed recommendations remain active until proof verification closes them
       const active = await tracker.getActiveRecommendations();
-      expect(active.find(r => r.id === rec.id)).toBeUndefined();
+      expect(active.find(r => r.id === rec.id)).toBeTruthy();
+
+      // 6. Proof verification closes the recommendation
+      await tracker.updateRecommendationStatus(rec.id, {
+        status: 'verified',
+        verifiedAt: new Date().toISOString(),
+        verification: { passed: true, summary: 'Proof checks passed' }
+      });
+
+      const activeAfterVerify = await tracker.getActiveRecommendations();
+      expect(activeAfterVerify.find(r => r.id === rec.id)).toBeUndefined();
     });
   });
 
@@ -227,7 +237,11 @@ describe('Recommendation Lifecycle', () => {
         generatedAt: new Date(Date.now() - 86400000 * 25).toISOString(),
         status: 'generated'
       });
-      const rec2 = makeRec({ status: 'completed', completedAt: new Date().toISOString() });
+      const rec2 = makeRec({
+        status: 'verified',
+        completedAt: new Date().toISOString(),
+        verifiedAt: new Date().toISOString(),
+      });
 
       const batch = makeBatch([rec1, rec2]);
       await seedBatch(env, batch);
@@ -258,6 +272,11 @@ describe('Recommendation Lifecycle', () => {
       await tracker.trackActionTaken(rec1.id, { type: 'manual', description: 'Working on it' });
       await tracker.addProgressNote(rec1.id, 'Draft ready');
       await tracker.trackActionCompleted(rec1.id, { notes: 'Done' });
+      await tracker.updateRecommendationStatus(rec1.id, {
+        status: 'verified',
+        verifiedAt: new Date().toISOString(),
+        verification: { passed: true, summary: 'Proof checks passed' }
+      });
 
       // rec2: dismissed
       await tracker.updateRecommendationStatus(rec2.id, {
@@ -269,7 +288,7 @@ describe('Recommendation Lifecycle', () => {
       // rec3: just viewed, still active
 
       const stored = await env.KV_HISTORY.get(`recommendations:${batch.id}`, 'json');
-      expect(stored.recommendations.find(r => r.id === rec1.id).status).toBe('completed');
+      expect(stored.recommendations.find(r => r.id === rec1.id).status).toBe('verified');
       expect(stored.recommendations.find(r => r.id === rec2.id).status).toBe('dismissed');
       expect(stored.recommendations.find(r => r.id === rec3.id).status).toBe('generated');
 
@@ -418,13 +437,18 @@ describe('Recommendation Lifecycle', () => {
       // Act on two computed insights
       await tracker.trackActionTaken('insight-a', { type: 'manual', title: 'Insight A' });
       await tracker.trackActionCompleted('insight-a', { notes: 'Done' });
+      await tracker.updateRecommendationStatus('insight-a', {
+        status: 'verified',
+        verifiedAt: new Date().toISOString(),
+        verification: { passed: true, summary: 'Proof checks passed' }
+      });
 
       await tracker.trackActionTaken('insight-b', { type: 'manual', title: 'Insight B' });
 
       // Check active recommendations
       const active = await tracker.getActiveRecommendations();
       expect(active.find(r => r.id === 'insight-b')).toBeTruthy();
-      expect(active.find(r => r.id === 'insight-a')).toBeUndefined(); // completed
+      expect(active.find(r => r.id === 'insight-a')).toBeUndefined(); // verified
     });
   });
 });

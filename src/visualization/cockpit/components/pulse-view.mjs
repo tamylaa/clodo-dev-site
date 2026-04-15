@@ -932,7 +932,7 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
 
   const candidates = ranked.filter((r) => {
     // Exclude completed/dismissed
-    if (r.status === 'completed' || r.status === 'dismissed') {
+    if (r.status === 'completed' || r.status === 'verified' || r.status === 'dismissed' || r.status === 'expired') {
       return false;
     }
     // Exclude tasks with very long effort (multi-week or month)

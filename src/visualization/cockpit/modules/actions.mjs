@@ -184,7 +184,7 @@ export function getActionsModule() {
             stepStates = pg.stepStates;
           }
           var pages = priority.pageDetails || [];
-          while (currentPageIndex < pages.length && pg.pages && pg.pages[currentPageIndex] && pg.pages[currentPageIndex].status === 'completed') {
+          while (currentPageIndex < pages.length && pg.pages && pg.pages[currentPageIndex] && (pg.pages[currentPageIndex].status === 'completed' || pg.pages[currentPageIndex].status === 'verified')) {
             currentPageIndex++;
           }
         } else {
@@ -634,7 +634,7 @@ export function getActionsModule() {
     modal.className = 'completion-modal';
 
     // Count completed tasks for streak display
-    var completedCount = ranked ? ranked.filter(function(p) { return p.status === 'completed'; }).length : 1;
+    var completedCount = ranked ? ranked.filter(function(p) { return p.status === 'completed' || p.status === 'verified'; }).length : 1;
     var streakEmoji = completedCount >= 5 ? '🔥' : completedCount >= 3 ? '⚡' : '🎯';
 
     // Determine projected impact from current priority data
@@ -725,7 +725,7 @@ export function getActionsModule() {
     // since ranked is computed client-side from the consolidated data
     if (ranked && ranked.length > 0) {
       var nextPriority = ranked.find(function(p) {
-        return p.status !== 'completed' && p.status !== 'dismissed';
+        return p.status !== 'completed' && p.status !== 'verified' && p.status !== 'dismissed' && p.status !== 'expired';
       });
       
       if (nextPriority) {
@@ -797,7 +797,7 @@ export function getActionsModule() {
 
     ranked.forEach(function(r) {
       if (r.id === priority.id) return;
-      if (r.status === 'completed' || r.status === 'dismissed') return;
+      if (r.status === 'completed' || r.status === 'verified' || r.status === 'dismissed' || r.status === 'expired') return;
       var catMatch = category && r.category === category;
       var titleMatch = priority.title && r.title && (
         r.title.toLowerCase().indexOf(priority.title.toLowerCase().split(' ').slice(0, 3).join(' ')) >= 0 ||
@@ -845,7 +845,7 @@ export function getActionsModule() {
     if (card) {
       card.setAttribute('data-status', newStatus);
       var btn = card.querySelector('.mc-start');
-      if (btn && newStatus === 'completed') {
+      if (btn && (newStatus === 'completed' || newStatus === 'verified')) {
         btn.textContent = 'Done';
       } else if (btn && (newStatus === 'acted' || newStatus === 'in-progress')) {
         btn.textContent = 'Resume →';
@@ -857,7 +857,7 @@ export function getActionsModule() {
       var startBtn = row.querySelector('.fl-start button');
       if (startBtn && startBtn.getAttribute('onclick') && startBtn.getAttribute('onclick').indexOf(taskId) >= 0) {
         row.setAttribute('data-status', newStatus);
-        if (newStatus === 'completed') {
+        if (newStatus === 'completed' || newStatus === 'verified') {
           startBtn.textContent = 'Done';
         } else if (newStatus === 'acted' || newStatus === 'in-progress') {
           startBtn.textContent = 'Resume';

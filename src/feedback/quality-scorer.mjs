@@ -11,6 +11,18 @@
  * the adaptive AI prompting system (Phase 5.3).
  */
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { RECOMMENDATION_STATUS } from '../config/recommendation-lifecycle.mjs';
+
+const ACTIONED_RECOMMENDATION_STATUSES = [
+  RECOMMENDATION_STATUS.ACTED,
+  RECOMMENDATION_STATUS.COMPLETED,
+  RECOMMENDATION_STATUS.VERIFIED,
+];
+const COMPLETED_RECOMMENDATION_STATUSES = [
+  RECOMMENDATION_STATUS.COMPLETED,
+  RECOMMENDATION_STATUS.VERIFIED,
+];
+
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -148,13 +160,18 @@ function computeLifecycleStats(batches) {
   }
 
   const viewed = allRecs.filter(
-    (r) => r.viewedAt || r.status === 'viewed' || r.status === 'acted' || r.status === 'completed'
+    (r) =>
+      r.viewedAt ||
+      r.status === RECOMMENDATION_STATUS.VIEWED ||
+      ACTIONED_RECOMMENDATION_STATUSES.includes(r.status)
   ).length;
   const acted = allRecs.filter(
-    (r) => r.actedAt || r.status === 'acted' || r.status === 'completed'
+    (r) => r.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(r.status)
   ).length;
-  const completed = allRecs.filter((r) => r.completedAt || r.status === 'completed').length;
-  const dismissed = allRecs.filter((r) => r.status === 'dismissed').length;
+  const completed = allRecs.filter(
+    (r) => r.completedAt || COMPLETED_RECOMMENDATION_STATUSES.includes(r.status)
+  ).length;
+  const dismissed = allRecs.filter((r) => r.status === RECOMMENDATION_STATUS.DISMISSED).length;
   const ignored = total - viewed - dismissed;
 
   // Average time-to-action (for recs that were acted on)
@@ -219,10 +236,10 @@ function computeEffectivenessStats(batches, impacts) {
     }
     const c = categories[cat];
     c.total++;
-    if (rec.actedAt || rec.status === 'acted' || rec.status === 'completed') {
+    if (rec.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(rec.status)) {
       c.acted++;
     }
-    if (rec.completedAt || rec.status === 'completed') {
+    if (rec.completedAt || COMPLETED_RECOMMENDATION_STATUSES.includes(rec.status)) {
       c.completed++;
     }
 
@@ -280,12 +297,13 @@ function computePriorityCalibration(batches, impacts) {
 
     priorities[pri] = {
       total: recs.length,
-      acted: recs.filter((r) => r.actedAt || r.status === 'acted' || r.status === 'completed')
+      acted: recs.filter((r) => r.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(r.status))
         .length,
       measured: measuredRecs.length,
       successful: successfulRecs.length,
       actionRate: pct(
-        recs.filter((r) => r.actedAt || r.status === 'acted' || r.status === 'completed').length,
+        recs.filter((r) => r.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(r.status))
+          .length,
         recs.length
       ),
       successRate:

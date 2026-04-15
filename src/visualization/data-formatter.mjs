@@ -499,8 +499,8 @@ export function formatImpactTimeline(recommendationBatches, options = {}) {
 
   const stats = {
     total: entries.length,
-    acted: entries.filter((e) => e.status === 'acted' || e.status === 'completed').length,
-    completed: entries.filter((e) => e.status === 'completed').length,
+    acted: entries.filter((e) => ['acted', 'completed', 'verified'].includes(e.status)).length,
+    completed: entries.filter((e) => ['completed', 'verified'].includes(e.status)).length,
     withImpact: entries.filter((e) => e.impact).length,
   };
 
@@ -534,6 +534,8 @@ function getStatusIcon(status) {
       return '⚡';
     case 'completed':
       return '✅';
+    case 'verified':
+      return '🧪';
     default:
       return '📋';
   }

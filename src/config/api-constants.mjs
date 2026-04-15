@@ -266,6 +266,7 @@ export const ACTION_ROUTES = Object.freeze({
   BASE: _ACTION_BASE,
   START: `${_ACTION_BASE}/start/`,
   COMPLETE: `${_ACTION_BASE}/complete/`,
+  VERIFY: `${_ACTION_BASE}/verify/`,
   DISMISS: `${_ACTION_BASE}/dismiss/`,
   PROGRESS: `${_ACTION_BASE}/progress/`,
   PROGRESS_STATE: `${_ACTION_BASE}/progress-state/`,

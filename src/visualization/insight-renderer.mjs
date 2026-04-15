@@ -4,6 +4,22 @@
  */
 
 import { escHtml } from './section-renderers.mjs';
+import {
+  RECOMMENDATION_STATUS,
+  RECOMMENDATION_STATUS_ICONS,
+  RECOMMENDATION_STATUS_LABELS,
+} from '../config/recommendation-lifecycle.mjs';
+
+const DONE_RECOMMENDATION_STATUSES = new Set([
+  RECOMMENDATION_STATUS.COMPLETED,
+  RECOMMENDATION_STATUS.VERIFIED,
+]);
+
+function getRecommendationStatusBadge(status = RECOMMENDATION_STATUS.GENERATED) {
+  const icon = RECOMMENDATION_STATUS_ICONS[status] || RECOMMENDATION_STATUS_ICONS.generated;
+  const label = RECOMMENDATION_STATUS_LABELS[status] || RECOMMENDATION_STATUS_LABELS.generated;
+  return `${icon} ${label}`;
+}
 
 /**
  * Render computed insights as HTML cards with per-page progress tracking.
@@ -16,16 +32,9 @@ export function renderComputedInsights(insights, recStatusMap) {
   return insights
     .map((insight) => {
       const status = recStatusMap.get(insight.id);
-      const effectiveStatus = status?.status || 'generated';
+      const effectiveStatus = status?.status || RECOMMENDATION_STATUS.GENERATED;
       const statusClass = `rec-status-${effectiveStatus}`;
-      const statusLabel =
-        effectiveStatus === 'completed'
-          ? '✅ Completed'
-          : effectiveStatus === 'acted'
-            ? '🔧 In Progress'
-            : effectiveStatus === 'dismissed'
-              ? '⏭ Dismissed'
-              : '🆕 New';
+      const statusLabel = getRecommendationStatusBadge(effectiveStatus);
 
       const hasPageDetails = insight.pageDetails && insight.pageDetails.length > 0;
 
@@ -56,12 +65,12 @@ export function renderComputedInsights(insights, recStatusMap) {
         let dismissedCount = 0;
         for (let i = 0; i < pageCount; i++) {
           const subId = `${insight.id}::page-${i}`;
-          const subStatus = recStatusMap.get(subId)?.status || 'generated';
-          if (subStatus === 'completed') {
+          const subStatus = recStatusMap.get(subId)?.status || RECOMMENDATION_STATUS.GENERATED;
+          if (DONE_RECOMMENDATION_STATUSES.has(subStatus)) {
             doneCount++;
-          } else if (subStatus === 'acted') {
+          } else if (subStatus === RECOMMENDATION_STATUS.ACTED) {
             inProgressCount++;
-          } else if (subStatus === 'dismissed') {
+          } else if (subStatus === RECOMMENDATION_STATUS.DISMISSED) {
             dismissedCount++;
           }
         }
@@ -113,23 +122,31 @@ function renderInsightLifecycleBar(insightId, effectiveStatus, status) {
   return `
     <div class="rec-lifecycle-bar">
       ${
-        effectiveStatus === 'generated' || effectiveStatus === 'viewed'
+        effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
+        effectiveStatus === RECOMMENDATION_STATUS.VIEWED
           ? `
         <button class="rec-btn rec-btn-start" onclick="recAction('start', '${insightId}', this)">🚀 Start Working</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${insightId}', this)">⏭ Dismiss</button>
       `
-          : effectiveStatus === 'acted'
+          : effectiveStatus === RECOMMENDATION_STATUS.ACTED
             ? `
         <button class="rec-btn rec-btn-progress" onclick="recAddNote('${insightId}', this)">📝 Add Note</button>
+        <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4" onclick="recAction('verify', '${insightId}', this)">🧪 Verify & Close</button>
         <button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${insightId}', this)">✅ Mark Complete</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${insightId}', this)">⏭ Dismiss</button>
       `
-            : effectiveStatus === 'completed'
+            : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
               ? `
+        <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4;cursor:pointer" onclick="recAction('verify', '${insightId}', this)">🧪 Run Proof Check</button>
         <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${insightId}', this)">📊 View Impact</button>
         <span style="font-size: 0.8rem; color: var(--text-light);">🎯 Impact measured at 7, 14, 28 days</span>
       `
-              : effectiveStatus === 'dismissed'
+              : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
+                ? `
+        <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${insightId}', this)">📊 View Proof</button>
+        <span style="font-size: 0.8rem; color: var(--text-light);">✅ Closure proof validated</span>
+      `
+              : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
                 ? `
         <span style="font-size: 0.8rem; color: var(--text-light);">Dismissed: ${escHtml(status?.reason || 'not specified')}</span>
       `
@@ -178,11 +195,11 @@ export function renderPageDetailCards(pageDetails, insightId, recStatusMap) {
       ${pageDetails
         .map((pd, idx) => {
           const subId = `${insightId}::page-${idx}`;
-          const subStatus = recStatusMap.get(subId)?.status || 'generated';
+          const subStatus = recStatusMap.get(subId)?.status || RECOMMENDATION_STATUS.GENERATED;
           const subStatusData = recStatusMap.get(subId);
-          const isDone = subStatus === 'completed';
-          const isDismissed = subStatus === 'dismissed';
-          const isInProgress = subStatus === 'acted';
+          const isDone = DONE_RECOMMENDATION_STATUSES.has(subStatus);
+          const isDismissed = subStatus === RECOMMENDATION_STATUS.DISMISSED;
+          const isInProgress = subStatus === RECOMMENDATION_STATUS.ACTED;
           const statusIcon = isDone ? '✅' : isDismissed ? '⏭' : isInProgress ? '🔧' : '⬜';
           const doneClass = isDone ? ' page-rec-done' : isDismissed ? ' page-rec-dismissed' : '';
 
@@ -399,25 +416,33 @@ function renderBeforeAfterDescription(pd) {
 function renderPageLifecycleBar(subId, subStatus, subStatusData) {
   const subIdEsc = subId.replace(/'/g, "\\'");
 
-  if (subStatus === 'generated' || subStatus === 'viewed') {
+  if (
+    subStatus === RECOMMENDATION_STATUS.GENERATED ||
+    subStatus === RECOMMENDATION_STATUS.VIEWED
+  ) {
     return `
       <div class="rec-lifecycle-bar">
         <button class="rec-btn rec-btn-start" onclick="recAction('start', '${subIdEsc}', this)">🚀 Start Working</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${subIdEsc}', this)">⏭ Skip This Page</button>
       </div>`;
-  } else if (subStatus === 'acted') {
+  } else if (subStatus === RECOMMENDATION_STATUS.ACTED) {
     return `
       <div class="rec-lifecycle-bar">
         <button class="rec-btn rec-btn-progress" onclick="recAddNote('${subIdEsc}', this)">📝 Add Note</button>
         <button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${subIdEsc}', this)">✅ Mark Done</button>
         <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${subIdEsc}', this)">⏭ Skip</button>
       </div>`;
-  } else if (subStatus === 'completed') {
+  } else if (subStatus === RECOMMENDATION_STATUS.COMPLETED) {
     return `
       <div class="rec-lifecycle-bar">
         <span style="font-size:0.85rem;color:#15803d">✅ Completed — impact will be measured automatically</span>
       </div>`;
-  } else if (subStatus === 'dismissed') {
+  } else if (subStatus === RECOMMENDATION_STATUS.VERIFIED) {
+    return `
+      <div class="rec-lifecycle-bar">
+        <span style="font-size:0.85rem;color:#15803d">✅ Proof verified — closure validated</span>
+      </div>`;
+  } else if (subStatus === RECOMMENDATION_STATUS.DISMISSED) {
     return `
       <div class="rec-lifecycle-bar">
         <span style="font-size:0.85rem;color:var(--text-light)">⏭ Skipped: ${escHtml(subStatusData?.reason || '')}</span>
@@ -438,16 +463,9 @@ export function renderAIRecommendations(recommendations, recStatusMap) {
   return recommendations
     .map((rec) => {
       const status = recStatusMap.get(rec.id);
-      const effectiveStatus = status?.status || 'generated';
+      const effectiveStatus = status?.status || RECOMMENDATION_STATUS.GENERATED;
       const statusClass = `rec-status-${effectiveStatus}`;
-      const statusLabel =
-        effectiveStatus === 'completed'
-          ? '✅ Completed'
-          : effectiveStatus === 'acted'
-            ? '🔧 In Progress'
-            : effectiveStatus === 'dismissed'
-              ? '⏭ Dismissed'
-              : '🆕 New';
+      const statusLabel = getRecommendationStatusBadge(effectiveStatus);
 
       // Try to render page-specific details if the AI returned them
       const affectedPages = rec.affectedPages || [];
@@ -535,23 +553,31 @@ export function renderAIRecommendations(recommendations, recStatusMap) {
         }
         <div class="rec-lifecycle-bar">
           ${
-            effectiveStatus === 'generated' || effectiveStatus === 'viewed'
+            effectiveStatus === RECOMMENDATION_STATUS.GENERATED ||
+            effectiveStatus === RECOMMENDATION_STATUS.VIEWED
               ? `
             <button class="rec-btn rec-btn-start" onclick="recAction('start', '${rec.id}', this)">🚀 Start Working</button>
             <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${rec.id}', this)">⏭ Dismiss</button>
           `
-              : effectiveStatus === 'acted'
+              : effectiveStatus === RECOMMENDATION_STATUS.ACTED
                 ? `
             <button class="rec-btn rec-btn-progress" onclick="recAddNote('${rec.id}', this)">📝 Add Note</button>
+            <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4" onclick="recAction('verify', '${rec.id}', this)">🧪 Verify & Close</button>
             <button class="rec-btn rec-btn-complete" onclick="recAction('complete', '${rec.id}', this)">✅ Mark Complete</button>
             <button class="rec-btn rec-btn-dismiss" onclick="recAction('dismiss', '${rec.id}', this)">⏭ Dismiss</button>
           `
-                : effectiveStatus === 'completed'
+                : effectiveStatus === RECOMMENDATION_STATUS.COMPLETED
                   ? `
+            <button class="rec-btn" style="background:#ecfeff;color:#0f766e;border-color:#99f6e4;cursor:pointer" onclick="recAction('verify', '${rec.id}', this)">🧪 Run Proof Check</button>
             <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${rec.id}', this)">📊 View Impact</button>
             <span style="font-size: 0.8rem; color: var(--text-light);">🎯 Impact measured at 7, 14, 28 days</span>
           `
-                  : effectiveStatus === 'dismissed'
+                  : effectiveStatus === RECOMMENDATION_STATUS.VERIFIED
+                    ? `
+            <button class="rec-btn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0;cursor:pointer" onclick="viewTimeline('${rec.id}', this)">📊 View Proof</button>
+            <span style="font-size: 0.8rem; color: var(--text-light);">✅ Closure proof validated</span>
+          `
+                    : effectiveStatus === RECOMMENDATION_STATUS.DISMISSED
                     ? `
             <span style="font-size: 0.8rem; color: var(--text-light);">Dismissed: ${escHtml(status?.reason || 'not specified')}</span>
           `

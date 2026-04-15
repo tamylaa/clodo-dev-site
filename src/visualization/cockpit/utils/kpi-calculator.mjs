@@ -52,7 +52,7 @@ export function computeProgress(insights, aiRecs, recStatusMap) {
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     total++;
-    if (status === 'completed') {
+    if (status === 'completed' || status === 'verified') {
       completed++;
     }
     if (status === 'acted' || status === 'in-progress') {
@@ -65,7 +65,7 @@ export function computeProgress(insights, aiRecs, recStatusMap) {
   for (const rec of aiRecs) {
     const status = recStatusMap.get(rec.id)?.status || 'generated';
     total++;
-    if (status === 'completed') {
+    if (status === 'completed' || status === 'verified') {
       completed++;
     }
     if (status === 'acted' || status === 'in-progress') {

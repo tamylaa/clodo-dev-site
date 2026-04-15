@@ -343,7 +343,7 @@ describe('POST /dashboard/actions/complete/:id (full ID)', () => {
     const body = await res.json()
     expect(body.success).toBe(true)
     expect(body.status).toBe('completed')
-    expect(body.message).toContain('Impact will be measured')
+    expect(body.message).toMatch(/impact will be measured/i)
   })
 
   it('should capture fallback baseline at completion if none exists', async () => {
@@ -493,7 +493,7 @@ describe('GET /dashboard/actions/summary', () => {
     expect(body.statusCounts.completed).toBe(1)
     expect(body.statusCounts.dismissed).toBe(1)
     expect(body.totalRecommendations).toBe(5)
-    expect(body.activeRecommendations).toHaveLength(3) // generated + acted
+    expect(body.activeRecommendations).toHaveLength(4) // generated + acted + completed
   })
 
   it('should return quality and effectiveness data', async () => {

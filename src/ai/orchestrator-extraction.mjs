@@ -276,9 +276,14 @@ export async function runImprovementTracking(ctx, extractedData, consolidatedDat
     let completedRecs = [];
     try {
       const { createActionTracker } = await import('./action-tracker.mjs');
+      const { RECOMMENDATION_STATUS } = await import('../config/recommendation-lifecycle.mjs');
       const tracker = createActionTracker(ctx.env);
       const active = await tracker.getActiveRecommendations();
-      completedRecs = (active || []).filter((r) => r.status === 'completed');
+      completedRecs = (active || []).filter(
+        (r) =>
+          r.status === RECOMMENDATION_STATUS.COMPLETED ||
+          r.status === RECOMMENDATION_STATUS.VERIFIED
+      );
     } catch {
       /* no-op — recs linking is optional */
     }

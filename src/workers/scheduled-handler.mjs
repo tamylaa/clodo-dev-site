@@ -32,6 +32,7 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { runDomainAutomationForTenant } from '../tenancy/domain-automation-orchestrator.mjs';
 import { exportAuthAuditLog, postAuthAuditWebhook } from '../tenancy/auth-audit-export.mjs';
 import { SITEMAP_HEALTH_THRESHOLDS } from '../config/analysis-constants.mjs';
+import { RECOMMENDATION_STATUS } from '../config/recommendation-lifecycle.mjs';
 import { fetchSitemapUrls, fetchSitemapHealth } from '../extractors/sitemap-auditor.mjs';
 import { buildPlatformReadiness } from '../insights/platform-readiness-detector.mjs';
 
@@ -1323,7 +1324,11 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
       const batch = await _histGet(key.name, 'json');
       if (batch) {
         for (const rec of batch.recommendations) {
-          if (rec.status === 'completed' && !rec.impactMeasured) {
+          if (
+            [RECOMMENDATION_STATUS.COMPLETED, RECOMMENDATION_STATUS.VERIFIED].includes(
+              rec.status
+            ) && !rec.impactMeasured
+          ) {
             actions.push(rec);
           }
         }

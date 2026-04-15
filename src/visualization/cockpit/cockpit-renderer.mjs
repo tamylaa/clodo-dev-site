@@ -693,7 +693,7 @@ function extractQuickWins(insights, recStatusMap) {
 
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
-    if (status === 'completed' || status === 'dismissed') {
+    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
       continue;
     }
     if (!insight.pageDetails?.length) {

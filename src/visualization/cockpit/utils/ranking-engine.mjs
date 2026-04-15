@@ -36,7 +36,7 @@ export function rankPriorities(
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     // Skip completed/dismissed insights (they appear separately in progress UI)
-    if (status === 'completed' || status === 'dismissed') {
+    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
       continue;
     }
 
@@ -89,7 +89,7 @@ export function rankPriorities(
   for (const rec of aiRecs) {
     const status = recStatusMap.get(rec.id)?.status || 'generated';
     // Skip completed/dismissed
-    if (status === 'completed' || status === 'dismissed') {
+    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
       continue;
     }
 

@@ -18,6 +18,11 @@ import { fetchSitemapUrls, fetchSitemapHealth } from '../extractors/sitemap-audi
 import { buildPlatformReadiness } from '../insights/platform-readiness-detector.mjs';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { ACTION_ROUTES } from '../config/api-constants.mjs';
+import {
+  RECOMMENDATION_STATUS,
+  RECOMMENDATION_PROOF_COPY,
+  RESOLVED_RECOMMENDATION_STATUSES,
+} from '../config/recommendation-lifecycle.mjs';
 import { extractShopifyPlanContext, SHOPIFY_PLAN_LIMITS } from './shopify-plan-context.mjs';
 import { jsonResp as _sharedJsonResp } from '../utils/api-envelope.mjs';
 import { recordPipelineRun, extractDataProof } from '../observability/execution-tracker.mjs';
@@ -108,6 +113,177 @@ function _validateContractPayload(body = {}) {
       baselineMetrics,
       category: body.category || 'general',
     },
+  };
+}
+
+function _looksLikeHttpUrl(value) {
+  if (!value || typeof value !== 'string') {
+    return false;
+  }
+  return /^https?:\/\//i.test(value.trim());
+}
+
+function _uniqueUrls(values = [], max = 8) {
+  const out = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (!_looksLikeHttpUrl(value)) {
+      continue;
+    }
+    const url = value.trim();
+    if (seen.has(url)) {
+      continue;
+    }
+    seen.add(url);
+    out.push(url);
+    if (out.length >= max) {
+      break;
+    }
+  }
+  return out;
+}
+
+function _extractVerificationTargets(rec) {
+  const urls = [];
+  const data = rec?.data || {};
+
+  if (_looksLikeHttpUrl(rec?.url)) {
+    urls.push(rec.url);
+  }
+  if (_looksLikeHttpUrl(rec?.page)) {
+    urls.push(rec.page);
+  }
+
+  const affectedPages = Array.isArray(rec?.affectedPages) ? rec.affectedPages : [];
+  for (const p of affectedPages) {
+    if (typeof p === 'string' && _looksLikeHttpUrl(p)) {
+      urls.push(p);
+    } else if (p && typeof p === 'object') {
+      for (const key of ['url', 'page', 'loc', 'canonical']) {
+        if (_looksLikeHttpUrl(p[key])) {
+          urls.push(p[key]);
+        }
+      }
+    }
+  }
+
+  for (const key of ['examples', 'pages', 'redirectedPages', 'loops', 'longChains']) {
+    const list = Array.isArray(data[key]) ? data[key] : [];
+    for (const item of list) {
+      if (typeof item === 'string' && _looksLikeHttpUrl(item)) {
+        urls.push(item);
+      } else if (item && typeof item === 'object') {
+        for (const k of ['url', 'page', 'loc', 'canonical', 'redirectedTo']) {
+          if (_looksLikeHttpUrl(item[k])) {
+            urls.push(item[k]);
+          }
+        }
+      }
+    }
+  }
+
+  return _uniqueUrls(urls);
+}
+
+async function _probeUrl(url) {
+  try {
+    const head = await fetch(url, {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VisibilityAnalytics-ProofVerifier/1.0)' },
+    });
+    return {
+      url,
+      status: head.status,
+      redirectTo:
+        head.status >= 300 && head.status < 400 ? head.headers.get('location') || null : null,
+      ok: head.status === 200,
+    };
+  } catch {
+    try {
+      const get = await fetch(url, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; VisibilityAnalytics-ProofVerifier/1.0)',
+          Range: 'bytes=0-0',
+        },
+      });
+      return {
+        url,
+        status: get.status,
+        redirectTo:
+          get.status >= 300 && get.status < 400 ? get.headers.get('location') || null : null,
+        ok: get.status === 200,
+      };
+    } catch {
+      return { url, status: 0, redirectTo: null, ok: false };
+    }
+  }
+}
+
+function _normPath(url) {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, '') || '/';
+  } catch {
+    return String(url || '')
+      .split('?')[0]
+      .split('#')[0]
+      .replace(/\/+$/, '') || '/';
+  }
+}
+
+async function _verifyRecommendationProof(rec, env) {
+  const targets = _extractVerificationTargets(rec);
+  const checks = [];
+  for (const u of targets.slice(0, 6)) {
+    checks.push(await _probeUrl(u));
+  }
+
+  let pageIssueChecks = [];
+  try {
+    const contentAudit = await env.KV_ANALYTICS.get('latest-content-audit', 'json');
+    const pages = Array.isArray(contentAudit?.pages) ? contentAudit.pages : [];
+    const targetPaths = new Set(targets.map(_normPath));
+    const recTitle = String(rec?.title || '').toLowerCase();
+
+    for (const page of pages) {
+      const pagePath = _normPath(page.finalUrl || page.url);
+      if (!targetPaths.has(pagePath)) {
+        continue;
+      }
+      const issues = Array.isArray(page.issues) ? page.issues.map((i) => i.type) : [];
+      if (recTitle.includes('canonical') && issues.includes('canonical_points_to_redirect')) {
+        pageIssueChecks.push({ page: page.url, check: 'canonical_points_to_redirect', passed: false });
+      }
+      if (recTitle.includes('hreflang') && issues.includes('hreflang_missing_x_default')) {
+        pageIssueChecks.push({ page: page.url, check: 'hreflang_missing_x_default', passed: false });
+      }
+      if (recTitle.includes('verification') || recTitle.includes('ownership')) {
+        const hasTag = Boolean(page?.elements?.hasGoogleSiteVerification);
+        pageIssueChecks.push({ page: page.url, check: 'google_site_verification_tag', passed: hasTag });
+      }
+    }
+  } catch {
+    pageIssueChecks = [];
+  }
+
+  const failedUrlChecks = checks.filter((c) => !c.ok);
+  const failedIssueChecks = pageIssueChecks.filter((c) => c.passed === false);
+  const hasChecks = checks.length > 0 || pageIssueChecks.length > 0;
+  const passed = hasChecks && failedUrlChecks.length === 0 && failedIssueChecks.length === 0;
+
+  return {
+    verifiedAt: new Date().toISOString(),
+    passed,
+    summary: passed
+      ? 'Proof checks passed: URLs returned HTTP 200 and issue-specific checks show no active blockers.'
+      : 'Proof checks found unresolved blockers. Keep recommendation open and re-run verification after fixes.',
+    checks: {
+      urlChecks: checks,
+      pageIssueChecks,
+    },
+    failedCount: failedUrlChecks.length + failedIssueChecks.length,
   };
 }
 
@@ -405,7 +581,7 @@ export async function handleDashboardActions(request, env, ctx) {
           const progressKey = `page-progress:${parentId}`;
           const existing = (await env.KV_HISTORY.get(progressKey, 'json')) || { pages: {} };
           existing.pages[pageIdx] = {
-            status: 'completed',
+            status: RECOMMENDATION_STATUS.COMPLETED,
             completedAt: new Date().toISOString(),
             notes: body.notes || '',
           };
@@ -427,6 +603,25 @@ export async function handleDashboardActions(request, env, ctx) {
       // Full recommendation completion
       await actionTracker.markActionCompleted(rawId, body.notes || '', new Date().toISOString());
 
+      let verification = null;
+      if (body.verifyProof === true) {
+        const rec = await actionTracker.getRecommendation(rawId);
+        if (rec) {
+          verification = await _verifyRecommendationProof(rec, env);
+          if (verification.passed) {
+            await actionTracker.updateRecommendationStatus(rawId, {
+              status: RECOMMENDATION_STATUS.VERIFIED,
+              verifiedAt: verification.verifiedAt,
+              verification,
+            });
+          } else {
+            await actionTracker.updateRecommendationStatus(rawId, {
+              verification,
+            });
+          }
+        }
+      }
+
       // Phase 5: capture granular baseline for impact attribution (fallback — in case start didn't capture it)
       try {
         const existingBaseline = await env.KV_HISTORY.get(`baseline:${rawId}`, 'json');
@@ -447,9 +642,56 @@ export async function handleDashboardActions(request, env, ctx) {
       return new Response(
         JSON.stringify({
           success: true,
-          status: 'completed',
+          status: verification?.passed
+            ? RECOMMENDATION_STATUS.VERIFIED
+            : RECOMMENDATION_STATUS.COMPLETED,
+          verification,
           message:
-            'Recommendation closed. Impact will be measured automatically at 7, 14, and 28 days.',
+            verification?.passed
+              ? RECOMMENDATION_PROOF_COPY.VERIFIED_MESSAGE
+              : RECOMMENDATION_PROOF_COPY.COMPLETE_MESSAGE,
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    // POST /dashboard/actions/verify/:id — Run proof checks and mark recommendation verified when checks pass
+    if (path.startsWith(ACTION_ROUTES.VERIFY)) {
+      const recId = decodeURIComponent(path.split(ACTION_ROUTES.VERIFY)[1]);
+      const actionTracker = createActionTracker(env);
+      const rec = await actionTracker.getRecommendation(recId);
+      if (!rec) {
+        return new Response(JSON.stringify({ success: false, error: 'Recommendation not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const verification = await _verifyRecommendationProof(rec, env);
+      if (verification.passed) {
+        await actionTracker.updateRecommendationStatus(recId, {
+          status: RECOMMENDATION_STATUS.VERIFIED,
+          verifiedAt: verification.verifiedAt,
+          verification,
+        });
+      } else {
+        await actionTracker.updateRecommendationStatus(recId, {
+          verification,
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          status: verification.passed
+            ? RECOMMENDATION_STATUS.VERIFIED
+            : rec.status || RECOMMENDATION_STATUS.ACTED,
+          verification,
+          message: verification.passed
+            ? RECOMMENDATION_PROOF_COPY.VERIFIED_MESSAGE
+            : RECOMMENDATION_PROOF_COPY.VERIFY_FAILED_MESSAGE,
         }),
         {
           headers: { 'Content-Type': 'application/json' },
@@ -493,11 +735,11 @@ export async function handleDashboardActions(request, env, ctx) {
       }
 
       await actionTracker.updateRecommendationStatus(rawId, {
-        status: 'dismissed',
+        status: RECOMMENDATION_STATUS.DISMISSED,
         dismissedAt: new Date().toISOString(),
         reason: body.reason || 'not_relevant',
       });
-      return new Response(JSON.stringify({ success: true, status: 'dismissed' }), {
+      return new Response(JSON.stringify({ success: true, status: RECOMMENDATION_STATUS.DISMISSED }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }
@@ -572,15 +814,23 @@ export async function handleDashboardActions(request, env, ctx) {
       }
       if (rec.completedAt) {
         timeline.push({
-          type: 'completed',
+          type: RECOMMENDATION_STATUS.COMPLETED,
           timestamp: rec.completedAt,
           label: 'Completed',
           detail: rec.completionNotes || rec.notes,
         });
       }
+      if (rec.verifiedAt) {
+        timeline.push({
+          type: RECOMMENDATION_STATUS.VERIFIED,
+          timestamp: rec.verifiedAt,
+          label: RECOMMENDATION_PROOF_COPY.VERIFIED_TIMELINE_LABEL,
+          detail: rec.verification?.summary || RECOMMENDATION_PROOF_COPY.VERIFIED_TIMELINE_DETAIL,
+        });
+      }
       if (rec.dismissedAt) {
         timeline.push({
-          type: 'dismissed',
+          type: RECOMMENDATION_STATUS.DISMISSED,
           timestamp: rec.dismissedAt,
           label: 'Dismissed',
           detail: rec.dismissReason || rec.reason,
@@ -636,11 +886,12 @@ export async function handleDashboardActions(request, env, ctx) {
           viewed: 0,
           acted: 0,
           completed: 0,
+          verified: 0,
           dismissed: 0,
           expired: 0,
         };
         for (const rec of allRecs) {
-          const s = rec.status || 'generated';
+          const s = rec.status || RECOMMENDATION_STATUS.GENERATED;
           if (statusCounts[s] !== undefined) {
             statusCounts[s]++;
           }
@@ -651,10 +902,12 @@ export async function handleDashboardActions(request, env, ctx) {
             success: true,
             statusCounts,
             totalRecommendations: allRecs.length,
+            completed: statusCounts.completed + statusCounts.verified,
+            ready: statusCounts.generated + statusCounts.viewed,
             quality: quality.status === 'fulfilled' ? quality.value : null,
             effectiveness: effectiveness.status === 'fulfilled' ? effectiveness.value : null,
             activeRecommendations: allRecs.filter(
-              (r) => !['completed', 'dismissed', 'expired'].includes(r.status)
+              (r) => !RESOLVED_RECOMMENDATION_STATUSES.includes(r.status)
             ),
           }),
           {

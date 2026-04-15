@@ -9,6 +9,7 @@
  */
 
 import { TTL_MS } from '../config/ttl.mjs';
+import { shouldSkipRecommendationDuringDedup } from '../config/recommendation-lifecycle.mjs';
 
 // ── Public API ──────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export function deduplicateRecommendations(newRecs, priorBatches = []) {
     }
 
     // Was it acted on or completed?  Skip it — impact measurement handles the rest
-    if (prior.status === 'completed' || prior.status === 'acted') {
+    if (shouldSkipRecommendationDuringDedup(prior.status)) {
       skipped++;
       continue;
     }
