@@ -1,10 +1,16 @@
 import { defineConfig, devices } from '@playwright/test';
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const configDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(configDir, '../..');
+const wranglerConfigPath = path.join(repoRoot, 'config', 'wrangler.toml');
 
 // LOCAL_DEV=1 → target wrangler dev (port 8787) instead of production
 const isLocal = process.env.LOCAL_DEV === '1';
 const BASE_URL = process.env.BASE_URL || (isLocal ? 'http://localhost:8787' : 'https://visibility.clodo.dev');
-const STORAGE_STATE = process.env.STORAGE_STATE || 'tests/e2e/storageState.json';
+const STORAGE_STATE = process.env.STORAGE_STATE || path.join(configDir, 'storageState.json');
 const hasStorageState = fs.existsSync(STORAGE_STATE);
 
 export default defineConfig({
@@ -43,10 +49,10 @@ export default defineConfig({
   // When running locally with wrangler dev, start the server automatically
   ...(isLocal ? {
     webServer: {
-      command: 'npx wrangler dev --config config/wrangler.toml --port 8787',
+      command: `npx wrangler dev --config "${wranglerConfigPath}" --port 8787`,
       url: 'http://localhost:8787',
       reuseExistingServer: !process.env.CI,
-      timeout: 30000,
+      timeout: 60000,
     },
   } : {}),
 });

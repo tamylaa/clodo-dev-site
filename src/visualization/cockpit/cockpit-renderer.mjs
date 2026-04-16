@@ -391,6 +391,32 @@ export function computeCockpitData(analyticsData = {}) {
     tenantInfo.domain ||
     (siteUrl ? new URL(siteUrl).hostname : 'your site');
   const productName = branding.productName || PLATFORM_DEFAULTS.productName;
+  const availableProperties = Array.isArray(tenantInfo.availableProperties)
+    ? tenantInfo.availableProperties
+      .map((property) => {
+        if (!property) {
+          return null;
+        }
+        const rawSiteUrl =
+          typeof property === 'string'
+            ? property
+            : typeof property.siteUrl === 'string'
+              ? property.siteUrl
+              : '';
+        if (!rawSiteUrl) {
+          return null;
+        }
+        const domain =
+          typeof property === 'object' && typeof property.domain === 'string' && property.domain
+            ? property.domain
+            : rawSiteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+        return {
+          siteUrl: rawSiteUrl,
+          domain,
+        };
+      })
+      .filter(Boolean)
+    : [];
 
   const meta = {
     timestamp: (() => {
@@ -408,6 +434,8 @@ export function computeCockpitData(analyticsData = {}) {
     siteDomain,
     siteUrl,
     activePropertyDomain: tenantInfo.selectedPropertyDomain || null,
+    activePropertySiteUrl: tenantInfo.selectedPropertySiteUrl || null,
+    availableProperties,
     operatingMode: operatingMode.mode,
     operatingModeLabel: operatingMode.label,
     operatingModeRationale: operatingMode.rationale,

@@ -367,6 +367,51 @@ describe('_isCacheStale (tested indirectly via background AI enrichment)', () =>
   });
 });
 
+describe('property metadata propagation', () => {
+  it('passes availableProperties and selectedPropertySiteUrl into rendered cockpit data', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'u@t.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue(null);
+
+    const store = new Map();
+    store.set(
+      'user:u@t.com:latest-consolidated',
+      JSON.stringify({
+        data: {
+          summary: { totalClicks: 12, totalImpressions: 120 },
+          metadata: { extractedAt: '2026-04-16T00:00:00.000Z' },
+          gsc: { pages: [{ page: 'https://example.com/' }] },
+        },
+        cachedAt: Date.now(),
+        siteUrl: 'sc-domain:blog.example.com',
+        days: 90,
+      })
+    );
+    store.set('user:u@t.com:selected-site', 'sc-domain:blog.example.com');
+    store.set(
+      'user:u@t.com:available-sites',
+      JSON.stringify([
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:blog.example.com', domain: 'blog.example.com', permissionLevel: 'siteOwner' },
+      ])
+    );
+
+    const env = makeEnv({ KV_ANALYTICS: makeKV(store) });
+    const tenant = makeTenant();
+
+    const resp = await handleUserCockpit(makeRequest('/my'), env, tenant, makeCtx());
+
+    expect(resp.status).toBe(200);
+    expect(mockBuildContracts).toHaveBeenCalled();
+
+    const analyticsData = mockBuildContracts.mock.calls.at(-1)[0];
+    expect(analyticsData.tenantInfo.selectedPropertySiteUrl).toBe('sc-domain:blog.example.com');
+    expect(analyticsData.tenantInfo.availableProperties).toEqual([
+      { siteUrl: 'sc-domain:example.com', domain: 'example.com', permissionLevel: 'siteOwner' },
+      { siteUrl: 'sc-domain:blog.example.com', domain: 'blog.example.com', permissionLevel: 'siteOwner' },
+    ]);
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // 2. handleUserCockpit — Session & Auth branches
 // ═══════════════════════════════════════════════════════════════════════════

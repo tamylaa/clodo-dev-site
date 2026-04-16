@@ -33,50 +33,50 @@ function renderContentBriefCard(brief) {
     </summary>
     <div class="cbc-body">
       <div class="cbc-section">
-        <h4>TARGET KEYWORD</h4>
+        <h4>Target keyword</h4>
         <p>${esc(keyword)}</p>
       </div>
 
       <div class="cbc-section">
-        <h4>SEARCH VOLUME</h4>
+        <h4>Search volume</h4>
         <p>${volume.toLocaleString()} monthly searches</p>
       </div>
 
       <div class="cbc-section">
-        <h4>WHAT'S RANKING ABOVE YOU</h4>
+        <h4>What's ranking above you</h4>
         <ul>
           ${brief.whatsRankingAboveYou?.map((comp) => `<li>${esc(comp)}</li>`).join('') || '<li>Analysis pending - run SERP analysis to see competitors</li>'}
         </ul>
       </div>
 
       <div class="cbc-section">
-        <h4>YOUR ANGLE</h4>
+        <h4>Your angle</h4>
         <p>${esc(brief.yourAngle || "Focus on unique value proposition that competitors don't cover")}</p>
       </div>
 
       <div class="cbc-section">
-        <h4>RECOMMENDED STRUCTURE</h4>
+        <h4>Recommended structure</h4>
         <ol>
           ${brief.recommendedStructure?.map((section) => `<li>${esc(section)}</li>`).join('') || '<li>Structure analysis pending</li>'}
         </ol>
       </div>
 
       <div class="cbc-section">
-        <h4>ENTITY CONNECTIONS</h4>
+        <h4>Entity connections</h4>
         <ul>
           ${brief.entityConnections?.map((entity) => `<li>${esc(entity)}</li>`).join('') || '<li>Entity analysis pending</li>'}
         </ul>
       </div>
 
       <div class="cbc-section">
-        <h4>INTERNAL LINKING OPPORTUNITIES</h4>
+        <h4>Internal linking opportunities</h4>
         <ul>
           ${brief.internalLinkingOpportunities?.map((link) => `<li>${esc(link)}</li>`).join('') || '<li>Internal linking analysis pending</li>'}
         </ul>
       </div>
 
       <div class="cbc-section">
-        <h4>TRAFFIC CEILING</h4>
+        <h4>Traffic ceiling</h4>
         <div class="traffic-ceiling">
           <div class="tc-item">
             <span class="tc-label">Position 5:</span>
@@ -356,6 +356,7 @@ export function buildActionView(d) {
      8. AI Learning detail (full panel, async)
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
+  <div class="view-shell">
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">
 
@@ -702,6 +703,7 @@ export function buildActionView(d) {
       <button class="btn-small action-nav-share" onclick="shareTask(currentPriority?.id, 'json')" title="${t('share.button.copyContextJSON')}" aria-label="${t('share.button.copyContextJSON')}">{ } ${t('share.button.contextLabel')}</button>
       <button class="btn-primary" id="action-done" onclick="actionDonePage(this)">${t('action.doneNextPage')}</button>
     </div>
+  </div>
   </div>
 </main>`;
 }

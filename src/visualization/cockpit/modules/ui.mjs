@@ -6,37 +6,130 @@ export function getUICode() {
   return `
   var MS_PER_DAY = 86400000;
   var pendingNoteCallback = null;
+  var _noteModalLastFocused = null;
+
+  function getNoteModalFocusable() {
+    var modal = getNoteModalEl();
+    if (!modal) return [];
+    return Array.prototype.slice.call(
+      modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function(el) {
+      return el.offsetParent !== null;
+    });
+  }
+
+  function onNoteModalKeydown(e) {
+    var modal = getNoteModalEl();
+    if (!modal || !modal.classList.contains('open')) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      window.closeNoteModal();
+      return;
+    }
+
+    if (e.key !== 'Tab') return;
+
+    var focusable = getNoteModalFocusable();
+    if (!focusable.length) {
+      e.preventDefault();
+      return;
+    }
+
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function getNoteModalEl() {
+    return document.getElementById('note-modal');
+  }
+
+  function getNoteTitleEl() {
+    return document.getElementById('note-modal-title');
+  }
+
+  function getNoteInputEl() {
+    return document.getElementById('note-modal-input') || document.getElementById('note-text');
+  }
 
   window.openNoteModal = function(title, callback) {
-    document.getElementById('note-modal-title').textContent = title || 'Add a note';
-    document.getElementById('note-modal-input').value = '';
-    document.getElementById('note-modal').classList.add('open');
-    document.getElementById('note-modal-input').focus();
+    var titleEl = getNoteTitleEl();
+    var inputEl = getNoteInputEl();
+    var modalEl = getNoteModalEl();
+    _noteModalLastFocused = document.activeElement;
+    if (titleEl) titleEl.textContent = title || 'Add a note';
+    if (inputEl) inputEl.value = '';
+    if (modalEl) {
+      modalEl.classList.add('open');
+      modalEl.style.display = '';
+      document.addEventListener('keydown', onNoteModalKeydown);
+    }
+    if (inputEl) inputEl.focus();
     pendingNoteCallback = callback;
   };
 
   window.closeNoteModal = function() {
-    document.getElementById('note-modal').classList.remove('open');
+    var modalEl = getNoteModalEl();
+    if (modalEl) {
+      modalEl.classList.remove('open');
+      modalEl.style.display = 'none';
+    }
+    document.removeEventListener('keydown', onNoteModalKeydown);
+    if (_noteModalLastFocused && typeof _noteModalLastFocused.focus === 'function') {
+      _noteModalLastFocused.focus();
+    }
+    _noteModalLastFocused = null;
     pendingNoteCallback = null;
   };
 
   window.submitNote = function() {
-    var text = document.getElementById('note-modal-input').value.trim();
+    var inputEl = getNoteInputEl();
+    var text = inputEl ? inputEl.value.trim() : '';
     if (pendingNoteCallback) pendingNoteCallback(text);
     closeNoteModal();
   };
 
-  function showToast(msg) {
+  function showToast(msg, typeOrDuration, maybeDuration) {
     var el = document.getElementById('cockpit-toast');
+    if (!el) return;
+    var type = 'info';
+    var duration = 3000;
+
+    if (typeof typeOrDuration === 'number') {
+      duration = typeOrDuration;
+    } else if (typeof typeOrDuration === 'string') {
+      type = typeOrDuration;
+      if (typeof maybeDuration === 'number') duration = maybeDuration;
+    }
+
     el.textContent = msg;
+    el.classList.remove('toast-info', 'toast-success', 'toast-warning', 'toast-error');
+    el.classList.add('toast-' + type);
     el.classList.add('show');
     clearTimeout(window.__toastTimer);
-    window.__toastTimer = setTimeout(function() { el.classList.remove('show'); }, 3000);
+    window.__toastTimer = setTimeout(function() { el.classList.remove('show'); }, duration);
   }
   window.showToast = showToast;
 
   function celebrate() {
     var container = document.getElementById('celebration');
+    if (!container) return;
+    var reduceMotion = false;
+    try {
+      reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch(e) {}
+    if (reduceMotion) {
+      container.classList.remove('active');
+      container.innerHTML = '';
+      return;
+    }
     container.classList.add('active');
     container.innerHTML = '';
     var CELEBRATION = {

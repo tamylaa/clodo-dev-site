@@ -3,14 +3,12 @@
  */
 
 export function getGrowthCSS() {
-    return `
+  return `
 /* ══════════════════════════════════════════════════════════
    GROWTH VIEW
 ══════════════════════════════════════════════════════════ */
 .view-growth {
-  padding: 1.25rem 1rem 3rem;
-  max-width: 860px;
-  margin: 0 auto;
+  padding: var(--view-shell-y) var(--view-shell-gutter) calc(var(--view-shell-y) * 2);
 }
 
 /* ── Header row ───────────────────────────────────────────── */

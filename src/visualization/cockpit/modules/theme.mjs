@@ -65,6 +65,51 @@ export function getThemeCode() {
     }
   };
 
+  window.switchProperty = function(nextSiteUrl) {
+    if (!nextSiteUrl) return;
+    var selected = String(nextSiteUrl);
+    var current = (D.meta && D.meta.activePropertySiteUrl) || '';
+    if (selected === current) return;
+
+    if (window.trackCockpitNav) {
+      window.trackCockpitNav('property-selector', selected, 'header');
+    }
+
+    var nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('site', selected);
+    nextUrl.searchParams.delete('refresh');
+    window.location.assign(nextUrl.toString());
+  };
+
+  function syncTopbarOverflowMask() {
+    const nav = document.querySelector('.topbar-nav');
+    if (!nav) return;
+    const isOverflowing = nav.scrollWidth - nav.clientWidth > 4;
+    nav.classList.toggle('overflowing', isOverflowing);
+  }
+
+  (function initTopbarOverflowMask() {
+    if (window.__cockpitOverflowMaskBound) return;
+    window.__cockpitOverflowMaskBound = true;
+
+    const runSync = () => {
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(syncTopbarOverflowMask);
+        return;
+      }
+      syncTopbarOverflowMask();
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', runSync, { once: true });
+    } else {
+      runSync();
+    }
+
+    window.addEventListener('resize', runSync);
+    window.addEventListener('load', runSync, { once: true });
+  })();
+
   window.toggleOverflowMenu = function() {
     const menu = document.getElementById('overflow-menu');
     if (!menu) return;

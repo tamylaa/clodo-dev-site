@@ -426,6 +426,7 @@ export function buildExploreView(d) {
      that expands to reveal full analysis + "so what" action link
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-explore" id="view-explore" role="tabpanel" aria-labelledby="tab-explore" aria-hidden="true">
+  <div class="view-shell">
 
   <section class="explore-header">
     <h2>Understand Your Audience</h2>
@@ -565,6 +566,7 @@ export function buildExploreView(d) {
     ${detectorHealthPanel}
 
   </div><!-- end explore-cards -->
+  </div>
 
 </main>`;
 }

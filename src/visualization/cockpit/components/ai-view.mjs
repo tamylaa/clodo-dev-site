@@ -658,6 +658,7 @@ export function buildAIView(d) {
       : '';
     return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
+  <div class="view-shell">
   <section class="ai-header-section">
     <div class="ai-header-card">
       <div class="ai-header-icon">⬡</div>
@@ -669,6 +670,7 @@ export function buildAIView(d) {
     </div>
   </section>
   ${upgradeHtml}
+  </div>
 </main>`;
   }
 
@@ -841,6 +843,7 @@ export function buildAIView(d) {
 
   return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
+  <div class="view-shell">
 
   <!-- AI Briefing (compact, at very top) -->
   <!-- AI Outlook Skeleton (shown initially, replaced by content) -->
@@ -1056,5 +1059,6 @@ export function buildAIView(d) {
     </div>
   </section>
 
+  </div>
 </main>`;
 }

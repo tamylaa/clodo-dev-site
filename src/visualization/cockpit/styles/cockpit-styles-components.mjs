@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Cockpit CSS - Components Styles
  * Export menu, filters, responsive, AI engine, progressive disclosure, user journey
  */
@@ -318,7 +318,7 @@ export function getComponentsCSS() {
   }
   .mobile-more-opportunity-severity-critical { background: rgba(239,68,68,0.12); color: var(--sev-critical); }
   .mobile-more-opportunity-severity-high { background: rgba(249,115,22,0.12); color: var(--sev-high); }
-  .mobile-more-opportunity-severity-medium { background: rgba(245,158,11,0.12); color: var(--sev-medium); }
+  .mobile-more-opportunity-severity-medium { background: rgba(245,158,11,0.12); color: var(--sev-medium-text); }
   .mobile-more-opportunity-severity-low { background: rgba(16,185,129,0.12); color: var(--success); }
   .mobile-more-opportunity-title {
     color: var(--text-primary);
@@ -1127,7 +1127,7 @@ export function getComponentsCSS() {
   flex-wrap: wrap;
 }
 .sd-query { font-weight: 600; color: var(--text-primary); min-width: 120px; flex: 1; }
-.sd-pos { color: var(--sev-medium); font-weight: 600; min-width: 60px; }
+.sd-pos { color: var(--sev-medium-text); font-weight: 600; min-width: 60px; }
 .sd-gap { color: var(--text-tertiary); font-size: var(--text-xs); min-width: 120px; }
 .sd-impressions { color: var(--text-secondary); font-size: var(--text-xs); }
 .sd-ctr { color: var(--text-secondary); font-size: var(--text-xs); }
@@ -1988,7 +1988,7 @@ th[title]::after {
 }
 .mi-sev-critical { background: color-mix(in srgb, var(--sev-critical) 15%, transparent); color: var(--sev-critical); }
 .mi-sev-high { background: color-mix(in srgb, var(--sev-high) 15%, transparent); color: var(--sev-high); }
-.mi-sev-medium { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium); }
+.mi-sev-medium { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium-text); }
 .mi-sev-low { background: color-mix(in srgb, var(--sev-low, var(--success)) 15%, transparent); color: var(--sev-low, var(--success)); }
 
 /* â”€â”€â”€ Mission Wins â”€â”€â”€ */
@@ -2148,7 +2148,7 @@ th[title]::after {
 }
 .mc-sev-critical { background: color-mix(in srgb, var(--sev-critical) 15%, transparent); color: var(--sev-critical); }
 .mc-sev-high { background: color-mix(in srgb, var(--sev-high) 15%, transparent); color: var(--sev-high); }
-.mc-sev-medium { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium); }
+.mc-sev-medium { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium-text); }
 .mc-sev-low { background: color-mix(in srgb, var(--sev-low, var(--success)) 15%, transparent); color: var(--sev-low, var(--success)); }
 
 /* Share Status Badge */
@@ -2535,7 +2535,7 @@ th[title]::after {
   text-transform: capitalize;
 }
 .mm-type-transactional { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
-.mm-type-commercial { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium); }
+.mm-type-commercial { background: color-mix(in srgb, var(--sev-medium) 15%, transparent); color: var(--sev-medium-text); }
 .mm-type-informational { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
 .mm-type-navigational { background: color-mix(in srgb, var(--text-tertiary) 15%, transparent); color: var(--text-secondary); }
 .mm-explanation {
@@ -2638,7 +2638,7 @@ th[title]::after {
   font-weight: 600;
 }
 .pc-intent-transactional { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
-.pc-intent-commercial { background: color-mix(in srgb, var(--sev-medium) 12%, transparent); color: var(--sev-medium); }
+.pc-intent-commercial { background: color-mix(in srgb, var(--sev-medium) 12%, transparent); color: var(--sev-medium-text); }
 .pc-intent-informational { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .pc-intent-navigational { background: color-mix(in srgb, var(--text-tertiary) 12%, transparent); color: var(--text-secondary); }
 .pc-bv {
@@ -3071,6 +3071,7 @@ th[title]::after {
 button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.5);
 }
 
 /* â”€â”€ Tooltips for title attributes â”€â”€ */
@@ -3113,14 +3114,14 @@ button:focus-visible {
 .cwv-metrics { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .cwv-metric { font-size: var(--text-xs); padding: 2px 8px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); }
 .cwv-metric.cwv-good { color: var(--success); border-color: var(--success); }
-.cwv-metric.cwv-needs-improvement { color: var(--sev-medium); border-color: var(--sev-medium); }
+.cwv-metric.cwv-needs-improvement { color: var(--sev-medium-text); border-color: var(--sev-medium); }
 .cwv-metric.cwv-poor { color: var(--sev-critical); border-color: var(--sev-critical); }
 .cwv-opportunities { margin-top: var(--space-md); }
 .cwv-opp-list { display: flex; flex-direction: column; gap: var(--space-xs); }
 .cwv-opp-row { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm); background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); }
 .cwv-opp-title { flex: 1; font-weight: 500; }
 .cwv-opp-pages { font-size: var(--text-xs); color: var(--text-tertiary); }
-.cwv-opp-savings { font-size: var(--text-xs); color: var(--sev-medium); font-weight: 600; }
+.cwv-opp-savings { font-size: var(--text-xs); color: var(--sev-medium-text); font-weight: 600; }
 
 /* CWV Toolbar â€” retest, strategy toggle, custom URL */
 .cwv-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--border); }
@@ -3177,7 +3178,7 @@ button:focus-visible {
 .authority-bottlenecks { margin-top: var(--space-md); }
 .auth-bn-row { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-xs) var(--space-sm); font-size: var(--text-sm); border-bottom: 1px solid var(--border); }
 .auth-bn-path { font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.auth-bn-pos { color: var(--sev-medium); font-weight: 600; }
+.auth-bn-pos { color: var(--sev-medium-text); font-weight: 600; }
 .auth-bn-imp { color: var(--text-tertiary); }
 .auth-bn-reason { color: var(--sev-high); font-size: var(--text-xs); }
 .authority-recs { margin-top: var(--space-md); }
@@ -3196,7 +3197,7 @@ button:focus-visible {
 .cb-intent-informational { background: color-mix(in srgb, var(--accent) 15%, var(--bg-card)); color: var(--accent); }
 .cb-intent-transactional { background: color-mix(in srgb, var(--success) 15%, var(--bg-card)); color: var(--success); }
 .cb-intent-commercial { background: color-mix(in srgb, var(--sev-high) 15%, var(--bg-card)); color: var(--sev-high); }
-.cb-intent-navigational { background: color-mix(in srgb, var(--sev-medium) 15%, var(--bg-card)); color: var(--sev-medium); }
+.cb-intent-navigational { background: color-mix(in srgb, var(--sev-medium) 15%, var(--bg-card)); color: var(--sev-medium-text); }
 .cb-keyword { font-size: var(--text-sm); color: var(--text-secondary); }
 .cb-meta { display: flex; gap: var(--space-sm); flex-wrap: wrap; font-size: var(--text-xs); color: var(--text-tertiary); }
 .cb-meta span { padding: 2px 6px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; }

@@ -914,7 +914,7 @@ export function getAdvancedCSS() {
 }
 
 .data-note {
-  color: var(--sev-medium);
+  color: var(--sev-medium-text);
   font-size: var(--text-xs);
   display: flex;
   align-items: flex-start;
@@ -933,7 +933,7 @@ export function getAdvancedCSS() {
 @media (max-width: 768px) {
   .data-attribution-tooltip {
     position: fixed;
-    bottom: 0;
+    bottom: 58px; /* Clear the footer-nav bar height on mobile */
     left: 0;
     right: 0;
     top: auto;
@@ -942,7 +942,7 @@ export function getAdvancedCSS() {
     border-bottom: none;
     margin-bottom: 0;
     max-width: none;
-    max-height: 60vh;
+    max-height: 55vh;
     overflow-y: auto;
   }
   
@@ -1178,11 +1178,14 @@ export function getAdvancedCSS() {
 @media (max-width: 768px) {
   /* Hide topbar nav on mobile â€” footer contains the mobile tabs */
   .topbar-nav { display: none; }
+  .topbar { padding: 0 var(--space-sm); }
+  .topbar-inner { gap: 4px; }
 
   /* Footer becomes primary mobile nav container */
   .data-attribution-footer { justify-content: space-between; padding: 8px 12px; gap: 8px; z-index: 1100; }
 
   .footer-nav { display: flex; gap: 4px; align-items: stretch; flex: 1; justify-content: space-between; }
+  .footer-tablist { display: flex; gap: 4px; align-items: stretch; flex: 1; justify-content: space-between; }
   .footer-nav .nav-tab { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; border-radius: var(--radius-sm); background: transparent; border: none; min-width: 0; position: relative; text-align: center; }
   .footer-nav .nav-tab .nav-icon { font-size: 1rem; }
   .footer-nav .nav-tab .nav-label { font-size: 0.68rem; line-height: 1.05; color: var(--text-secondary); font-weight: 600; }
@@ -1218,7 +1221,7 @@ export function getAdvancedCSS() {
 
   /* Hide toolbar text labels at this breakpoint too */
   .icon-btn .btn-label { display: none; }
-  .icon-btn { padding: 0; width: 34px; }
+  .icon-btn { padding: 0; min-width: 44px; min-height: 44px; }
 
   /* Add padding to body to account for fixed nav (and bottom footer) */
   body { padding-bottom: 120px; }
@@ -1805,7 +1808,7 @@ export function getAdvancedCSS() {
   border-radius: var(--radius-sm);
 }
 .cluster-pos-good { color: var(--success); font-weight: 600; }
-.cluster-pos-mid { color: var(--sev-medium); font-weight: 600; }
+.cluster-pos-mid { color: var(--sev-medium-text); font-weight: 600; }
 .cluster-pos-low { color: var(--sev-high); font-weight: 600; }
 .cluster-intent {
   font-size: var(--text-xs);
@@ -2998,7 +3001,7 @@ export function getAdvancedCSS() {
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 .fl-impact-critical { color: var(--sev-critical); font-weight: 700; }
 .fl-impact-high { color: var(--sev-high); font-weight: 600; }
-.fl-impact-medium { color: var(--sev-medium); font-weight: 500; }
+.fl-impact-medium { color: var(--sev-medium-text); font-weight: 500; }
 .fl-impact-low { color: var(--success); }
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */

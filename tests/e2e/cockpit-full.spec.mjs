@@ -28,14 +28,21 @@ function trackErrors(page) {
     if (msg.type() === 'error') errors.push(msg.text());
     if (msg.type() === 'warning') warnings.push(msg.text());
   });
-  return { errors, warnings };
+  return {
+    errors,
+    warnings,
+    reset() {
+      errors.length = 0;
+      warnings.length = 0;
+    },
+  };
 }
 
 /**
  * Resolve the active cockpit entry path for current deployment behavior.
  * Prefer /my (session path), fallback to /cockpit (demo cockpit route).
  */
-async function gotoCockpitEntry(page) {
+async function gotoCockpitEntry(page, tracker) {
   const candidates = ['/my', '/cockpit'];
   let response = null;
 
@@ -85,9 +92,11 @@ async function gotoCockpitEntry(page) {
       const isTransient = workerLimit || status >= 500;
 
       if (!isTransient || attempt === 3) {
+        tracker?.reset?.();
         break;
       }
 
+      tracker?.reset?.();
       await page.waitForTimeout(250 * attempt);
     }
   }
@@ -103,7 +112,7 @@ async function dismissIntroTour(page) {
   const candidates = [
     page.getByText(/skip\s*tour/i).first(),
     page.locator('button:has-text("Skip")').first(),
-    page.locator('button:has-text("Next")').first(),
+    page.locator('button:has-text("Got it")').first(),
     page.locator('[data-tour-skip]').first(),
   ];
 
@@ -115,6 +124,7 @@ async function dismissIntroTour(page) {
       if (!page.isClosed()) {
         await page.waitForTimeout(100);
       }
+      break;
     } catch {
       // Best-effort helper for flaky onboarding UI.
     }
@@ -139,7 +149,7 @@ async function clearTourOverlay(page) {
 /** Navigate to cockpit, wait for load, return error tracker. */
 async function loadCockpit(page) {
   const tracker = trackErrors(page);
-  const nav = await gotoCockpitEntry(page);
+  const nav = await gotoCockpitEntry(page, tracker);
   if (!nav.hasCockpitData) {
     const status = nav.response ? nav.response.status() : 'n/a';
     const url = page.url();
@@ -924,10 +934,42 @@ test.describe('8. Navigation & UI', () => {
 
     const exportMenu = page.locator('#export-menu');
     if (await exportMenu.count() > 0) {
+      const openState = await page.evaluate(() => {
+        const menu = document.getElementById('export-menu');
+        const siblings = Array.from(document.body.children).filter((el) => el.id !== 'export-menu');
+        return {
+          display: menu?.style.display || '',
+          ariaHidden: menu?.getAttribute('aria-hidden') || null,
+          bodyOverflow: document.body.style.overflow || '',
+          inertSiblingCount: siblings.filter((el) => el.hasAttribute('inert')).length,
+        };
+      });
+
+      expect(openState.display).toBe('flex');
+      expect(openState.ariaHidden).toBe('false');
+      expect(openState.bodyOverflow).toBe('hidden');
+      expect(openState.inertSiblingCount).toBeGreaterThan(0);
+
       await page.evaluate(() => {
         if (window.closeExportMenu) window.closeExportMenu();
       });
       await page.waitForTimeout(200);
+
+      const closedState = await page.evaluate(() => {
+        const menu = document.getElementById('export-menu');
+        const siblings = Array.from(document.body.children).filter((el) => el.id !== 'export-menu');
+        return {
+          display: menu?.style.display || '',
+          ariaHidden: menu?.getAttribute('aria-hidden') || null,
+          bodyOverflow: document.body.style.overflow || '',
+          inertSiblingCount: siblings.filter((el) => el.hasAttribute('inert')).length,
+        };
+      });
+
+      expect(closedState.display).toBe('none');
+      expect(closedState.ariaHidden).toBe('true');
+      expect(closedState.bodyOverflow).toBe('');
+      expect(closedState.inertSiblingCount).toBe(0);
     }
 
     expect(criticalErrors(errors)).toHaveLength(0);

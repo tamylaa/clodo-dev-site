@@ -613,6 +613,10 @@ export function getViewsCSS() {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+.toast.toast-info { background: var(--text-primary); color: var(--bg-body); }
+.toast.toast-success { background: color-mix(in srgb, var(--success) 85%, black); color: #fff; }
+.toast.toast-warning { background: color-mix(in srgb, var(--sev-medium-text) 90%, black); color: #fff; }
+.toast.toast-error { background: color-mix(in srgb, var(--sev-critical) 90%, black); color: #fff; }
 @media (max-width: 640px) {
   .toast { bottom: calc(var(--space-lg) + 60px); max-width: 85vw; text-align: center; }
 }
@@ -787,6 +791,45 @@ export function getViewsCSS() {
   color: var(--text-primary);
   border: 1px solid var(--border);
   max-width: none;
+}
+
+.property-selector-wrap {
+  position: relative;
+  max-width: 220px;
+}
+
+.property-selector {
+  appearance: none;
+  max-width: 220px;
+  width: 100%;
+  padding: 5px 28px 5px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.property-selector-wrap::after {
+  content: '▾';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  pointer-events: none;
+}
+
+.property-selector:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
 }
 
 .hero-meta {

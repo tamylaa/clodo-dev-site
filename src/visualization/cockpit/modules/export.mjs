@@ -14,13 +14,123 @@ export function getExportCode() {
   // EXPORT / SHARE
   // ══════════════════════════════════════════════════════════════
 
+  var _exportMenuLastFocused = null;
+  var _exportMenuBackgroundTargets = [];
+
+  function _setExportDialogIsolation(enabled) {
+    if (!document || !document.body) return;
+    if (enabled) {
+      document.body.classList.add('export-menu-open');
+      document.body.style.overflow = 'hidden';
+      _exportMenuBackgroundTargets = Array.prototype.slice
+        .call(document.body.children || [])
+        .filter(function(el) {
+          return el && el.id !== 'export-menu';
+        });
+      _exportMenuBackgroundTargets.forEach(function(el) {
+        if (el.hasAttribute('inert')) {
+          el.setAttribute('data-export-prev-inert', '1');
+          return;
+        }
+        el.setAttribute('data-export-prev-inert', '0');
+        el.setAttribute('inert', '');
+      });
+      return;
+    }
+
+    document.body.classList.remove('export-menu-open');
+    document.body.style.overflow = '';
+    _exportMenuBackgroundTargets.forEach(function(el) {
+      if (!el) return;
+      var prev = el.getAttribute('data-export-prev-inert');
+      if (prev === '0') {
+        el.removeAttribute('inert');
+      }
+      el.removeAttribute('data-export-prev-inert');
+    });
+    _exportMenuBackgroundTargets = [];
+  }
+
+  function _getExportMenuFocusable(menu) {
+    if (!menu) return [];
+    return Array.prototype.slice.call(
+      menu.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function(el) {
+      return el.offsetParent !== null;
+    });
+  }
+
   window.openExportMenu = function() {
     var menu = document.getElementById('export-menu');
-    menu.style.display = menu.style.display === 'none' ? 'flex' : 'none';
+    if (!menu) return;
+    var isOpen = menu.style.display !== 'none' && menu.style.display !== '';
+    if (isOpen) {
+      closeExportMenu();
+      return;
+    }
+    _exportMenuLastFocused = document.activeElement;
+    var overflowMenu = document.getElementById('overflow-menu');
+    if (overflowMenu) {
+      overflowMenu.style.display = 'none';
+    }
+    _setExportDialogIsolation(true);
+    menu.style.display = 'flex';
+    menu.setAttribute('aria-hidden', 'false');
+    // Move focus to the first focusable item inside the menu.
+    var firstBtn = _getExportMenuFocusable(menu)[0];
+    if (firstBtn) firstBtn.focus();
+    // Close on outside click
+    setTimeout(function() {
+      document.addEventListener('click', _exportMenuOutsideClick, { once: true, capture: true });
+      document.addEventListener('keydown', _exportMenuEscKey);
+    }, 0);
   };
 
+  function _exportMenuOutsideClick(e) {
+    var menu = document.getElementById('export-menu');
+    if (menu && !menu.contains(e.target)) {
+      closeExportMenu();
+    }
+  }
+
+  function _exportMenuEscKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeExportMenu();
+      return;
+    }
+    if (e.key === 'Tab') {
+      var menu = document.getElementById('export-menu');
+      var focusable = _getExportMenuFocusable(menu);
+      if (!focusable.length) {
+        e.preventDefault();
+        return;
+      }
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
   window.closeExportMenu = function() {
-    document.getElementById('export-menu').style.display = 'none';
+    var menu = document.getElementById('export-menu');
+    if (menu) {
+      menu.style.display = 'none';
+      menu.setAttribute('aria-hidden', 'true');
+    }
+    _setExportDialogIsolation(false);
+    document.removeEventListener('click', _exportMenuOutsideClick, true);
+    document.removeEventListener('keydown', _exportMenuEscKey);
+    if (_exportMenuLastFocused && typeof _exportMenuLastFocused.focus === 'function') {
+      _exportMenuLastFocused.focus();
+    }
+    _exportMenuLastFocused = null;
   };
 
   window.exportPrint = function() {

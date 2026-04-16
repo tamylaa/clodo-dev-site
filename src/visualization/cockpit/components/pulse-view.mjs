@@ -460,7 +460,9 @@ export function buildPulseView(d) {
      Layer 2: Dig deeper sections (collapsed by default)
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-pulse active" id="view-pulse" role="tabpanel" aria-labelledby="tab-pulse">
+  <div class="view-shell">
 ${pulseLayer1}
+  </div>
 </main>`;
 }
 

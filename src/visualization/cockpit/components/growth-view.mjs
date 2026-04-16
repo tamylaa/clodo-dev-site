@@ -18,44 +18,44 @@ import { esc } from '../utils/escaping.mjs';
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
 function fmt(n) {
-    if (n == null) return '—';
-    if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
-    if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
-    return String(Math.round(n));
+  if (n == null) return '—';
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+  return String(Math.round(n));
 }
 
 function pct(n) {
-    if (n == null) return '—';
-    const sign = n >= 0 ? '+' : '';
-    return `${sign}${parseFloat(n.toFixed(1))}%`;
+  if (n == null) return '—';
+  const sign = n >= 0 ? '+' : '';
+  return `${sign}${parseFloat(n.toFixed(1))}%`;
 }
 
 function effortBadge(effort) {
-    const map = {
-        low: { cls: 'gr-effort-low', label: 'Low effort' },
-        medium: { cls: 'gr-effort-medium', label: 'Medium effort' },
-        high: { cls: 'gr-effort-high', label: 'High effort' },
-    };
-    const e = map[effort] || { cls: 'gr-effort-medium', label: effort || '' };
-    return `<span class="gr-effort-badge ${esc(e.cls)}">${esc(e.label)}</span>`;
+  const map = {
+    low: { cls: 'gr-effort-low', label: 'Low effort' },
+    medium: { cls: 'gr-effort-medium', label: 'Medium effort' },
+    high: { cls: 'gr-effort-high', label: 'High effort' },
+  };
+  const e = map[effort] || { cls: 'gr-effort-medium', label: effort || '' };
+  return `<span class="gr-effort-badge ${esc(e.cls)}">${esc(e.label)}</span>`;
 }
 
 function confidenceDot(level) {
-    const map = {
-        high: { cls: 'gr-conf-high', label: 'High confidence' },
-        medium: { cls: 'gr-conf-medium', label: 'Medium confidence' },
-        low: { cls: 'gr-conf-low', label: 'Low confidence' },
-    };
-    const c = map[level] || { cls: 'gr-conf-low', label: level || 'Unknown confidence' };
-    return `<span class="gr-conf-dot ${esc(c.cls)}" title="${esc(c.label)}"></span><span class="gr-conf-label">${esc(c.label)}</span>`;
+  const map = {
+    high: { cls: 'gr-conf-high', label: 'High confidence' },
+    medium: { cls: 'gr-conf-medium', label: 'Medium confidence' },
+    low: { cls: 'gr-conf-low', label: 'Low confidence' },
+  };
+  const c = map[level] || { cls: 'gr-conf-low', label: level || 'Unknown confidence' };
+  return `<span class="gr-conf-dot ${esc(c.cls)}" title="${esc(c.label)}"></span><span class="gr-conf-label">${esc(c.label)}</span>`;
 }
 
 function pathSignalTable(path) {
-    const signals = path.topSignals || [];
-    if (signals.length === 0) return '';
+  const signals = path.topSignals || [];
+  if (signals.length === 0) return '';
 
-    if (path.id === 'quick-wins') {
-        return `
+  if (path.id === 'quick-wins') {
+    return `
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Pos</th><th>Actual CTR</th><th>Expected CTR</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
@@ -68,10 +68,10 @@ function pathSignalTable(path) {
     </tr>`).join('')}
   </tbody>
 </table>`;
-    }
+  }
 
-    if (path.id === 'rank-climbers') {
-        return `
+  if (path.id === 'rank-climbers') {
+    return `
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Now</th><th>Target</th><th>Impressions</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
@@ -84,10 +84,10 @@ function pathSignalTable(path) {
     </tr>`).join('')}
   </tbody>
 </table>`;
-    }
+  }
 
-    if (path.id === 'reach-expander') {
-        return `
+  if (path.id === 'reach-expander') {
+    return `
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Position</th><th>Impressions/28d</th><th>Action</th></tr></thead>
   <tbody>
@@ -99,21 +99,21 @@ function pathSignalTable(path) {
     </tr>`).join('')}
   </tbody>
 </table>`;
-    }
+  }
 
-    return '';
+  return '';
 }
 
 function buildPathCard(path, index) {
-    const letters = ['A', 'B', 'C'];
-    const letter = letters[index] || String(index + 1);
-    const iconMap = { 'quick-wins': '⚡', 'rank-climbers': '↑', 'reach-expander': '◎' };
-    const icon = iconMap[path.id] || '◈';
+  const letters = ['A', 'B', 'C'];
+  const letter = letters[index] || String(index + 1);
+  const iconMap = { 'quick-wins': '⚡', 'rank-climbers': '↑', 'reach-expander': '◎' };
+  const icon = iconMap[path.id] || '◈';
 
-    const signalTable = pathSignalTable(path);
-    const tableId = `gr-signals-${esc(path.id)}`;
+  const signalTable = pathSignalTable(path);
+  const tableId = `gr-signals-${esc(path.id)}`;
 
-    return `
+  return `
 <div class="gr-path-card" id="gr-path-${esc(path.id)}">
   <div class="gr-path-header">
     <div class="gr-path-badge">Path ${esc(letter)}</div>
@@ -156,24 +156,24 @@ function buildPathCard(path, index) {
 }
 
 function buildHistorySparkline(history) {
-    const snapshots = history?.snapshots || [];
-    if (snapshots.length < 2) return '';
+  const snapshots = history?.snapshots || [];
+  if (snapshots.length < 2) return '';
 
-    const vals = snapshots.map((s) => s.dailyImpressions || 0);
-    const max = Math.max(...vals, 1);
-    const w = 200;
-    const h = 50;
-    const pts = vals.map((v, i) => {
-        const x = (i / (vals.length - 1)) * w;
-        const y = h - (v / max) * h;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ');
+  const vals = snapshots.map((s) => s.dailyImpressions || 0);
+  const max = Math.max(...vals, 1);
+  const w = 200;
+  const h = 50;
+  const pts = vals.map((v, i) => {
+    const x = (i / (vals.length - 1)) * w;
+    const y = h - (v / max) * h;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
 
-    const latest = snapshots[snapshots.length - 1];
-    const earliest = snapshots[0];
-    const trendDir = (latest.dailyImpressions || 0) >= (earliest.dailyImpressions || 0) ? 'up' : 'down';
+  const latest = snapshots[snapshots.length - 1];
+  const earliest = snapshots[0];
+  const trendDir = (latest.dailyImpressions || 0) >= (earliest.dailyImpressions || 0) ? 'up' : 'down';
 
-    return `
+  return `
 <div class="gr-history-section">
   <h4 class="gr-history-title">Impressions Trajectory (${snapshots.length} weeks)</h4>
   <div class="gr-sparkline-wrap">
@@ -189,7 +189,7 @@ function buildHistorySparkline(history) {
 }
 
 function buildEmptyState() {
-    return `
+  return `
 <div class="gr-empty-state">
   <div class="gr-empty-icon">◈</div>
   <h3 class="gr-empty-title">No growth plan generated yet</h3>
@@ -199,8 +199,8 @@ function buildEmptyState() {
 }
 
 function buildDataWarning(warning) {
-    if (!warning) return '';
-    return `<div class="gr-data-warning"><span class="gr-warn-icon">⚠</span> ${esc(warning)}</div>`;
+  if (!warning) return '';
+  return `<div class="gr-data-warning"><span class="gr-warn-icon">⚠</span> ${esc(warning)}</div>`;
 }
 
 // ── Main view builder ─────────────────────────────────────────────────────────
@@ -209,9 +209,10 @@ function buildDataWarning(warning) {
  * @param {object} d — cockpit data object (same shape as other view builders)
  */
 export function buildGrowthView(d) {
-    // growthPlan is fetched client-side on tab activation; initial SSR renders the shell with a loading state
-    return `<!-- ═══════ GROWTH VIEW ═══════ -->
+  // growthPlan is fetched client-side on tab activation; initial SSR renders the shell with a loading state
+  return `<!-- ═══════ GROWTH VIEW ═══════ -->
 <main class="view view-growth" id="view-growth" role="tabpanel" aria-labelledby="tab-growth" aria-hidden="true">
+  <div class="view-shell">
 
   <div class="gr-header-row">
     <div>
@@ -234,5 +235,6 @@ export function buildGrowthView(d) {
     <div id="gr-content" style="display:none"></div>
   </div>
 
+  </div>
 </main>`;
 }

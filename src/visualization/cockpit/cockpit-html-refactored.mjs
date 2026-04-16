@@ -103,7 +103,7 @@ const MOBILE_FOOTER_TABS = [
 ];
 
 function buildMobileFooterPrimaryTab(tab, isSelected = false) {
-  return `<button class="nav-tab" data-view="${tab.view}" role="tab" aria-selected="${isSelected ? 'true' : 'false'}" aria-label="${esc(tab.label)}: ${esc(tab.subtitle)}">
+  return `<button class="nav-tab" data-view="${tab.view}" role="tab" id="tab-mobile-${tab.view}" aria-controls="view-${tab.view}" aria-selected="${isSelected ? 'true' : 'false'}" aria-label="${esc(tab.label)}: ${esc(tab.subtitle)}">
       <span class="nav-icon" aria-hidden="true">${esc(tab.icon)}</span>
       <span class="nav-label">${esc(tab.label)}</span>
       <span class="nav-subtitle">${esc(tab.subtitle)}</span>
@@ -129,7 +129,9 @@ function buildMobileFooterAuthTab(authContext) {
 
 function buildMobileFooterNav(authContext) {
   return `<nav class="footer-nav" role="navigation" aria-label="Primary navigation (mobile)">
-    ${MOBILE_FOOTER_TABS.map((tab, index) => buildMobileFooterPrimaryTab(tab, index === 0)).join('')}
+    <div class="footer-tablist" role="tablist" aria-label="Dashboard views (mobile)">
+      ${MOBILE_FOOTER_TABS.map((tab, index) => buildMobileFooterPrimaryTab(tab, index === 0)).join('')}
+    </div>
     ${buildMobileFooterAuthTab(authContext)}
   </nav>`;
 }
@@ -256,7 +258,7 @@ export function buildCockpitHTML(d) {
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <!-- Export menu -->
-<div class="export-menu" id="export-menu" style="display:none">
+<div class="export-menu" id="export-menu" style="display:none" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
   <button onclick="exportPrint()">🖨️ Print / PDF</button>
   <button onclick="exportJSON()">📋 Export JSON</button>
   <button onclick="shareURL()">🔗 Copy Share Link</button>
@@ -396,7 +398,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 ${buildClinicalsNoteModal()}
 
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-<div class="export-menu" id="export-menu" style="display:none">
+<div class="export-menu" id="export-menu" style="display:none" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
   <button onclick="exportPrint()">🖨️ Print / PDF</button>
   <button onclick="exportJSON()">📋 Export JSON</button>
   <button onclick="shareURL()">🔗 Copy Share Link</button>

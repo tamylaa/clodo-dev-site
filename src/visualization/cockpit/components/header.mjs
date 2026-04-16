@@ -14,8 +14,8 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
   const authButton = isAuthenticated
-    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn" title="Log out" aria-label="Log Out" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
-    : `<a href="/my" class="icon-btn mysite-btn" title="Connect your Google Search Console" aria-label="Sign Up" style="background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;border-color:transparent;"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
+    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn mysite-btn-primary" title="Log out" aria-label="Log Out"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
+    : `<a href="/my" class="icon-btn mysite-btn mysite-btn-primary" title="Connect your Google Search Console" aria-label="Sign Up"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
 
   const settingsPath = isAuthenticated ? NAV_ITEMS.settings.path : '/my';
   const sharesPath = isAuthenticated ? NAV_ITEMS.shares.path : '/my';
@@ -30,7 +30,33 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     ? `${NAV_ITEMS.billing.icon} ${NAV_ITEMS.billing.label}`
     : `${NAV_ITEMS.billing.icon} Billing (Sign Up)`;
 
-  const activePropertyBadge = meta?.activePropertyDomain
+  const availableProperties = Array.isArray(meta?.availableProperties)
+    ? meta.availableProperties
+      .filter((property) => property && (property.domain || property.siteUrl))
+      .map((property) => ({
+        siteUrl: property.siteUrl || property.domain,
+        domain: property.domain || property.siteUrl,
+      }))
+    : [];
+  const selectedPropertySiteUrl = meta?.activePropertySiteUrl || '';
+
+  const propertySelector = availableProperties.length > 1
+    ? `<div class="property-selector-wrap">
+      <label class="sr-only" for="property-selector">Choose active property</label>
+      <select id="property-selector" class="property-selector" aria-label="Choose active property" onchange="switchProperty(this.value)">
+        ${availableProperties
+      .map((property) => {
+        const isSelected = selectedPropertySiteUrl
+          ? property.siteUrl === selectedPropertySiteUrl
+          : property.domain === meta?.activePropertyDomain;
+        return `<option value="${esc(property.siteUrl)}"${isSelected ? ' selected' : ''}>${esc(property.domain)}</option>`;
+      })
+      .join('')}
+      </select>
+    </div>`
+    : '';
+
+  const activePropertyBadge = !propertySelector && meta?.activePropertyDomain && meta.activePropertyDomain !== meta.siteDomain
     ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
     : '';
   const operatingModeBadge = meta?.operatingMode
@@ -57,46 +83,49 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   return `<!-- ═══════ TOP BAR ═══════ -->
 <header class="topbar" role="banner">
-  <div class="topbar-left">
-    <span class="logo" aria-hidden="true">◉</span>
-    <span class="logo-text">${esc(meta.productName || 'Visibility Engine')}</span>
-    <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
-  </div>
-  <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
-    <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
-      <span class="nav-icon" aria-hidden="true">◎</span> 
-      <span class="nav-label">Pulse</span>
-    </button>
-    <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
-      <span class="nav-icon" aria-hidden="true">▶</span> 
-      <span class="nav-label">Action</span>
-      <span class="nav-notification-dot" id="action-notification-dot" style="display: none;"></span>
-    </button>
-    <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
-      <span class="nav-icon" aria-hidden="true">◈</span> 
-      <span class="nav-label">Explore</span>
-    </button>
-    <button class="nav-tab" data-view="ai" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
-      <span class="nav-icon" aria-hidden="true">⬡</span> 
-      <span class="nav-label">AI</span>
-    </button>
-    <button class="nav-tab" data-view="growth" role="tab" aria-selected="false" aria-controls="view-growth" id="tab-growth">
-      <span class="nav-icon" aria-hidden="true">⇗</span>
-      <span class="nav-label">Growth</span>
-    </button>
-  </nav>
-  <div class="topbar-right">
-    ${operatingModeBadge}
-    ${activePropertyBadge}
-    ${aiEngineStatus?.available
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <span class="logo" aria-hidden="true">◉</span>
+      <span class="logo-text">${esc(meta.productName || 'Visibility Engine')}</span>
+      <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
+    </div>
+    <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
+      <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
+        <span class="nav-icon" aria-hidden="true">◎</span> 
+        <span class="nav-label">Pulse</span>
+      </button>
+      <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
+        <span class="nav-icon" aria-hidden="true">▶</span> 
+        <span class="nav-label">Action</span>
+        <span class="nav-notification-dot" id="action-notification-dot" style="display: none;"></span>
+      </button>
+      <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
+        <span class="nav-icon" aria-hidden="true">◈</span> 
+        <span class="nav-label">Explore</span>
+      </button>
+      <button class="nav-tab" data-view="ai" role="tab" aria-selected="false" aria-controls="view-ai" id="tab-ai">
+        <span class="nav-icon" aria-hidden="true">⬡</span> 
+        <span class="nav-label">AI</span>
+      </button>
+      <button class="nav-tab" data-view="growth" role="tab" aria-selected="false" aria-controls="view-growth" id="tab-growth">
+        <span class="nav-icon" aria-hidden="true">⇗</span>
+        <span class="nav-label">Growth</span>
+      </button>
+    </nav>
+    <div class="topbar-right">
+      ${operatingModeBadge}
+      ${propertySelector}
+      ${activePropertyBadge}
+      ${aiEngineStatus?.available
       ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
       esc(aiEngineStatus.connectionMethod || 'http') +
       '" role="status">⬡ AI</span>'
       : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
     }
-    ${ownerButtons}
-    <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
-    ${authButton}
+      ${ownerButtons}
+      <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
+      ${authButton}
+    </div>
   </div>
 </header>`;
 }

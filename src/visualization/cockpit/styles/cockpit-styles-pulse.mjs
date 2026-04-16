@@ -100,7 +100,7 @@ export function getPulseCSS() {
 .kpi-delta { display: block; font-size: var(--text-xs); font-weight: 600; margin-top: 2px; }
 .kpi-delta.positive { color: var(--success); }
 .kpi-delta.negative { color: var(--sev-critical); }
-.kpi-delta.neutral { color: var(--sev-medium); }
+.kpi-delta.neutral { color: var(--sev-medium-text); }
 
 /* â”€â”€ KPI Card Sparkline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .kpi-sparkline { display: block; margin: 4px auto 2px; }
@@ -134,8 +134,8 @@ export function getPulseCSS() {
   border-left: 3px solid var(--sev-medium);
   background: color-mix(in srgb, var(--sev-medium) 4%, var(--bg-card));
 }
-.kpi-card-amber .kpi-value { color: var(--sev-medium); }
-.kpi-card-amber .kpi-action-link { opacity: 1; color: var(--sev-medium); }
+.kpi-card-amber .kpi-value { color: var(--sev-medium-text); }
+.kpi-card-amber .kpi-action-link { opacity: 1; color: var(--sev-medium-text); }
 
 /* â”€â”€ Untapped Potential â€” Elevated Anchor Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .kpi-card-untapped {
@@ -269,7 +269,7 @@ export function getPulseCSS() {
 .wm-page-link:hover { text-decoration: underline; }
 .wm-warning {
   font-size: 0.8rem;
-  color: var(--sev-medium);
+  color: var(--sev-medium-text);
   background: color-mix(in srgb, var(--sev-medium) 8%, var(--bg-card));
   padding: 8px 12px;
   border-radius: var(--radius-md);
@@ -523,7 +523,7 @@ export function getPulseCSS() {
 }
 .lede-badge-watch-this {
   background: color-mix(in srgb, var(--sev-medium) 12%, var(--bg-card));
-  color: var(--sev-medium);
+  color: var(--sev-medium-text);
   border: 1px solid color-mix(in srgb, var(--sev-medium) 30%, transparent);
 }
 .lede-badge-on-track {
@@ -585,7 +585,7 @@ export function getPulseCSS() {
   border-color: var(--accent);
 }
 .freshness-stale {
-  color: var(--sev-medium);
+  color: var(--sev-medium-text);
   font-weight: 600;
   opacity: 1 !important;
 }

@@ -231,9 +231,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const userKvPrefix = `user:${sessionUser.email}`;
     const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
     const selectedSiteKey = `${userKvPrefix}:selected-site`;
+    const availableSitesKey = `${userKvPrefix}:available-sites`;
     const requestedSiteUrl = url.searchParams.get('site');
     const hasExplicitSiteSelection = Boolean(requestedSiteUrl);
     let siteUrl = requestedSiteUrl;
+    let availableSites = [];
     const days = parseInt(url.searchParams.get('days') || '90', 10);
     const forceRefresh = url.searchParams.get('refresh') === '1';
     const postOAuthFlow = url.searchParams.get('_just_oauth') === '1';
@@ -269,13 +271,14 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    const [tokenResult, settingsResult, cacheResult, selectedSiteResult, firstRunSeenResult] =
+    const [tokenResult, settingsResult, cacheResult, selectedSiteResult, firstRunSeenResult, availableSitesResult] =
       await Promise.allSettled([
         oauth.getAccessToken('gsc'),
         env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
         forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(consolidatedCacheKey, 'json'),
         hasExplicitSiteSelection ? Promise.resolve(null) : env.KV_ANALYTICS.get(selectedSiteKey),
         env.KV_ANALYTICS.get(`${userKvPrefix}:first-run-seen`),
+        env.KV_ANALYTICS.get(availableSitesKey, 'json'),
       ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
@@ -292,6 +295,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let firstRunSeen = firstRunSeenResult.status === 'fulfilled' ? firstRunSeenResult.value : null;
     let persistedSelectedSite =
       selectedSiteResult.status === 'fulfilled' ? selectedSiteResult.value : null;
+    const cachedAvailableSites =
+      availableSitesResult.status === 'fulfilled' ? availableSitesResult.value : null;
+    if (Array.isArray(cachedAvailableSites)) {
+      availableSites = cachedAvailableSites
+        .filter((site) => site && typeof site === 'object' && typeof site.siteUrl === 'string')
+        .map((site) => ({
+          siteUrl: site.siteUrl,
+          domain:
+            site.domain || site.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
+          permissionLevel: site.permissionLevel || null,
+        }));
+    }
     if (!siteUrl && persistedSelectedSite) {
       siteUrl = persistedSelectedSite;
     }
@@ -420,6 +435,19 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       );
     };
 
+    const _normalizeSiteEntries = (entries) => {
+      if (!Array.isArray(entries)) {
+        return [];
+      }
+      return entries
+        .filter((site) => site?.siteUrl && site.permissionLevel !== 'siteUnverifiedUser')
+        .map((site) => ({
+          siteUrl: site.siteUrl,
+          domain: site.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
+          permissionLevel: site.permissionLevel || null,
+        }));
+    };
+
     /**
      * Call a Google API endpoint, retrying once with a refreshed token on 401/403.
      *
@@ -535,9 +563,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         }
 
         const sitesData = await sitesResp.json();
-        const sites = (sitesData.siteEntry || []).filter(
-          (s) => s.permissionLevel !== 'siteUnverifiedUser'
-        );
+        const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
+        if (sites.length > 0) {
+          availableSites = sites;
+          env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
+            expirationTtl: TTL.OAUTH_TOKEN,
+          }).catch(() => { }); /* silent: cache write is non-critical */
+        }
 
         if (sites.length === 0) {
           logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.GSC_NO_SITES, {
@@ -608,9 +640,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
               if (sitesResp.ok) {
                 const sitesData = await sitesResp.json();
-                const sites = (sitesData.siteEntry || []).filter(
-                  (s) => s.permissionLevel !== 'siteUnverifiedUser'
-                );
+                const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
+                if (sites.length > 0) {
+                  availableSites = sites;
+                  env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
+                    expirationTtl: TTL.OAUTH_TOKEN,
+                  }).catch(() => { }); /* silent: cache write is non-critical */
+                }
                 if (sites.length === 1) {
                   siteUrl = sites[0].siteUrl;
                   recoveredFromFallback = true;
@@ -955,6 +991,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     const userEmail = status?.userId || sessionUser.email || 'User';
     siteUrl = siteUrl || env.SITE_URL || 'unknown';
     const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+    if (!availableSites.length && siteUrl) {
+      availableSites = [{ siteUrl, domain: siteDomain, permissionLevel: null }];
+    }
 
     // ── 5b. Load user-scoped AI enrichment from KV ─────────────────
     // Only read keys that are ACTUALLY WRITTEN for users:
@@ -1476,6 +1515,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         domain: siteDomain,
         displayName: siteDomain,
         selectedPropertyDomain: siteDomain,
+        selectedPropertySiteUrl: siteUrl,
+        availableProperties: availableSites,
       },
       // ── Auth context & injections (rendered directly in template) ──
       authContext: {
