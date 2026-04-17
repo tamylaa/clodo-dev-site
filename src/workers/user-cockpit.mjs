@@ -47,17 +47,9 @@ import { buildShareMetadataMap } from '../sharing/share-metadata.mjs';
 import { checkRateLimit } from './middleware.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { normalizeContentAuditForRead } from './content-audit-compat.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
-
-const CONTENT_AUDIT_SCHEMA_VERSION = 2;
-
-function _isContentAuditCompatible(audit) {
-  if (!audit || typeof audit !== 'object') return false;
-  if (!Array.isArray(audit.pages)) return false;
-  if ((audit.schemaVersion || 0) < CONTENT_AUDIT_SCHEMA_VERSION) return false;
-  return true;
-}
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
@@ -1109,7 +1101,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           clusters = pv(platformResults[1]);
           {
             const rawContentAudit = pv(platformResults[2]);
-            contentAudit = _isContentAuditCompatible(rawContentAudit) ? rawContentAudit : null;
+            contentAudit = normalizeContentAuditForRead(rawContentAudit);
           }
           contentRewrites = pv(platformResults[3]);
           serpAnalysis = pv(platformResults[4]);

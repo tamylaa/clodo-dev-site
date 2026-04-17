@@ -34,7 +34,6 @@
     "e2e:smoke:local": "node scripts/playwright/run-local-cockpit-smoke.mjs",
     "test:e2e": "npx playwright test --config tests/e2e/playwright.config.mjs",
     "test:e2e:cockpit:smoke": "node scripts/playwright/run-local-cockpit-smoke.mjs",
-    "test:e2e:cockpit:smoke": "node scripts/playwright/run-local-cockpit-smoke.mjs",
     "test:white-label": "vitest run tests/integration/white-label*.test.mjs tests/unit/auth-gate-page.test.mjs tests/unit/billing-page-template.test.mjs tests/unit/cockpit-ui-components.test.mjs tests/unit/brand.test.mjs tests/unit/tenant-api.test.mjs tests/unit/user-settings.test.mjs",
     "test:e2e:white-label": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/white-label-surfaces.spec.mjs",
     "test:e2e:white-label:live": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/white-label-live-smoke.spec.mjs",

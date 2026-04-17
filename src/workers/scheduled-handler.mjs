@@ -35,19 +35,15 @@ import { SITEMAP_HEALTH_THRESHOLDS } from '../config/analysis-constants.mjs';
 import { RECOMMENDATION_STATUS } from '../config/recommendation-lifecycle.mjs';
 import { fetchSitemapUrls, fetchSitemapHealth } from '../extractors/sitemap-auditor.mjs';
 import { buildPlatformReadiness } from '../insights/platform-readiness-detector.mjs';
+import {
+  isContentAuditCompatible,
+  normalizeContentAuditForRead,
+  stampContentAuditSchemaVersion,
+} from './content-audit-compat.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
 );
-
-const CONTENT_AUDIT_SCHEMA_VERSION = 2;
-
-function _isContentAuditCompatible(audit) {
-  if (!audit || typeof audit !== 'object') return false;
-  if (!Array.isArray(audit.pages)) return false;
-  if ((audit.schemaVersion || 0) < CONTENT_AUDIT_SCHEMA_VERSION) return false;
-  return true;
-}
 
 async function _pushTenantAuthAuditStream(tenant, executionId) {
   const compliance = tenant?.config?.compliance || {};
@@ -1014,7 +1010,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     // Auto-crawl content audit
     try {
       const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
-      const existingAuditCompatible = _isContentAuditCompatible(existingAudit);
+      const existingAuditCompatible = isContentAuditCompatible(existingAudit);
       const auditAge = existingAudit?.analyzedAt
         ? Date.now() - new Date(existingAudit.analyzedAt).getTime()
         : Infinity;
@@ -1067,7 +1063,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           });
           await tenant.kvPut(
             'latest-content-audit',
-            JSON.stringify({ ...audit, schemaVersion: CONTENT_AUDIT_SCHEMA_VERSION }),
+            JSON.stringify(stampContentAuditSchemaVersion(audit)),
             {
               expirationTtl: TTL.CONSOLIDATED_DATA,
             }
@@ -1090,7 +1086,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const { loadOwnershipRollupsFromR2 } =
           await import('../insights/answer-surface-trendline.mjs');
         const rawContentAudit = await tenant.kvGet('latest-content-audit', 'json');
-        const contentAudit = _isContentAuditCompatible(rawContentAudit) ? rawContentAudit : null;
+        const contentAudit = normalizeContentAuditForRead(rawContentAudit);
         const indexingResults = await tenant.kvGet('latest-indexing', 'json');
         const pageSpeed = await tenant.kvGet('latest-pagespeed', 'json');
 

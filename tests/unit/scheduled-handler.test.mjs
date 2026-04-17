@@ -841,6 +841,8 @@ describe('scheduled() — Content Auto-Crawl', () => {
     const tenant = createScheduleMatchedTenant();
     tenant._kvStore.set('latest-content-audit', JSON.stringify({
       analyzedAt: new Date().toISOString(), // just now
+      schemaVersion: 2,
+      pages: [],
     }));
     mockTenants.push(tenant);
 

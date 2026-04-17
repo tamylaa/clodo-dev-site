@@ -710,4 +710,33 @@ describe('handleActionRoutes error handling', () => {
     expect(body.fixes[0].fix.action).toBe('run_pagespeed_fix_sprint')
     expect(body.fixes[0].fix.checklist).toHaveLength(1)
   })
+
+  it('should fallback to latest insights and include only agent-actionable entries', async () => {
+    const env = makeEnv({
+      'latest-insights-engine': JSON.stringify({
+        insights: [
+          {
+            type: 'quick-win',
+            severity: 'medium',
+            title: 'No action insight'
+          },
+          {
+            type: 'search-appearance',
+            severity: 'high',
+            title: 'Missing schema',
+            agentAction: 'generate_schema:Organization',
+            data: {}
+          }
+        ]
+      })
+    }, {})
+
+    const req = makeRequest('/api/actions/auto-fixes')
+    const res = await handleActionRoutes(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.count).toBe(1)
+    expect(body.fixes[0].agentAction).toBe('generate_schema:Organization')
+  })
 })
