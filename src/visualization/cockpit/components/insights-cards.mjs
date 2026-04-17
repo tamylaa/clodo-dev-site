@@ -92,6 +92,12 @@ export function buildInsightsSummaryCard(engineOutput) {
     'ownership-momentum': '📈 Ownership Momentum',
     'sitemap-health': '🗺️ Sitemap Health',
     'platform-readiness': '⚙️ Platform Readiness',
+    'render-parity': '👁️ Render Parity',
+    'cwv-root-cause': '⚡ Core Web Vitals',
+    'entity-authority': '🏛️ Entity Authority',
+    'factual-contradiction': '⚠️ Factual Contradictions',
+    'vernacular-intent-gap': '🌍 Vernacular Intent Gap',
+    'data-freshness': '📅 Data Freshness',
   };
 
   const high = insights.filter((i) => i.severity === 'critical' || i.severity === 'high').length;
@@ -113,7 +119,7 @@ export function buildInsightsSummaryCard(engineOutput) {
 
   let typeSections = '';
   for (const [type, items] of Object.entries(byType)) {
-    const label = typeLabels[type] || type;
+    const label = typeLabels[type] || esc(String(type));
     typeSections += `<div class="insights-type-group">
       <h3 class="subsection-heading">${label} <span class="help-text">${items.length} insight${items.length > 1 ? 's' : ''}</span></h3>
       <div class="insights-list">
@@ -164,7 +170,7 @@ export function buildInsightsSummaryCard(engineOutput) {
       ${typeSections}
       <div class="ec-so-what">
         <span class="ec-sw-icon">🎯</span>
-        <span>These insights are auto-detected from your GSC data. ${summary.agentActionable || 0} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.</span>
+        <span>These insights are auto-detected from your GSC data. ${engineOutput.agentActionable?.length || summary.agentActionable || 0} can be acted on by agents automatically. Focus on high-severity items first for maximum impact.</span>
       </div>
       ${renderShareButtons('Insights Engine', hook)}
     </div>
@@ -877,7 +883,7 @@ export function buildMigrationTrackerCard(insights) {
               : pct >= 70
                 ? 'var(--sev-medium, #eab308)'
                 : 'var(--sev-high, #f97316)';
-          return `<div class="mc-bar" title="${c.date}: ${pct}%" style="height: ${Math.max(2, (pct / maxRecovery) * 100)}%; background: ${barColor}"></div>`;
+          return `<div class="mc-bar" title="${esc(String(c.date || ''))}: ${pct}%" style="height: ${Math.max(2, (pct / maxRecovery) * 100)}%; background: ${barColor}"></div>`;
         })
         .join('')}</div>
         <div class="mc-baseline" style="bottom: ${(100 / maxRecovery) * 100}%"><span>100% baseline</span></div>
@@ -1248,7 +1254,7 @@ export function buildOwnershipRootCauseCard(ownershipTrendline) {
             <span class="kpi-delta ${r.dailyDeltaClass}">${r.dailyDeltaLabel}</span>
           </div>
           <div class="insight-description">${esc(r.where)}</div>
-          <div class="insight-cause" style="margin-top:6px">Samples: ${r.samples} · Confidence: ${esc(r.confidence)}</div>
+          <div class="insight-cause" style="margin-top:6px">Samples: ${esc(String(r.samples ?? ''))} · Confidence: ${esc(r.confidence)}</div>
         </div>`
       )
       .join('')}

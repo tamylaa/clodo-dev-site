@@ -40,6 +40,15 @@ const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
 );
 
+const CONTENT_AUDIT_SCHEMA_VERSION = 2;
+
+function _isContentAuditCompatible(audit) {
+  if (!audit || typeof audit !== 'object') return false;
+  if (!Array.isArray(audit.pages)) return false;
+  if ((audit.schemaVersion || 0) < CONTENT_AUDIT_SCHEMA_VERSION) return false;
+  return true;
+}
+
 async function _pushTenantAuthAuditStream(tenant, executionId) {
   const compliance = tenant?.config?.compliance || {};
   const webhookUrl = String(compliance.auditLogWebhookUrl || '').trim();
@@ -1005,12 +1014,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
     // Auto-crawl content audit
     try {
       const existingAudit = await tenant.kvGet('latest-content-audit', 'json');
+      const existingAuditCompatible = _isContentAuditCompatible(existingAudit);
       const auditAge = existingAudit?.analyzedAt
         ? Date.now() - new Date(existingAudit.analyzedAt).getTime()
         : Infinity;
       const THREE_DAYS = TTL_MS.THREE_DAYS;
 
-      if (!existingAudit || auditAge > THREE_DAYS) {
+      if (!existingAudit || !existingAuditCompatible || auditAge > THREE_DAYS) {
         const { analyzePages } = await import('../extractors/content-analyzer.mjs');
         const consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
         const gscPages =
@@ -1055,9 +1065,13 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             concurrency: crawlConcurrency,
             env: tenant.env,
           });
-          await tenant.kvPut('latest-content-audit', JSON.stringify(audit), {
-            expirationTtl: TTL.CONSOLIDATED_DATA,
-          });
+          await tenant.kvPut(
+            'latest-content-audit',
+            JSON.stringify({ ...audit, schemaVersion: CONTENT_AUDIT_SCHEMA_VERSION }),
+            {
+              expirationTtl: TTL.CONSOLIDATED_DATA,
+            }
+          );
           log.log(
             `[Scheduled:${tenant.siteId}] ✓ Content audit: ${audit.successfulPages} pages crawled`
           );
@@ -1075,8 +1089,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
         const { loadOwnershipRollupsFromR2 } =
           await import('../insights/answer-surface-trendline.mjs');
-        const contentAudit = await tenant.kvGet('latest-content-audit', 'json');
+        const rawContentAudit = await tenant.kvGet('latest-content-audit', 'json');
+        const contentAudit = _isContentAuditCompatible(rawContentAudit) ? rawContentAudit : null;
         const indexingResults = await tenant.kvGet('latest-indexing', 'json');
+        const pageSpeed = await tenant.kvGet('latest-pagespeed', 'json');
 
         // Fetch sitemap health for the dedicated sitemap-health-detector.
         // Runs on every daily pipeline because sitemap health can regress silently.
@@ -1108,6 +1124,7 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           siteUrl: tenant.getSiteUrl(),
           contentAudit: contentAudit || undefined,
           indexingResults: indexingResults || undefined,
+          pageSpeed: pageSpeed || undefined,
           sitemapHealth: sitemapHealth || undefined,
           platformReadiness: platformReadiness || undefined,
           productName: tenant.brand?.productName || undefined,

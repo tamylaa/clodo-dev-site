@@ -38,6 +38,11 @@ import { detectOwnershipDeterioration } from './ownership-deterioration-detector
 import { detectOwnershipMomentum } from './ownership-momentum-detector.mjs';
 import { detectSitemapHealth } from './sitemap-health-detector.mjs';
 import { detectPlatformReadiness } from './platform-readiness-detector.mjs';
+import { detectRenderParity } from './render-parity-detector.mjs';
+import { detectCWVRootCauses } from './cwv-root-cause-detector.mjs';
+import { detectEntityAuthority } from './entity-authority-detector.mjs';
+import { detectFactualContradictions } from './factual-contradiction-detector.mjs';
+import { detectVernacularIntentGaps } from './vernacular-intent-detector.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -118,6 +123,11 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('ownership-momentum', () => detectOwnershipMomentum(consolidatedData, options)),
     _safeRun('sitemap-health', () => detectSitemapHealth(consolidatedData, options)),
     _safeRun('platform-readiness', () => detectPlatformReadiness(consolidatedData, options)),
+    _safeRun('render-parity', () => detectRenderParity(consolidatedData, options)),
+    _safeRun('cwv-root-cause', () => detectCWVRootCauses(consolidatedData, options)),
+    _safeRun('entity-authority', () => detectEntityAuthority(consolidatedData, options)),
+    _safeRun('factual-contradiction', () => detectFactualContradictions(consolidatedData, options)),
+    _safeRun('vernacular-intent-gap', () => detectVernacularIntentGaps(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);

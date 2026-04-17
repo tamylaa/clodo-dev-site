@@ -176,6 +176,62 @@ export function detectPlatformReadiness(consolidatedData, options = {}) {
         });
     }
 
+    // ── 5. About/Contact page presence (E-E-A-T trust signals) ───────────────────
+    // Only fire when we have enough data to confirm absence (not just unknown).
+    const noAbout = readiness.hasAboutPage === false;
+    const noContact = readiness.hasContactPage === false;
+    if (noAbout && noContact) {
+        insights.push({
+            type: 'platform-readiness',
+            severity: 'medium',
+            title: 'No About or Contact page found — E-E-A-T trust signals absent',
+            why:
+                'Google\'s Quality Rater Guidelines specifically look for About and Contact pages as ' +
+                'indicators of site legitimacy and accountability. Sites without these pages score lower ' +
+                'on Trustworthiness (the T in E-E-A-T), particularly for content that can influence ' +
+                'user decisions. This is a quick, high-leverage fix for any new or early-stage site.',
+            evidence:
+                'No page matching /about or /contact was found in the content audit or sitemap.',
+            actions: [
+                'Create a /about page that identifies who built the site, their credentials, and the methodology behind the data.',
+                'Create a /contact page with at least one verifiable contact method (email or form).',
+                'Add Organization JSON-LD schema on the homepage with "url", "logo", and "contactPoint" fields.',
+                'Link both pages from the site footer so they are crawlable from every page.',
+            ],
+            projectedImpact: 0,
+        });
+    } else if (noAbout) {
+        insights.push({
+            type: 'platform-readiness',
+            severity: 'low',
+            title: 'No About page found — authoritativeness signal missing',
+            why:
+                'An About page that describes the organization, team, and methodology is a documented ' +
+                'E-E-A-T signal. It is especially important for sites publishing factual or analytical content.',
+            evidence: 'No page matching /about was found in the content audit or sitemap.',
+            actions: [
+                'Create a /about page describing who built the site and the methodology.',
+                'Add Organization or Person JSON-LD schema with a "description" and "sameAs" link to a verified profile.',
+            ],
+            projectedImpact: 0,
+        });
+    } else if (noContact) {
+        insights.push({
+            type: 'platform-readiness',
+            severity: 'low',
+            title: 'No Contact page found — trustworthiness signal missing',
+            why:
+                'A Contact page demonstrates that the site is operated by an accountable party. ' +
+                'Without it, Google quality raters cannot verify site legitimacy.',
+            evidence: 'No page matching /contact was found in the content audit or sitemap.',
+            actions: [
+                'Create a /contact page with a verifiable contact method (email address or form).',
+                'Link it from the site footer to ensure crawlability.',
+            ],
+            projectedImpact: 0,
+        });
+    }
+
     return insights;
 }
 
@@ -228,6 +284,8 @@ export function buildPlatformReadiness({
         sitemapAccessible,
         sitemapTotalUrls,
         sitemapError,
+        hasAboutPage: _hasPagePath(contentAudit, sitemapHealth, /\/about\b/i),
+        hasContactPage: _hasPagePath(contentAudit, sitemapHealth, /\/contact\b/i),
     };
 }
 
@@ -259,4 +317,28 @@ function _normPath(url) {
     } catch {
         return String(url).split('?')[0].replace(/\/+$/, '') || '/';
     }
+}
+
+/**
+ * Check whether a page matching the path pattern exists in the content audit or sitemap.
+ * @param {Object|null} contentAudit
+ * @param {Object|null} sitemapHealth
+ * @param {RegExp} pattern
+ * @returns {boolean|null} true=found, false=not found, null=unknown (no audit data)
+ */
+function _hasPagePath(contentAudit, sitemapHealth, pattern) {
+    const auditPages = contentAudit?.pages;
+    const sitemapEntries = sitemapHealth?.checked;
+
+    if (!auditPages?.length && !sitemapEntries?.length) {
+        return null; // unknown — no data to scan
+    }
+
+    if (auditPages?.some((p) => pattern.test(p.url || '') || pattern.test(p.finalUrl || ''))) {
+        return true;
+    }
+    if (sitemapEntries?.some((e) => pattern.test(e.loc || ''))) {
+        return true;
+    }
+    return false;
 }

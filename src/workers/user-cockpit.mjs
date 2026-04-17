@@ -50,6 +50,15 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
+const CONTENT_AUDIT_SCHEMA_VERSION = 2;
+
+function _isContentAuditCompatible(audit) {
+  if (!audit || typeof audit !== 'object') return false;
+  if (!Array.isArray(audit.pages)) return false;
+  if ((audit.schemaVersion || 0) < CONTENT_AUDIT_SCHEMA_VERSION) return false;
+  return true;
+}
+
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
 /** Check if cached AI result is stale (>6 hours old). */
@@ -1098,7 +1107,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           const pv = (r) => (r.status === 'fulfilled' ? r.value : null);
           opportunities = pv(platformResults[0]);
           clusters = pv(platformResults[1]);
-          contentAudit = pv(platformResults[2]);
+          {
+            const rawContentAudit = pv(platformResults[2]);
+            contentAudit = _isContentAuditCompatible(rawContentAudit) ? rawContentAudit : null;
+          }
           contentRewrites = pv(platformResults[3]);
           serpAnalysis = pv(platformResults[4]);
           indexingResults = pv(platformResults[5]);
@@ -1446,6 +1458,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           siteUrl: env.SITE_URL || '',
           contentAudit: contentAudit || undefined,
           indexingResults: indexingResults || undefined,
+          pageSpeed: pageSpeed || undefined,
           productName: brand?.productName || undefined,
           aiEngine: aiClient?.enabled ? aiClient : undefined,
           ownershipTrendline: ownershipTrendline || undefined,

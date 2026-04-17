@@ -18,6 +18,12 @@ function makeAudit(pages) {
                 canonical: p.canonical ?? null,
                 extractionConfidence: p.extractionConfidence || 'high',
                 internalLinkUrls: p.internalLinkUrls || [],
+                hasAuthorMarkup: Boolean(p.hasAuthorMarkup),
+                hasDateMarkup: Boolean(p.hasDateMarkup),
+                hasSchema: Boolean(p.hasSchema),
+                ogType: p.ogType || '',
+                wordCount: p.wordCount || 0,
+                schemas: p.schemas || [],
             },
         })),
     };
@@ -178,5 +184,96 @@ describe('technical-integrity-detector', () => {
 
         const result = detectTechnicalIntegrity(makeData(), { contentAudit: audit });
         expect(result).toEqual([]);
+    });
+
+    it('detects orphaned deep pagination pages', () => {
+        const audit = makeAudit([
+            {
+                url: 'https://example.com/blog',
+                canonical: 'https://example.com/blog',
+                title: 'Blog',
+                metaDescription: 'Blog index',
+                internalLinkUrls: ['https://example.com/blog/page/2'],
+            },
+            {
+                url: 'https://example.com/blog/page/2',
+                canonical: 'https://example.com/blog/page/2',
+                title: 'Blog page 2',
+                metaDescription: 'Older posts',
+                internalLinkUrls: [],
+            },
+            {
+                url: 'https://example.com/blog/page/3',
+                canonical: 'https://example.com/blog/page/3',
+                title: 'Blog page 3',
+                metaDescription: 'Oldest posts',
+                internalLinkUrls: [],
+            },
+        ]);
+
+        const data = makeData([
+            { page: 'https://example.com/blog/page/3', impressions: 120 },
+        ]);
+
+        const result = detectTechnicalIntegrity(data, { contentAudit: audit });
+        const paginationInsight = result.find(r => r.type === 'technical-integrity' && r.data?.orphanedDeepPages !== undefined);
+
+        expect(paginationInsight).toBeDefined();
+        expect(paginationInsight.data.orphanedDeepPages).toBe(1);
+        expect(paginationInsight.data.totalAffectedImpressions).toBe(120);
+    });
+
+    it('detects missing page-1 in paginated series', () => {
+        const audit = makeAudit([
+            {
+                url: 'https://example.com/archive/page/2',
+                canonical: 'https://example.com/archive/page/2',
+                title: 'Archive 2',
+                metaDescription: 'Archive page 2',
+            },
+            {
+                url: 'https://example.com/archive/page/4',
+                canonical: 'https://example.com/archive/page/4',
+                title: 'Archive 4',
+                metaDescription: 'Archive page 4',
+            },
+        ]);
+
+        const result = detectTechnicalIntegrity(makeData(), { contentAudit: audit });
+        const paginationInsight = result.find(r => r.type === 'technical-integrity' && r.data?.missingFirstPageSeries !== undefined);
+
+        expect(paginationInsight).toBeDefined();
+        expect(paginationInsight.data.missingFirstPageSeries).toBe(1);
+        expect(paginationInsight.data.numberingGapSeries).toBe(1);
+    });
+
+    it('detects page-class E-E-A-T template gaps', () => {
+        const audit = makeAudit([
+            {
+                url: 'https://example.com/blog/how-to-rank',
+                canonical: 'https://example.com/blog/how-to-rank',
+                title: 'How to Rank',
+                metaDescription: 'Guide',
+                ogType: 'article',
+                hasAuthorMarkup: false,
+                hasDateMarkup: false,
+                wordCount: 1200,
+            },
+            {
+                url: 'https://example.com/product/seo-suite',
+                canonical: 'https://example.com/product/seo-suite',
+                title: 'SEO Suite',
+                metaDescription: 'Product page',
+                hasSchema: false,
+                schemas: [],
+            },
+        ]);
+
+        const result = detectTechnicalIntegrity(makeData(), { contentAudit: audit });
+        const eeatClassInsight = result.find(r => r.type === 'technical-integrity' && r.title.includes('Page-class E-E-A-T'));
+
+        expect(eeatClassInsight).toBeDefined();
+        expect(eeatClassInsight.data.articleMissingSignals).toBe(1);
+        expect(eeatClassInsight.data.productMissingSignals).toBe(1);
     });
 });

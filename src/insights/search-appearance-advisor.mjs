@@ -226,10 +226,63 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     });
   }
 
+  // ── 5. Organization/WebSite schema on homepage (entity declaration) ─────────
+  // Without Organization or WebSite schema on the homepage, Google has no machine-readable
+  // entity declaration for the site — blocking Knowledge Panel generation and AI engine citations.
+  if (auditPages.length > 0) {
+    const homePage = auditPages.reduce((best, page) => {
+      const pathA = _normPagePath(page.url || '');
+      const pathB = _normPagePath(best?.url || '');
+      if (pathA === '/') return page;
+      if (pathB === '/') return best;
+      return pathA.length < pathB.length ? page : best;
+    }, auditPages[0]);
+
+    const homeSchemas = (homePage?.elements?.schemas || []).map((s) =>
+      (s.type || '').toLowerCase()
+    );
+    const hasOrgOrWebsite = homeSchemas.some(
+      (t) => t === 'organization' || t === 'website' || t === 'localbusiness'
+    );
+
+    if (!hasOrgOrWebsite) {
+      insights.push({
+        type: 'search-appearance',
+        severity: 'high',
+        title: 'Homepage missing Organization or WebSite schema — entity not declared for Google Knowledge Graph',
+        description:
+          'The homepage has no Organization or WebSite JSON-LD schema. This is the minimum machine-readable ' +
+          'entity declaration that Google requires to build a Knowledge Panel and that AI engines ' +
+          '(Perplexity, ChatGPT, Grok) use when citing or describing your site. ' +
+          'Without it, the site exists as an anonymous URL rather than a named entity.',
+        data: {
+          missingType: 'Organization + WebSite',
+          homepageUrl: homePage.url,
+          currentSchemas: homeSchemas,
+          schemaType: 'Organization',
+        },
+        suggestedAction:
+          'Add Organization and WebSite JSON-LD to the homepage <head>. Minimum fields: ' +
+          '"@type": "Organization", "name", "url", "logo" (ImageObject), "sameAs" (array of verified profiles). ' +
+          'Also add WebSite schema with "potentialAction": SearchAction for sitelinks search box eligibility.',
+        projectedImpact: 0,
+        agentAction: 'generate_schema:Organization',
+      });
+    }
+  }
+
   return insights;
 }
 
 function _isConfidenceEligible(page) {
   const confidence = page?.extractionConfidence || page?.elements?.extractionConfidence;
   return !confidence || confidence === 'high' || confidence === 'medium';
+}
+
+function _normPagePath(url) {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, '') || '/';
+  } catch {
+    return String(url).split('?')[0].replace(/\/+$/, '') || '/';
+  }
 }

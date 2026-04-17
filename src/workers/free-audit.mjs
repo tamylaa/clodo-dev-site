@@ -776,6 +776,51 @@ export function analyzeHTML(html, url, headers, statusCode, fetchDuration) {
     passes.push({ category: 'Content', check: `Content length: ${wordCount} words` });
   }
 
+  // ── 11a. Author Markup (E-E-A-T) ───────────────────────────────────
+  // Only meaningful on content-heavy pages — skip landing pages with < 400 words.
+  const hasAuthorMeta =
+    /<meta[^>]+name=["']author["']/i.test(html) ||
+    /itemprop=["']author["']/i.test(html);
+  const hasAuthorJsonLd =
+    /"author"\s*:\s*\{/.test(html) || /"author"\s*:\s*"/.test(html);
+  const hasAuthor = hasAuthorMeta || hasAuthorJsonLd;
+
+  if (wordCount > 400) {
+    if (!hasAuthor) {
+      issues.push({
+        category: 'Trust',
+        severity: 'warning',
+        issue: 'No author attribution found',
+        fix: 'Add <meta name="author" content="Author Name"> or Article JSON-LD with "author": {"@type": "Person", "name": "..."} to strengthen E-E-A-T signals.',
+      });
+      score -= 4;
+    } else {
+      passes.push({ category: 'Trust', check: 'Author markup present (E-E-A-T)' });
+    }
+  }
+
+  // ── 11b. Content Freshness (E-E-A-T) ───────────────────────────────
+  const hasDateModified =
+    /<meta[^>]+property=["']article:modified_time["']/i.test(html) ||
+    /"dateModified"\s*:/.test(html);
+  const hasDatePublished =
+    /<meta[^>]+property=["']article:published_time["']/i.test(html) ||
+    /"datePublished"\s*:/.test(html);
+
+  if (wordCount > 400) {
+    if (!hasDateModified && !hasDatePublished) {
+      issues.push({
+        category: 'Trust',
+        severity: 'info',
+        issue: 'No publish/modified date markup found',
+        fix: 'Add datePublished and dateModified in Article JSON-LD schema. Google uses date signals for freshness ranking on time-sensitive topics.',
+      });
+      score -= 2;
+    } else {
+      passes.push({ category: 'Trust', check: 'Content date markup present (freshness signal)' });
+    }
+  }
+
   // ── 12. Internal Links ─────────────────────────────────────────────
   const allLinks = html.match(/<a[^>]+href=["']([\s\S]*?)["']/gi) || [];
   const internalLinks = allLinks.filter((l) => {

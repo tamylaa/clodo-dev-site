@@ -656,4 +656,58 @@ describe('handleActionRoutes error handling', () => {
     expect(body.success).toBe(true)
     expect(body.recommendations).toEqual([])
   })
+
+  it('should return generated auto-fixes from latest-insights-engine (GET)', async () => {
+    const env = makeEnv({
+      'latest-insights-engine': JSON.stringify({
+        agentActionable: [
+          {
+            type: 'entity-authority',
+            severity: 'high',
+            title: 'Missing sameAs',
+            agentAction: 'generate_schema:sameAs',
+            data: { entities: [{ name: 'Acme Corp' }] }
+          }
+        ]
+      })
+    }, {})
+
+    const req = makeRequest('/api/actions/auto-fixes')
+    const res = await handleActionRoutes(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.count).toBe(1)
+    expect(body.fixes[0].agentAction).toBe('generate_schema:sameAs')
+  })
+
+  it('should generate auto-fixes from posted insights payload (POST)', async () => {
+    const env = makeEnv({}, {})
+    const req = makeRequest('/api/actions/auto-fixes', {
+      method: 'POST',
+      body: {
+        insights: [
+          {
+            type: 'cwv-root-cause',
+            severity: 'high',
+            title: 'CWV root causes',
+            agentAction: 'run_pagespeed_fix_sprint',
+            data: {
+              topCauses: [
+                { rootCause: 'Render blocking resources', fix: 'Defer non-critical CSS', estimatedSavingsMs: 700 }
+              ]
+            }
+          }
+        ]
+      }
+    })
+
+    const res = await handleActionRoutes(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.count).toBe(1)
+    expect(body.fixes[0].fix.action).toBe('run_pagespeed_fix_sprint')
+    expect(body.fixes[0].fix.checklist).toHaveLength(1)
+  })
 })

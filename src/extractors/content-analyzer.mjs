@@ -99,8 +99,9 @@ async function analyzeSinglePage(url, { timeout, userAgent }) {
 
     const html = await response.text();
     const finalUrl = response.url; // After redirects
+    const xRobotsTag = response.headers.get('x-robots-tag') || null;
 
-    const elements = extractSEOElements(html, url);
+    const elements = extractSEOElements(html, url, xRobotsTag);
     const issues = detectSEOIssues(elements, url, finalUrl !== url ? finalUrl : undefined);
     const suggestions = generateSpecificSuggestions(elements, issues, url);
 
@@ -204,7 +205,7 @@ function countSyllables(word) {
  * @param {string} url - Page URL (for resolving relative links)
  * @returns {SEOElements}
  */
-function extractSEOElements(html, url) {
+function extractSEOElements(html, url, xRobotsTag = null) {
   const elements = {};
 
   // ── Title ─────────────────────────────────────────────────────────
@@ -288,10 +289,30 @@ function extractSEOElements(html, url) {
           .replace(/<\/script>/i, '')
           .trim();
         const parsed = JSON.parse(jsonContent);
-        elements.schemas.push({
+        const schemaEntry = {
           type: parsed['@type'] || (Array.isArray(parsed['@graph']) ? 'Graph' : 'Unknown'),
           summary: summarizeSchema(parsed),
-        });
+        };
+        if (parsed.name) schemaEntry.name = parsed.name;
+        if (parsed.sameAs) {
+          schemaEntry.sameAs = Array.isArray(parsed.sameAs) ? parsed.sameAs : [parsed.sameAs];
+        }
+        // Flatten @graph entries for entity signals
+        if (Array.isArray(parsed['@graph'])) {
+          const graphEntities = parsed['@graph']
+            .filter((n) => n && typeof n === 'object' && n['@type'] && (n.name || n.sameAs))
+            .map((n) => ({
+              type: n['@type'],
+              name: n.name || null,
+              sameAs: n.sameAs
+                ? Array.isArray(n.sameAs)
+                  ? n.sameAs
+                  : [n.sameAs]
+                : null,
+            }));
+          if (graphEntities.length) schemaEntry.graphEntities = graphEntities;
+        }
+        elements.schemas.push(schemaEntry);
       } catch {
         elements.schemas.push({ type: 'Invalid JSON-LD', summary: 'Parse error' });
       }
@@ -423,6 +444,41 @@ function extractSEOElements(html, url) {
 
   // ── Meta Robots ───────────────────────────────────────────────────
   elements.metaRobots = extractMetaContent(html, 'robots');
+
+  // ── X-Robots-Tag (HTTP response header) ───────────────────────────
+  // Covers noindex directives set at server level — invisible to meta-tag-only scanners.
+  elements.xRobotsTag = xRobotsTag;
+
+  // ── Author Signals (E-E-A-T) ──────────────────────────────────────
+  // Check meta[name="author"]
+  const metaAuthorMatch =
+    html.match(/<meta[^>]+name=["']author["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']author["']/i);
+  // Check itemprop="author"
+  const itempropAuthorMatch =
+    html.match(/itemprop=["']author["'][^>]*>\s*([^<]{1,80})</i) ||
+    html.match(/<(?:span|a|div)[^>]+itemprop=["']author["'][^>]*>\s*([^<]{1,80})</i);
+  // Check JSON-LD author field
+  const jsonLdAuthorMatch =
+    html.match(/"author"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]{1,100})"/i) ||
+    html.match(/"author"\s*:\s*"([^"]{1,100})"/i);
+  elements.authorName =
+    (metaAuthorMatch?.[1] || itempropAuthorMatch?.[1] || jsonLdAuthorMatch?.[1] || null)
+      ?.trim() || null;
+  elements.hasAuthorMarkup = Boolean(elements.authorName);
+
+  // ── Content Freshness Signals (E-E-A-T) ───────────────────────────
+  const articleModifiedMatch =
+    html.match(/<meta[^>]+property=["']article:modified_time["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']article:modified_time["']/i);
+  const articlePublishedMatch =
+    html.match(/<meta[^>]+property=["']article:published_time["'][^>]+content=["']([^"']+)["']/i) ||
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']article:published_time["']/i);
+  const jsonLdModifiedMatch = html.match(/"dateModified"\s*:\s*"([^"]{6,30})"/i);
+  const jsonLdPublishedMatch = html.match(/"datePublished"\s*:\s*"([^"]{6,30})"/i);
+  elements.dateModified = articleModifiedMatch?.[1] || jsonLdModifiedMatch?.[1] || null;
+  elements.datePublished = articlePublishedMatch?.[1] || jsonLdPublishedMatch?.[1] || null;
+  elements.hasDateMarkup = Boolean(elements.dateModified || elements.datePublished);
 
   // ── Viewport Meta ─────────────────────────────────────────────────
   elements.hasViewport = Boolean(extractMetaContent(html, 'viewport'));
@@ -737,6 +793,31 @@ function detectSEOIssues(el, url, finalUrl) {
         message:
           'No Google Search Console verification meta tag found. Without GSC ownership verification, ' +
           'you cannot submit a sitemap, inspect URLs, or request indexing — all critical for new sites.',
+      });
+    }
+  }
+
+  // X-Robots-Tag HTTP header noindex/nofollow (server-level indexing directive)
+  if (el.xRobotsTag) {
+    const xrt = el.xRobotsTag.toLowerCase();
+    if (xrt.includes('noindex')) {
+      issues.push({
+        type: 'x_robots_noindex',
+        severity: 'critical',
+        message:
+          `HTTP header X-Robots-Tag: "${el.xRobotsTag}" is blocking this page from being indexed. ` +
+          'This directive overrides any meta robots tag and is invisible to most SEO tools. ' +
+          'Remove or change to "index" in your server/CDN configuration.',
+        current: el.xRobotsTag,
+      });
+    } else if (xrt.includes('nofollow')) {
+      issues.push({
+        type: 'x_robots_nofollow',
+        severity: 'warning',
+        message:
+          `HTTP header X-Robots-Tag: "${el.xRobotsTag}" is set to nofollow. ` +
+          'This prevents Googlebot from following links on this page and stops link equity from flowing to linked pages.',
+        current: el.xRobotsTag,
       });
     }
   }

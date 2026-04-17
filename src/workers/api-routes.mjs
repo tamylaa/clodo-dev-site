@@ -339,6 +339,36 @@ export async function handleActionRoutes(request, env, tenant = null) {
       });
     }
 
+    // GET/POST /api/actions/auto-fixes - Generate deterministic fix payloads from actionable insights
+    if ((method === 'GET' || method === 'POST') && path === '/api/actions/auto-fixes') {
+      let insights = null;
+
+      if (method === 'POST') {
+        const raw = await safeJsonParse(request);
+        if (Array.isArray(raw?.insights)) {
+          insights = raw.insights;
+        }
+      }
+
+      if (!Array.isArray(insights)) {
+        const latestInsights = await _kvGet('latest-insights-engine', 'json');
+        insights = Array.isArray(latestInsights?.agentActionable)
+          ? latestInsights.agentActionable
+          : Array.isArray(latestInsights?.insights)
+            ? latestInsights.insights.filter((i) => i?.agentAction)
+            : [];
+      }
+
+      const { generateAllAutoFixes } = await import('../insights/auto-fix-generator.mjs');
+      const fixes = generateAllAutoFixes(insights, {
+        siteUrl: tenant?.getSiteUrl?.() || null,
+      });
+
+      return new Response(JSON.stringify({ success: true, count: fixes.length, fixes }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     // POST /api/actions/view/:id - Mark recommendation as viewed
     if (method === 'POST' && path.startsWith('/api/actions/view/')) {
       const recId = path.split('/api/actions/view/')[1];
