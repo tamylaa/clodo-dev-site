@@ -357,18 +357,22 @@ export function buildExploreView(d) {
   const deferredExploreRoadmap = buildDeferredExploreRoadmapCard(deferredExploreGroups);
 
   // Insights Engine cards (auto-detected issues + opportunities)
-  const insightsOutput = d.insightsEngine || {};
+  const insightsOutput = {
+    ...(d.insightsEngine || {}),
+    authContext: d.authContext || null,
+  };
   const insightsList = Array.isArray(insightsOutput.insights) ? insightsOutput.insights : [];
+  const insightCardOptions = { authContext: d.authContext || null };
   const insightsSummary = buildInsightsSummaryCard(insightsOutput);
   const cannibalizationCard = buildCannibalizationCard(insightsList);
   const contentDecayCard = buildContentDecayCard(insightsList);
-  const quickWinsCard = buildQuickWinsCard(insightsList);
-  const searchAppearanceCard = buildSearchAppearanceCard(insightsList);
-  const brandSplitCard = buildBrandSplitCard(insightsList);
+  const quickWinsCard = buildQuickWinsCard(insightsList, insightCardOptions);
+  const searchAppearanceCard = buildSearchAppearanceCard(insightsList, insightCardOptions);
+  const brandSplitCard = buildBrandSplitCard(insightsList, insightCardOptions);
   const linkProspectsCard = buildLinkProspectsCard(d.linkProspects);
   const crossSignalCard = buildCrossSignalCard(insightsList);
   const emdRiskCard = buildEmdRiskCard(insightsList);
-  const thinContentCard = buildThinContentCard(insightsList);
+  const thinContentCard = buildThinContentCard(insightsList, insightCardOptions);
   const disappearingPagesCard = buildDisappearingPagesCard(insightsList);
   const seoExperimentCard = buildSEOExperimentCard(insightsList);
   const migrationTrackerCard = buildMigrationTrackerCard(insightsList);

@@ -69,6 +69,11 @@ describe('Bundle module completeness', () => {
 // ── Bug regression guards (string-level) ─────────────────────────────────────
 
 describe('Bundle regression guards', () => {
+  it('auto-fix handler checks authenticated cockpit context before posting', () => {
+    expect(bundle()).toContain("D.authContext && D.authContext.isAuthenticated");
+    expect(bundle()).toContain('Sign in on /my to generate and copy fixes.');
+  });
+
   it('annotation uses padL offset, not bare dayWidth', () => {
     // The old buggy code: rect x = curStart * dayWidth (no padL)
     // The fixed code:     rect x = padL + curStart * dayWidth

@@ -44,6 +44,7 @@ export function buildInsightsSummaryCard(engineOutput) {
   const raw = engineOutput || {};
   const insights = Array.isArray(raw.insights) ? raw.insights : [];
   const summary = raw.summary || {};
+  const canUseAutoFix = Boolean(raw.authContext?.isAuthenticated);
 
   if (insights.length === 0) {
     return `<details class="explore-card" open>
@@ -125,7 +126,7 @@ export function buildInsightsSummaryCard(engineOutput) {
       <div class="insights-list">
         ${items
         .slice(0, 5)
-        .map((i) => renderInsightRow(i))
+        .map((i) => renderInsightRow(i, { canUseAutoFix }))
         .join('')}
       </div>
     </div>`;
@@ -307,12 +308,13 @@ export function buildContentDecayCard(insights) {
 /**
  * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
  */
-export function buildQuickWinsCard(insights) {
+export function buildQuickWinsCard(insights, options = {}) {
   const items = (insights || []).filter((i) => i.type === 'quick-win');
   if (items.length === 0) {
     return '';
   }
 
+  const canUseAutoFix = Boolean(options.authContext?.isAuthenticated);
   const totalGain = items.reduce((s, i) => s + (i.projectedImpact || 0), 0);
   const strikingDistance = items.filter((i) => i.data?.category === 'striking-distance');
   const lowCTR = items.filter((i) => i.data?.category === 'ctr-gap');
@@ -330,12 +332,12 @@ export function buildQuickWinsCard(insights) {
       ${strikingDistance.length > 0 ? `<h3 class="subsection-heading">🎯 Striking Distance <span class="help-text">Position 4-10, high impressions</span></h3>` : ''}
       ${strikingDistance
       .slice(0, 5)
-      .map((i) => renderInsightRow(i))
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
       .join('')}
       ${lowCTR.length > 0 ? `<h3 class="subsection-heading">👁️ High Impressions, Low CTR <span class="help-text">Being seen but not clicked</span></h3>` : ''}
       ${lowCTR
       .slice(0, 5)
-      .map((i) => renderInsightRow(i))
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
       .join('')}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -350,12 +352,13 @@ export function buildQuickWinsCard(insights) {
 // Search Appearance Opportunities Card
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildSearchAppearanceCard(insights) {
+export function buildSearchAppearanceCard(insights, options = {}) {
   const items = (insights || []).filter((i) => i.type === 'search-appearance');
   if (items.length === 0) {
     return '';
   }
 
+  const canUseAutoFix = Boolean(options.authContext?.isAuthenticated);
   const opportunities = items.filter((i) => i.severity !== 'info');
   const existing = items.filter((i) => i.severity === 'info');
 
@@ -369,7 +372,7 @@ export function buildSearchAppearanceCard(insights) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      ${opportunities.map((i) => renderInsightRow(i)).join('')}
+      ${opportunities.map((i) => renderInsightRow(i, { canUseAutoFix })).join('')}
       ${existing.length > 0
       ? `<h3 class="subsection-heading">✅ Active Rich Results</h3>
         ${existing.map((i) => `<div class="insight-row info"><span class="ir-icon">✅</span><span class="ir-text">${esc(i.title)}</span></div>`).join('')}`
@@ -388,12 +391,13 @@ export function buildSearchAppearanceCard(insights) {
 // Brand vs Non-Brand Card
 // ═══════════════════════════════════════════════════════════════════
 
-export function buildBrandSplitCard(insights) {
+export function buildBrandSplitCard(insights, options = {}) {
   const items = (insights || []).filter((i) => i.type === 'brand-analysis');
   if (items.length === 0) {
     return '';
   }
 
+  const canUseAutoFix = Boolean(options.authContext?.isAuthenticated);
   const splitInsight = items.find((i) => i.title?.includes('Split'));
   const splitData = splitInsight?.data || {};
 
@@ -436,7 +440,7 @@ export function buildBrandSplitCard(insights) {
     }
       ${items
       .filter((i) => i !== splitInsight)
-      .map((i) => renderInsightRow(i))
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
       .join('')}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -624,12 +628,13 @@ export function buildEmdRiskCard(insights) {
 /**
  * @param {import('../../insights/insights-engine.mjs').InsightResult[]} insights
  */
-export function buildThinContentCard(insights) {
+export function buildThinContentCard(insights, options = {}) {
   const items = (insights || []).filter((i) => i.type === 'thin-content');
   if (items.length === 0) {
     return '';
   }
 
+  const canUseAutoFix = Boolean(options.authContext?.isAuthenticated);
   const summary = items.find((i) => i.data?.clusterCount || i.data?.totalThinPages);
   const clusterItems = items.filter((i) => i.data?.pattern);
 
@@ -684,7 +689,7 @@ export function buildThinContentCard(insights) {
         ${items
       .filter((i) => !i.data?.pattern && !i.data?.clusterCount)
       .slice(0, 2)
-      .map((i) => renderInsightRow(i))
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
       .join('')}
       </div>
       <div class="ec-so-what">
@@ -1316,8 +1321,9 @@ function _encodeInsightPayload(insight) {
   }
 }
 
-function renderInsightRow(insight) {
+function renderInsightRow(insight, options = {}) {
   const sev = SEV[insight.severity] || SEV.info;
+  const canUseAutoFix = Boolean(options.canUseAutoFix);
   const confHint = insight.data?.confidenceHint;
   const confBadge =
     confHint === 'low' || confHint === 'medium'
@@ -1331,7 +1337,7 @@ function renderInsightRow(insight) {
       ${insight.projectedImpact > 0 ? `<span class="ir-impact">+${insight.projectedImpact} projected clicks</span>` : ''}
       ${confBadge}
     </div>
-    ${insight.agentAction
+    ${insight.agentAction && canUseAutoFix
       ? `<div class="ir-actions" style="display:flex;align-items:center;gap:8px;margin-left:8px">
         <span class="ir-agent" title="Agent can act on this">🤖</span>
         <button class="ir-fix-btn" onclick="requestInsightAutoFix('${_encodeInsightPayload(insight)}', event)" style="border:1px solid var(--border-color,#e2e8f0);background:var(--surface-elevated,#fff);color:var(--text-primary,#0f172a);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Generate Fix</button>

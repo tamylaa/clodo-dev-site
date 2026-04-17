@@ -441,6 +441,7 @@ describe('T0.7: Actionable insight auto-fix UI', () => {
 
     it('renders a Generate Fix button for actionable insights', () => {
         const engineOutput = {
+            authContext: { isAuthenticated: true },
             insights: [{
                 type: 'render-parity',
                 severity: 'high',
@@ -456,5 +457,24 @@ describe('T0.7: Actionable insight auto-fix UI', () => {
         expect(html).toContain('Generate Fix');
         expect(html).toContain('requestInsightAutoFix(');
         expect(html).toContain('🤖');
+    });
+
+    it('hides Generate Fix for public or unauthenticated cockpit views', () => {
+        const engineOutput = {
+            authContext: { isAuthenticated: false },
+            insights: [{
+                type: 'search-appearance',
+                severity: 'medium',
+                title: 'Add FAQ schema to question-answering pages',
+                description: 'FAQPage markup could improve CTR.',
+                agentAction: 'generate_schema:FAQPage',
+                data: { questionImpressions: 135 },
+            }],
+            summary: { total: 1, detectors: {} },
+        };
+
+        const html = buildInsightsSummaryCard(engineOutput);
+        expect(html).not.toContain('Generate Fix');
+        expect(html).not.toContain('requestInsightAutoFix(');
     });
 });

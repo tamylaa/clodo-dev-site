@@ -198,6 +198,11 @@ export function getAPICode() {
     if (clickEvent && clickEvent.preventDefault) clickEvent.preventDefault();
     if (clickEvent && clickEvent.stopPropagation) clickEvent.stopPropagation();
 
+    if (!(D.authContext && D.authContext.isAuthenticated)) {
+      window.showToast('Sign in on /my to generate and copy fixes.', 'warning');
+      return;
+    }
+
     var insight = null;
     try {
       insight = JSON.parse(decodeURIComponent(encodedInsight || ''));
