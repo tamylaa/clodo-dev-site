@@ -190,5 +190,41 @@ export function getAPICode() {
         }
       });
   };
+
+  window.requestInsightAutoFix = function(encodedInsight, clickEvent) {
+    var triggerBtn = clickEvent && clickEvent.target && clickEvent.target.closest
+      ? clickEvent.target.closest('button')
+      : null;
+    if (clickEvent && clickEvent.preventDefault) clickEvent.preventDefault();
+    if (clickEvent && clickEvent.stopPropagation) clickEvent.stopPropagation();
+
+    var insight = null;
+    try {
+      insight = JSON.parse(decodeURIComponent(encodedInsight || ''));
+    } catch (err) {
+      window.showToast('⚠️ Could not parse insight payload', 'warning');
+      return;
+    }
+
+    if (!insight || !insight.agentAction) {
+      window.showToast('⚠️ No auto-fix action is available for this insight', 'warning');
+      return;
+    }
+
+    callAPI('POST', '/api/actions/auto-fixes', { insights: [insight] }, function(ok, data) {
+      if (!ok) return;
+      var fixes = Array.isArray(data && data.fixes) ? data.fixes : [];
+      if (!fixes.length) {
+        window.showToast('No generated fix was returned for this insight', 'warning');
+        return;
+      }
+      var first = fixes[0] || {};
+      if (window.openGeneratedFixModal) {
+        window.openGeneratedFixModal(insight.title || 'Generated Fix', first.fix || first);
+      } else {
+        window.showToast('✓ Generated fix is ready', 'success');
+      }
+    }, triggerBtn);
+  };
 `;
 }

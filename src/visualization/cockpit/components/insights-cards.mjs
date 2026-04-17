@@ -1300,6 +1300,22 @@ function _finiteNumber(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function _encodeInsightPayload(insight) {
+  try {
+    return encodeURIComponent(
+      JSON.stringify({
+        type: insight?.type || null,
+        severity: insight?.severity || null,
+        title: insight?.title || null,
+        agentAction: insight?.agentAction || null,
+        data: insight?.data || {},
+      })
+    );
+  } catch {
+    return '';
+  }
+}
+
 function renderInsightRow(insight) {
   const sev = SEV[insight.severity] || SEV.info;
   const confHint = insight.data?.confidenceHint;
@@ -1315,7 +1331,12 @@ function renderInsightRow(insight) {
       ${insight.projectedImpact > 0 ? `<span class="ir-impact">+${insight.projectedImpact} projected clicks</span>` : ''}
       ${confBadge}
     </div>
-    ${insight.agentAction ? `<span class="ir-agent" title="Agent can act on this">🤖</span>` : ''}
+    ${insight.agentAction
+      ? `<div class="ir-actions" style="display:flex;align-items:center;gap:8px;margin-left:8px">
+        <span class="ir-agent" title="Agent can act on this">🤖</span>
+        <button class="ir-fix-btn" onclick="requestInsightAutoFix('${_encodeInsightPayload(insight)}', event)" style="border:1px solid var(--border-color,#e2e8f0);background:var(--surface-elevated,#fff);color:var(--text-primary,#0f172a);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Generate Fix</button>
+      </div>`
+      : ''}
   </div>`;
 }
 

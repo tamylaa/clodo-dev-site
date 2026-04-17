@@ -425,3 +425,36 @@ describe('T0.6: Extraction confidence summary rendering', () => {
         expect(html).not.toContain('Crawl confidence');
     });
 });
+
+// ═══════════════════════════════════════════════════════════════════
+// T0.7 — Actionable insight rows surface auto-fix CTA
+// ═══════════════════════════════════════════════════════════════════
+
+describe('T0.7: Actionable insight auto-fix UI', () => {
+    let buildInsightsSummaryCard;
+
+    beforeEach(async () => {
+        vi.resetModules();
+        const mod = await import('../../src/visualization/cockpit/components/insights-cards.mjs');
+        buildInsightsSummaryCard = mod.buildInsightsSummaryCard;
+    });
+
+    it('renders a Generate Fix button for actionable insights', () => {
+        const engineOutput = {
+            insights: [{
+                type: 'render-parity',
+                severity: 'high',
+                title: 'Rendered title differs from raw HTML title',
+                description: 'SSR and browser-rendered titles diverge on a key landing page.',
+                agentAction: 'run_render_parity_fix',
+                data: { url: 'https://example.com/pricing' },
+            }],
+            summary: { total: 1, detectors: {} },
+        };
+
+        const html = buildInsightsSummaryCard(engineOutput);
+        expect(html).toContain('Generate Fix');
+        expect(html).toContain('requestInsightAutoFix(');
+        expect(html).toContain('🤖');
+    });
+});

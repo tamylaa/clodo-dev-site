@@ -55,6 +55,8 @@ describe('Bundle module completeness', () => {
     ['initPeriodToggle', 'period-toggle'],
     ['window.__cockpitData', 'data binding'],
     ['loadPriority3Content', 'progressive-loading priority 3'],
+    ['requestInsightAutoFix', 'insight auto-fix handler'],
+    ['openGeneratedFixModal', 'generated fix modal'],
   ];
 
   REQUIRED_MODULES.forEach(([marker, name]) => {
