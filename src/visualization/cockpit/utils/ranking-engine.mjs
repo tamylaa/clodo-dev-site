@@ -119,6 +119,7 @@ export function rankPriorities(
       requiresConfirmation: insight.requiresConfirmation ?? false,
       totalProjectedClicks: insight.totalProjectedClicks ?? 0,
       reversibility: insight.reversibility || null,
+      category: insight.category || null,
       capabilityScores,
       modeWeightedCapabilityScore: Math.round(modeWeightedCapabilityScore),
       operatingMode: modeContext.mode,
@@ -160,6 +161,20 @@ export function rankPriorities(
     const score =
       legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
 
+    const derivedActions = _deriveRecommendationActions(rec);
+    const affectedPages = Array.isArray(rec.affectedPages)
+      ? rec.affectedPages
+      : Array.isArray(rec.context?.affectedPages)
+        ? rec.context.affectedPages
+        : [];
+    const fallbackPage = rec.page || rec.url || rec.context?.page || rec.context?.url || null;
+    const pageUrls = affectedPages.length > 0
+      ? affectedPages
+      : fallbackPage
+        ? [fallbackPage]
+        : [];
+    const expectedOutcome = _deriveExpectedOutcome(rec);
+
     scored.push({
       type: 'ai',
       id: rec.id,
@@ -177,21 +192,24 @@ export function rankPriorities(
           : rec.complexity === 'high'
             ? '1-2 hours'
             : '30-60 min'),
-      pageCount: rec.affectedPages?.length || 0,
-      pageDetails: (rec.affectedPages || []).map((url) => ({
+      pageCount: pageUrls.length,
+      pageDetails: pageUrls.map((url) => ({
         url,
-        path: url.replace(/^https?:\/\/[^/]+/, '') || '/',
-        whatToDo: rec.specificChange ? [rec.specificChange] : [],
+        path: String(url || '').replace(/^https?:\/\/[^/]+/, '') || '/',
+        whatToDo: derivedActions,
         problem: rec.title,
       })),
       status,
-      actions: rec.specificChange ? [rec.specificChange] : [],
-      evidence: rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : '',
+      actions: derivedActions,
+      evidence:
+        rec.evidence
+        || rec.rationaleEvidence
+        || (rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : ''),
       // Preserve AI-specific metadata
       keywordIntent: rec.keywordIntent || null,
       category: rec.category || null,
       businessValueScore: rec.businessValueScore || null,
-      expectedOutcome: rec.expected_outcome || null,
+      expectedOutcome,
       implementationSteps: rec.implementation_steps || null,
       projectedImpact: rec.projectedImpact || null,
       affectedKeywords: rec.affectedKeywords || [],
@@ -204,7 +222,7 @@ export function rankPriorities(
       operatingMode: modeContext.mode,
       modeRationale: modeContext.rationale,
       modeGate: modeGates.gate,
-      dataSource: 'ai-engine',
+      dataSource: rec.dataSource || 'ai-engine',
     });
   }
 
@@ -433,6 +451,68 @@ export function estimateEffortTime(insight) {
   }
   const hours = Math.round((totalMin / 60) * 10) / 10;
   return `~${hours} hrs`;
+}
+
+function _deriveRecommendationActions(rec) {
+  if (Array.isArray(rec.implementation_steps) && rec.implementation_steps.length > 0) {
+    return rec.implementation_steps
+      .map((step) => String(step || '').trim())
+      .filter(Boolean)
+      .slice(0, 6);
+  }
+
+  if (Array.isArray(rec.steps) && rec.steps.length > 0) {
+    return rec.steps
+      .map((step) => String(step || '').trim())
+      .filter(Boolean)
+      .slice(0, 6);
+  }
+
+  if (Array.isArray(rec.recommendations) && rec.recommendations.length > 0) {
+    const subActions = rec.recommendations
+      .map((item) => {
+        if (typeof item === 'string') {
+          return item;
+        }
+        return item?.action || item?.title || '';
+      })
+      .map((text) => String(text || '').trim())
+      .filter(Boolean);
+    if (subActions.length > 0) {
+      return subActions.slice(0, 6);
+    }
+  }
+
+  const singles = [rec.specificChange, rec.recommendedAction, rec.suggestedChange]
+    .map((text) => String(text || '').trim())
+    .filter(Boolean);
+  if (singles.length > 0) {
+    return singles.slice(0, 6);
+  }
+
+  const explanation = String(rec.explanation || rec.rationale || '').trim();
+  if (!explanation) {
+    return [];
+  }
+
+  const parsed = explanation
+    .split(/\n+|[.;]\s+/)
+    .map((sentence) => sentence.replace(/^[-*\d.)\s]+/, '').trim())
+    .filter((sentence) => sentence.length >= 12);
+
+  if (parsed.length > 0) {
+    return parsed.slice(0, 3);
+  }
+
+  return [explanation.length > 200 ? `${explanation.slice(0, 197)}...` : explanation];
+}
+
+function _deriveExpectedOutcome(rec) {
+  return rec.expected_outcome
+    || rec.expectedOutcome
+    || rec.projectedOutcome
+    || rec.projectedImpact?.summary
+    || null;
 }
 
 /**
