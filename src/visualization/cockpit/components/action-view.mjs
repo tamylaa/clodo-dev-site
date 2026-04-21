@@ -121,28 +121,78 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 /**
- * Build impact results section from measured wins/observations.
- * Shows check-ins with positive/neutral/negative verdicts.
+ * Build impact results section from measured wins/observations and agent ledger.
+ * Shows before/after proof cards with visual bar comparisons and a timeline.
  */
-function _buildImpactSection(impactData) {
+function _buildImpactSection(impactData, agentLedger, agentCumulativeImpact) {
   const checkIns = impactData?.checkIns || [];
-  if (!checkIns.length) {
+  const ledger = agentLedger || [];
+  const hasCheckIns = checkIns.length > 0;
+  const hasLedger = ledger.length > 0;
+
+  if (!hasCheckIns && !hasLedger) {
     return '';
   }
 
   const wins = checkIns.filter((c) => c.verdict === 'positive' || c.success === true);
   const observing = checkIns.filter((c) => c.verdict === 'neutral' || c.verdict === 'pending');
 
-  const winCards = wins
-    .slice(0, 3)
+  // Build cumulative summary combining check-ins and agent ledger
+  const cumulativeImpact = agentCumulativeImpact || {};
+  const totalWins = wins.length + (cumulativeImpact.positiveCount || 0);
+  const totalActions = checkIns.length + (cumulativeImpact.totalEntries || 0);
+  const totalClicksGained = cumulativeImpact.totalClicksGained || 0;
+
+  const summaryHtml = totalActions > 0 ? `<div class="impact-summary-strip">
+    <div class="impact-stat">
+      <span class="impact-stat-number">${totalActions}</span>
+      <span class="impact-stat-label">actions measured</span>
+    </div>
+    <div class="impact-stat impact-stat--positive">
+      <span class="impact-stat-number">${totalWins}</span>
+      <span class="impact-stat-label">confirmed wins</span>
+    </div>
+    ${totalClicksGained > 0 ? `<div class="impact-stat impact-stat--clicks">
+      <span class="impact-stat-number">+${totalClicksGained}</span>
+      <span class="impact-stat-label">clicks/mo gained</span>
+    </div>` : ''}
+    ${totalActions > 0 ? `<div class="impact-stat">
+      <span class="impact-stat-number">${Math.round((totalWins / totalActions) * 100)}%</span>
+      <span class="impact-stat-label">success rate</span>
+    </div>` : ''}
+  </div>` : '';
+
+  // Build proof cards with visual before/after bars
+  const proofCards = wins
+    .slice(0, 5)
     .map((c) => {
-      const metrics = (c.metrics || []).filter((m) => m.improved).slice(0, 2);
-      const metricHtml = metrics
-        .map(
-          (m) =>
-            `<span class="ir-metric">${esc(m.label)}: ${esc(String(m.before))} \u2192 ${esc(String(m.after))}</span>`
-        )
+      const metrics = (c.metrics || []).slice(0, 3);
+      const barsHtml = metrics
+        .map((m) => {
+          const beforeNum = parseFloat(String(m.before).replace(/[^0-9.-]/g, '')) || 0;
+          const afterNum = parseFloat(String(m.after).replace(/[^0-9.-]/g, '')) || 0;
+          const maxVal = Math.max(Math.abs(beforeNum), Math.abs(afterNum), 1);
+          const beforePct = Math.min(Math.round((Math.abs(beforeNum) / maxVal) * 100), 100);
+          const afterPct = Math.min(Math.round((Math.abs(afterNum) / maxVal) * 100), 100);
+          const improved = m.improved !== false;
+          return `<div class="proof-metric">
+            <span class="proof-metric-label">${esc(m.label)}</span>
+            <div class="proof-bars">
+              <div class="proof-bar-row">
+                <span class="proof-bar-label">Before</span>
+                <div class="proof-bar-track"><div class="proof-bar proof-bar--before" style="width:${beforePct}%"></div></div>
+                <span class="proof-bar-value">${esc(String(m.before))}</span>
+              </div>
+              <div class="proof-bar-row">
+                <span class="proof-bar-label">After</span>
+                <div class="proof-bar-track"><div class="proof-bar proof-bar--after${improved ? ' proof-bar--improved' : ''}" style="width:${afterPct}%"></div></div>
+                <span class="proof-bar-value">${esc(String(m.after))}${m.change ? ` <small class="${improved ? 'text-success' : 'text-muted'}">(${esc(m.change)})</small>` : ''}</span>
+              </div>
+            </div>
+          </div>`;
+        })
         .join('');
+
       const contractBadge = c.contractOutcome
         ? (() => {
           const cls =
@@ -164,28 +214,64 @@ function _buildImpactSection(impactData) {
           return `<span class="ir-contract-badge ${esc(cls)}">${label}${delta}</span>`;
         })()
         : '';
-      return `<div class="ir-win-card">
-      <span class="ir-icon">\u2705</span>
-      <div class="ir-body">
-        <span class="ir-title">${esc(c.title || 'Impact measured')}</span>
-        <span class="ir-detail">${esc(c.message || c.narrative || `Measured after ${c.daysAfter || '?'}d`)}</span>
-        ${contractBadge}
-        ${metricHtml ? `<div class="ir-metrics">${metricHtml}</div>` : ''}
-      </div>
-    </div>`;
+
+      // Timeline: action → measurement window → result
+      const daysAfter = c.daysAfter || 7;
+      const timelineHtml = `<div class="proof-timeline">
+        <span class="proof-timeline-dot proof-timeline-dot--action" title="Action taken"></span>
+        <span class="proof-timeline-line"></span>
+        <span class="proof-timeline-window">${daysAfter}d</span>
+        <span class="proof-timeline-line"></span>
+        <span class="proof-timeline-dot proof-timeline-dot--result${c.success ? ' proof-timeline-dot--positive' : ''}" title="Result measured"></span>
+      </div>`;
+
+      const applyHint = c.applyToSimilar
+        ? `<div class="proof-apply-hint">\ud83d\udca1 This pattern could be applied to similar pages</div>`
+        : '';
+
+      return `<div class="proof-card${c.success ? ' proof-card--win' : ''}">
+        <div class="proof-card-header">
+          <span class="proof-card-icon">${c.success ? '\u2705' : '\u26a0\ufe0f'}</span>
+          <span class="proof-card-title">${esc(c.title || 'Impact measured')}</span>
+          ${contractBadge}
+        </div>
+        ${timelineHtml}
+        <p class="proof-card-narrative">${esc(c.message || c.narrative || `Measured after ${daysAfter}d`)}</p>
+        ${barsHtml ? `<div class="proof-metrics">${barsHtml}</div>` : ''}
+        ${c.recommendation ? `<div class="proof-recommendation">${esc(c.recommendation)}</div>` : ''}
+        ${applyHint}
+      </div>`;
     })
+    .join('');
+
+  // Agent ledger wins (not already in check-ins)
+  const checkInIds = new Set(checkIns.map((c) => c.id));
+  const agentWins = ledger
+    .filter((e) => e.outcome?.classification === 'positive' && !checkInIds.has(e.id))
+    .slice(0, 3);
+  const agentWinCards = agentWins
+    .map((entry) => `<div class="proof-card proof-card--agent">
+      <div class="proof-card-header">
+        <span class="proof-card-icon">\ud83e\udd16</span>
+        <span class="proof-card-title">${esc(entry.title || entry.agentAction)}</span>
+        <span class="ir-contract-badge outcome-positive">${entry.outcome.actualDelta > 0 ? `+${entry.outcome.actualDelta} clicks/mo` : '\u2705 Positive'}</span>
+      </div>
+      <p class="proof-card-narrative">${esc(entry.insightType ? entry.insightType.replace(/_/g, ' ') : 'Agent-executed action')}</p>
+    </div>`)
     .join('');
 
   const observingNote =
     observing.length > 0
-      ? `<p class="ir-observing">${observing.length} action${observing.length > 1 ? 's' : ''} still in observation window — results coming soon</p>`
+      ? `<p class="ir-observing">\u23f3 ${observing.length} action${observing.length > 1 ? 's' : ''} still in observation window \u2014 results coming soon</p>`
       : '';
 
   return `<div class="mission-section impact-results-section">
-    <h3 class="subsection-heading">📊 Impact Measured</h3>
-    ${wins.length > 0 ? `<div class="ir-wins">${winCards}</div>` : ''}
+    <h3 class="subsection-heading">\ud83d\udcca Impact Proof</h3>
+    ${summaryHtml}
+    ${proofCards ? `<div class="proof-cards">${proofCards}</div>` : ''}
+    ${agentWinCards ? `<div class="proof-cards proof-cards--agent">${agentWinCards}</div>` : ''}
     ${observingNote}
-    ${wins.length === 0 && observing.length > 0 ? '<p class="ir-note">Impact measurements are collected at 7, 14, and 28 days after action.</p>' : ''}
+    ${wins.length === 0 && agentWins.length === 0 && observing.length > 0 ? '<p class="ir-note">Impact measurements are collected at 7, 14, and 28 days after action.</p>' : ''}
   </div>`;
 }
 
@@ -263,20 +349,44 @@ function _renderPipelineChecklist(appState) {
         `<div class="pipeline-step ${s.done ? 'pipeline-step-done' : ''}">
       <span class="pipeline-step-icon">${s.done ? '✅' : '○'}</span>
       <span class="pipeline-step-label">${s.icon} ${esc(s.label)}</span>
-      ${!s.done && s.action ? `<button class="pipeline-step-cta" onclick="${esc(s.action)}">${esc(s.actionLabel)} →</button>` : ''}
     </div>`
     )
     .join('');
 
+  const nextHint = nextStep
+    ? nextStep.action
+      ? `<div class="pipeline-next-hint"><button class="pipeline-next-btn" onclick="${esc(nextStep.action)}">Next: ${esc(nextStep.actionLabel)} →</button></div>`
+      : `<p class="pipeline-next-hint">Next: <strong>${esc(nextStep.label)}</strong> — connect this source in Settings</p>`
+    : '';
+
   return `<div class="pipeline-checklist">
     <div class="pipeline-progress-track"><div class="pipeline-progress-fill" style="width:${pct}%"></div></div>
     <div class="pipeline-steps">${stepRows}</div>
-    ${nextStep ? `<p class="pipeline-next-hint">Next: <strong>${esc(nextStep.label)}</strong> — ${nextStep.action ? `click "${esc(nextStep.actionLabel)}" to continue` : 'connect this source in Settings'}</p>` : ''}
+    ${nextHint}
   </div>`;
 }
 
-function renderFirstRunPrimaryAction(topPriority, appState) {
+function renderFirstRunPrimaryAction(topPriority, appState, analyticsData = {}) {
   if (!topPriority) {
+    const summary = analyticsData?.consolidatedData?.summary || {};
+    const hasSearchSignals = Number(summary.totalImpressions || 0) > 0 || Number(summary.totalClicks || 0) > 0;
+    const hasGsc = Boolean(appState?.dataSources?.gsc);
+
+    if (hasGsc && hasSearchSignals) {
+      return `<div class="mission-section">
+      <div class="empty-state-card">
+        <span class="empty-icon">🧭</span>
+        <h3>No prioritized tasks yet</h3>
+        <p>Search data is connected, but we do not have enough structured opportunity output yet. You are not blocked.</p>
+        <p class="section-desc"><strong>Recommended next step:</strong> refresh once, then run a content scan to generate more actionable tasks.</p>
+        <div class="action-first-run-actions">
+          <button class="btn-primary" onclick="triggerRefresh()">Refresh data</button>
+          <button class="btn-secondary" onclick="triggerContentCrawl()">Scan pages</button>
+        </div>
+      </div>
+    </div>`;
+    }
+
     const pipelineHtml = _renderPipelineChecklist(appState);
     return `<div class="mission-section">
       <div class="empty-state-card">
@@ -284,10 +394,6 @@ function renderFirstRunPrimaryAction(topPriority, appState) {
         <h3>${t('action.awaitingTasksTitle')}</h3>
         <p>Tasks are generated from your data. Complete the steps below and your first priority will appear here.</p>
         ${pipelineHtml}
-        <div class="action-first-run-actions">
-          <button class="btn-primary" onclick="triggerRefresh()">${t('action.awaitingTasksRefresh')}</button>
-          <button class="btn-secondary" onclick="triggerContentCrawl()">${t('action.awaitingTasksScan')}</button>
-        </div>
       </div>
     </div>`;
   }
@@ -334,7 +440,12 @@ function renderNoMissionState() {
 
 export function buildActionView(d) {
   const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
-  const top3 = ranked.slice(0, 3);
+  const agentQueue = d.agentQueue || [];
+  const agentIndex = new Map(agentQueue.filter(q => q.status === 'pending_approval').map(q => [q.id, q]));
+  const top3 = ranked.slice(0, 3).map(p => {
+    const queueItem = agentIndex.get(p.id);
+    return queueItem ? { ...p, agentQueueItem: queueItem } : p;
+  });
   const remaining = ranked.slice(3);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
   const isFirstVisit = Boolean(d.appState?.isFirstVisit);
@@ -366,7 +477,7 @@ export function buildActionView(d) {
         <p class="section-desc">${t('action.actionCenterDesc')}</p>
       </div>
 
-      ${isFirstVisit ? renderFirstRunPrimaryAction(top3[0] || null, d.appState) : ''}
+      ${isFirstVisit ? renderFirstRunPrimaryAction(top3[0] || null, d.appState, d) : ''}
 
       ${ranked.length > 0
       ? `
@@ -424,7 +535,7 @@ export function buildActionView(d) {
     }
 
       <!-- ─── 3b. IMPACT RESULTS (measured wins from completed actions) ─── -->
-      ${_buildImpactSection(impactData)}
+      ${_buildImpactSection(impactData, d.agentLedger, d.agentCumulativeImpact)}
 
       <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
       ${hasRankedTasks

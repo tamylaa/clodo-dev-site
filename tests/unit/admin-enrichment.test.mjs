@@ -21,9 +21,13 @@ vi.mock('../../src/config/ttl.mjs', () => ({
   TTL: { AI_WELCOME_RESULT: 86400, PAGESPEED_RESULT: 86400 },
 }));
 
-vi.mock('../../src/config/api-constants.mjs', () => ({
-  PAGESPEED_API: { BASE_URL: 'https://pagespeed.googleapis.com/pagespeedonline/v5/runPagespeed' },
-}));
+vi.mock('../../src/config/api-constants.mjs', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    PAGESPEED_API: { BASE_URL: 'https://pagespeed.googleapis.com/pagespeedonline/v5/runPagespeed' },
+  };
+});
 
 // Dynamic imports mocked per test via vi.doMock
 let mockAiConverse = vi.fn();

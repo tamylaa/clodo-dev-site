@@ -138,7 +138,7 @@ export function renderUnconvertedRankingsCard(opts) {
       <span class="kpi-label">Unconverted Rankings</span>
       <span class="kpi-sublabel" style="color:var(--text-tertiary)">Current CTR: ${ctr.toFixed(1)}%</span>
       ${milestoneHTML}
-      <a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">Fix these ${zeroClickCount} rankings →</a>
+      ${zeroClickCount > 0 ? `<a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">Fix these ${zeroClickCount} rankings →</a>` : ''}
     </div>`;
 }
 
@@ -287,10 +287,10 @@ export function renderWeeklyMissionCard(opts) {
         <span class="wm-badge">${weekIndex} of ${weekTotal} this week</span>
         <div class="wm-progress-dots">
           ${Array.from(
-            { length: weekTotal },
-            (_, i) =>
-              `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
-          ).join('')}
+    { length: weekTotal },
+    (_, i) =>
+      `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
+  ).join('')}
         </div>
       </div>
       <div class="wm-body">
@@ -309,12 +309,12 @@ export function renderWeeklyMissionCard(opts) {
           ${task.evidence ? `<div class="wm-evidence"><span class="wm-evidence-icon">📊</span> <span class="wm-evidence-text">${esc(task.evidence)}</span></div>` : ''}
           ${pages ? `<div class="wm-pages"><strong>${t('component.pagesAffected')}</strong> ${pages}</div>` : ''}
           ${(() => {
-            const topPage = (task.pageDetails || [])[0];
-            if (!topPage?.problem) {
-              return '';
-            }
-            return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
-          })()}
+      const topPage = (task.pageDetails || [])[0];
+      if (!topPage?.problem) {
+        return '';
+      }
+      return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
+    })()}
           ${task.whatDoneLooksLike ? `<div class="wm-done-looks-like"><span class="wm-done-icon">🏁</span> <strong>${t('component.doneMeans')}</strong> ${esc(task.whatDoneLooksLike)}</div>` : ''}
           ${reversibilityHTML}
           ${steps ? `<ol class="wm-steps">${steps}</ol>` : ''}
@@ -408,17 +408,15 @@ export function renderPriorityCard(p, index, compressed = false) {
     navigational: 'Brand search',
   };
   const intentBadge = p.keywordIntent
-    ? `<span class="pc-badge pc-intent pc-intent-${p.keywordIntent}">${intentIcons[p.keywordIntent] || ''} ${
-        intentLabels[p.keywordIntent] || p.keywordIntent
-      }</span>`
+    ? `<span class="pc-badge pc-intent pc-intent-${p.keywordIntent}">${intentIcons[p.keywordIntent] || ''} ${intentLabels[p.keywordIntent] || p.keywordIntent
+    }</span>`
     : '';
   const projectedOutcome =
     p.projectedImpact?.projectedValue && p.projectedImpact?.currentValue
-      ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> Expected: ${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}${
-          p.projectedImpact.confidence
-            ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)'
-            : ''
-        }</div>`
+      ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> Expected: ${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}${p.projectedImpact.confidence
+        ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)'
+        : ''
+      }</div>`
       : p.expectedOutcome
         ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> ${esc(truncate(p.expectedOutcome, 120))}</div>`
         : '';
@@ -480,15 +478,15 @@ export function renderMissionCard(p, index, shareMetadata = null) {
   const pagePills =
     pageDetails.length > 0 && pageDetails.length <= 5
       ? pageDetails
-          .map((pd) => {
-            const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
-            const kwCount = pd.keywords?.length || 0;
-            const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
-            const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
-            const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
-            return `<span class="mc-page-pill" title="${esc(pd.url || label)}">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
-          })
-          .join('')
+        .map((pd) => {
+          const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
+          const kwCount = pd.keywords?.length || 0;
+          const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
+          const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
+          const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
+          return `<span class="mc-page-pill" title="${esc(pd.url || label)}" onclick="event.stopPropagation(); openPageDetail('${esc(pd.url || label)}')" style="cursor:pointer">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
+        })
+        .join('')
       : '';
   const pagePillsHTML = pagePills
     ? `<div class="mc-affected-pages"><span class="mc-pages-label">Affected pages:</span><div class="mc-pages-list">${pagePills}</div></div>`
@@ -514,9 +512,8 @@ export function renderMissionCard(p, index, shareMetadata = null) {
         ${p.pageCount > 0 ? `<span class="mc-meta-item">📄 ${p.pageCount} pages</span>` : ''}
           ${p.dataSource === 'computed' ? `<span class="mc-meta-item">${t('component.dataDriven')}</span>` : p.dataSource === 'ai-engine' ? `<span class="mc-meta-item">${t('component.aiAnalysis')}</span>` : ''}
       </div>
-      ${
-        hasExpandable
-          ? `
+      ${hasExpandable
+      ? `
       <details class="mc-expand">
         <summary class="mc-expand-toggle">${t('component.whyMatters')} <span class="mc-expand-chevron">▾</span></summary>
         <div class="mc-expand-body">
@@ -527,10 +524,11 @@ export function renderMissionCard(p, index, shareMetadata = null) {
           ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
         </div>
       </details>`
-          : ''
-      }
+      : ''
+    }
       <div class="mc-actions">
         <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
+        ${p.agentQueueItem ? `<button class="mc-auto-fix" onclick="event.stopPropagation(); window.agentApprove('${esc(p.agentQueueItem.id)}')" title="AI can auto-fix this — click to approve">\ud83e\udd16 Auto-fix</button>` : ''}
         <div class="mc-secondary-actions">
           <button class="mc-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
         </div>

@@ -249,12 +249,14 @@ export function buildStreakCounter(streakState, weekState = {}) {
   return `
   <div class="streak-counter ${flameLevel}" data-streak="${current}" data-week="${esc(weekKey)}" role="status" aria-label="Weekly streak: ${current} weeks">
     <div class="streak-main">
-      <span class="streak-flame" aria-hidden="true">${current > 0 ? '🔥' : '○'}</span>
+      ${current > 0
+      ? `<span class="streak-flame" aria-hidden="true">🔥</span>
       <span class="streak-number">${current}</span>
       <span class="streak-label">${current === 1 ? 'week' : 'weeks'}</span>
       ${milestoneBadge}
       ${freezeHTML}
-      ${urgencyHTML}
+      ${urgencyHTML}`
+      : `<span class="streak-start">Complete a task to start your streak</span>`}
     </div>
     <div class="streak-progress" aria-label="This week: ${weekCompleted} of ${weekTotal} tasks done">
       ${progressDots}
@@ -349,6 +351,12 @@ export function getStreakCSS() {
   color: var(--sev-high);
   font-weight: 600;
   animation: streak-pulse 1.5s infinite;
+}
+
+.streak-start {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-style: italic;
 }
 
 .streak-freeze {

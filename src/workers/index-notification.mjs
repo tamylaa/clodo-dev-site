@@ -43,6 +43,8 @@ import { handleUserSettings, handleSaveUserSettings } from './user-settings.mjs'
 import { handleEnterpriseInquiry } from './user-pages.mjs';
 import { handleAIRequest } from './ai-gate.mjs';
 import { handleOAuthRoutes } from './oauth-handler.mjs';
+import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
+import { userSiteId } from './session.mjs';
 import { handleEnterpriseSsoRoutes } from './enterprise-sso-handler.mjs';
 import {
   handleBillingPage,
@@ -59,7 +61,7 @@ import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI } from './
 import { handleDataManagementRoutes, handleTestRoutes } from './admin-routes.mjs';
 import { handleDashboardActions } from './dashboard-actions.mjs';
 import { handleAdminUsers } from './admin-users-dashboard.mjs';
-import { handleAdminEnrich } from './admin-enrichment.mjs';
+import { handleAdminEnrich, handleAdminMyDiagnostic } from './admin-enrichment.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 import { buildMobileMetaTags } from '../config/mobile.mjs';
@@ -516,7 +518,11 @@ app.post('/api/compliance/consent', async (c) => {
   return handleConsentCapture(c.req.raw, c.env, c.get('tenant'));
 });
 
-// Cockpit — public demo or admin analytics overview
+// Cockpit route contract:
+// - Public, ungated demo surface
+// - Fixed-domain/platform-context analytics preview
+// - Must not depend on per-user session state from /my
+// - Keep behavior decoupled from authenticated user cockpit logic
 app.get('/cockpit', async (c) => {
   const url = new URL(c.req.url);
   const usePublicSnapshot =
@@ -543,7 +549,7 @@ app.all('/dashboard/*', async (c) => {
   ) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx), c.req.raw);
+  return withCors(await handleDashboardActions(c.req.raw, c.env, c.executionCtx, c.get('tenant')), c.req.raw);
 });
 
 // Pricing redirect — pricing details available behind auth at /my/billing
@@ -641,6 +647,10 @@ app.post('/api/report-engagement', async (c) => {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // User Cockpit Routes (/my/*)
+// Route contract:
+// - Authenticated, per-user, account-scoped cockpit
+// - Supports all connected user accounts/properties
+// - Must not inherit demo-route shortcuts from /cockpit
 // ═══════════════════════════════════════════════════════════════════════════
 
 // User cockpit — authenticated user's own GSC data
@@ -659,7 +669,7 @@ app.get('/api/my/cockpit-data', async (c) => {
 // Growth Plan — GET latest plan + history; POST /generate to force-refresh
 app.get('/api/my/growth-plan', async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  if (!sessionUser) return c.json({ error: 'Not authenticated' }, 401);
+  if (!sessionUser) { return c.json({ error: 'Not authenticated' }, 401); }
   const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
   const planner = createVisibilityGrowthPlanner(c.env);
   const scope = `user:${sessionUser.email}`;
@@ -669,7 +679,7 @@ app.get('/api/my/growth-plan', async (c) => {
 
 app.post('/api/my/growth-plan/generate', async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
-  if (!sessionUser) return c.json({ error: 'Not authenticated' }, 401);
+  if (!sessionUser) { return c.json({ error: 'Not authenticated' }, 401); }
   const tenant = c.get('tenant');
   const tenantSiteId = tenant?.siteId || null;
 
@@ -789,12 +799,21 @@ app.post('/my/quick-login', async (c) => {
   if (!email) {
     return c.json({ error: getMessage('NO_REMEMBERED_SESSION', {}, locale) }, 401);
   }
-  // Verify tokens still exist in KV before granting a session
-  const tokenKey = `user:${email}:oauth:gsc:tokens`;
-  const tokens = await c.env.KV_ANALYTICS.get(tokenKey);
-  if (!tokens) {
+  // Verify tokens are healthy (not just present) before granting a session
+  const userTenant = c.get('tenant')?.withSiteId(userSiteId(email));
+  let tokenHealthy = false;
+  if (userTenant) {
+    try {
+      const oauth = new OAuthIntegration(c.env, userTenant);
+      const tokenStatus = await oauth.getStatus('gsc');
+      tokenHealthy = tokenStatus.connected && !(tokenStatus.isExpired && (tokenStatus.refreshFailures || 0) > 2);
+    } catch {
+      tokenHealthy = false;
+    }
+  }
+  if (!tokenHealthy) {
     logJourneyEvent(c.env, email, JOURNEY_EVENTS.QUICK_LOGIN_FAILED, {
-      detail: 'tokens_expired',
+      detail: 'token_revoked_or_expired',
     }).catch(() => { }); /* silent: telemetry */
     const authIdentity = c.get('tenant')?.config?.authIdentity || {};
     const clearCookieHdr = await clearRememberCookie(c.req.raw, c.env, {
@@ -1317,7 +1336,8 @@ app.post('/platform/events', async (c) => {
   try {
     const body = await c.req.json();
     const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
-    const result = await emitPlatformEvent(c.env, body.event, body.data || {}, body.identity || {});
+    const identity = { ...(body.identity || {}), tenantId: c.get('tenant')?.siteId };
+    const result = await emitPlatformEvent(c.env, body.event, body.data || {}, identity);
     return c.json({ ok: true, ...result });
   } catch (e) {
     log.error('[Platform Events] Error:', e.message);
@@ -1353,7 +1373,7 @@ app.get('/platform/lead', async (c) => {
     email: url.searchParams.get('email') || undefined,
     shop: url.searchParams.get('shop') || undefined,
   };
-  const profile = await getLeadProfile(c.env, identity);
+  const profile = await getLeadProfile(c.env, identity, c.get('tenant')?.siteId);
   return c.json({ ok: true, profile });
 });
 
@@ -1364,7 +1384,7 @@ app.post('/platform/identity/link', async (c) => {
   }
   const body = await c.req.json();
   const { linkIdentity } = await import('../platform/event-bus.mjs');
-  await linkIdentity(c.env, body.email, body.shop, body.source || 'manual');
+  await linkIdentity(c.env, body.email, body.shop, body.source || 'manual', c.get('tenant')?.siteId);
   return c.json({ ok: true });
 });
 
@@ -1376,12 +1396,13 @@ app.get('/platform/identity/resolve', async (c) => {
   const url = new URL(c.req.url);
   const shop = url.searchParams.get('shop');
   const email = url.searchParams.get('email');
+  const tenantId = c.get('tenant')?.siteId;
   const result = {};
   if (shop) {
-    result.email = await resolveShopToEmail(c.env, shop);
+    result.email = await resolveShopToEmail(c.env, shop, tenantId);
   }
   if (email) {
-    result.shops = await resolveEmailToShops(c.env, email);
+    result.shops = await resolveEmailToShops(c.env, email, tenantId);
   }
   return c.json({ ok: true, ...result });
 });
@@ -1458,27 +1479,41 @@ app.get('/api/health', async (c) => {
 
 // ── Admin Insights Proxy (/admin/insights) ───────────────────────────────
 // Returns cached insights engine output for admin visibility into latest analysis.
+// Uses tenant-scoped KV reads to prevent cross-tenant data leakage.
 app.get('/admin/insights', async (c) => {
   const locale = c.req.header('accept-language')?.split(',')?.[0]?.trim()?.slice(0, 2) || 'en';
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   try {
-    const kv = c.env?.KV_ANALYTICS;
-    if (!kv) {
+    const tenant = c.get('tenant');
+    const kvGet = tenant?.kvGet
+      ? (k, t) => tenant.kvGet(k, t)
+      : null;
+
+    if (!kvGet && !c.env?.KV_ANALYTICS) {
       return c.json({ ok: false, error: getMessage('KV_NOT_BOUND', {}, locale) }, 503);
     }
-    const raw = await kv.get('latest-insights-engine');
-    if (!raw) {
+
+    // Require tenant context — fail closed rather than falling back to unscoped read
+    if (!kvGet) {
+      return c.json({
+        ok: false,
+        error: 'Tenant context required — cannot serve unscoped insights',
+      }, 400);
+    }
+
+    const data = await kvGet('latest-insights-engine', 'json');
+    if (!data) {
       return c.json({
         ok: true,
         insights: null,
         message: getMessage('NO_INSIGHTS_GENERATED_YET', {}, locale),
       });
     }
-    const data = JSON.parse(raw);
     return c.json({
       ok: true,
+      tenantId: tenant.siteId || null,
       summary: data.summary || null,
       insightCount: data.insights?.length || 0,
       topInsights: (data.insights || []).slice(0, 10),
@@ -1517,6 +1552,149 @@ app.post('/admin/enrich', async (c) => {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   return handleAdminEnrich(c);
+});
+
+// ── Admin Cockpit Diagnostic (/admin/my-diagnostic) ─────────────────────
+app.post('/admin/my-diagnostic', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  return handleAdminMyDiagnostic(c);
+});
+
+// ── Admin AI Probe (/admin/ai-probe) — diagnose ai-engine chat endpoint ──
+app.get('/admin/ai-probe', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const env = c.env;
+  const token = env.AI_ENGINE_TOKEN;
+  const baseUrl = env.AI_ENGINE_URL || 'https://ai-engine.wetechfounders.workers.dev';
+  const payload = JSON.stringify({
+    message: 'Say hello in one sentence.',
+    analyticsContext: { role: 'seo-analyst' },
+    history: [],
+  });
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
+  };
+
+  const results = {};
+
+  // Probe via service binding if available
+  if (env.AI_ENGINE) {
+    try {
+      const sbResp = await env.AI_ENGINE.fetch(
+        new Request(`https://ai-engine/ai/chat`, { method: 'POST', headers, body: payload })
+      );
+      const sbBody = await sbResp.text();
+      results.serviceBinding = { status: sbResp.status, body: sbBody.slice(0, 1000) };
+    } catch (err) {
+      results.serviceBinding = { error: err.message };
+    }
+  } else {
+    results.serviceBinding = { skipped: 'env.AI_ENGINE not available' };
+  }
+
+  // Probe via HTTP fallback
+  try {
+    const httpResp = await fetch(`${baseUrl}/ai/chat`, { method: 'POST', headers, body: payload });
+    const httpBody = await httpResp.text();
+    results.http = { status: httpResp.status, body: httpBody.slice(0, 1000) };
+  } catch (err) {
+    results.http = { error: err.message };
+  }
+
+  // Also probe /ai/capabilities for comparison
+  try {
+    const capResp = await (env.AI_ENGINE
+      ? env.AI_ENGINE.fetch(new Request('https://ai-engine/ai/capabilities', { headers }))
+      : fetch(`${baseUrl}/ai/capabilities`, { headers }));
+    results.capabilities = { status: capResp.status };
+  } catch (err) {
+    results.capabilities = { error: err.message };
+  }
+
+  return c.json({ binding: env.AI_ENGINE ? 'connected' : 'not-available', tokenSet: Boolean(token), internalSecretSet: Boolean(env.INTERNAL_SECRET), ...results });
+});
+
+// ── Admin Insights Engine Trigger (/admin/run-insights) ──────────────────
+app.post('/admin/run-insights', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+  const tenant = c.get('tenant');
+  const env = c.env;
+  try {
+    let consolidatedData;
+    if (tenant?.kvGet) {
+      consolidatedData = await tenant.kvGet('latest-consolidated', 'json');
+    }
+    if (!consolidatedData || Object.keys(consolidatedData).length === 0) {
+      // Fallback: try unscoped read (dedicated mode or legacy data)
+      consolidatedData = await env.KV_ANALYTICS.get('latest-consolidated', 'json');
+    }
+    if (!consolidatedData || Object.keys(consolidatedData).length === 0) {
+      return c.json({ error: 'No consolidated data available — run extraction first' }, 404);
+    }
+    const { runInsightsEngine } = await import('../insights/insights-engine.mjs');
+    const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
+    const { loadOwnershipRollupsFromR2 } =
+      await import('../insights/answer-surface-trendline.mjs');
+    const contentAudit = tenant?.kvGet
+      ? await tenant.kvGet('latest-content-audit', 'json')
+      : null;
+    const indexingResults = tenant?.kvGet
+      ? await tenant.kvGet('latest-indexing', 'json')
+      : null;
+    const pageSpeed = tenant?.kvGet
+      ? await tenant.kvGet('latest-pagespeed', 'json')
+      : null;
+    const ownershipTrendline = env.R2_ANALYTICS && tenant?.siteId
+      ? await loadOwnershipRollupsFromR2(env.R2_ANALYTICS, {
+        tenantId: tenant.siteId,
+        siteId: tenant.siteId,
+      })
+      : null;
+    const aiEngine = createAiEngineClient(env);
+    const siteUrl = tenant?.getSiteUrl?.() || env.SITE_URL || '';
+    const start = Date.now();
+    const result = await runInsightsEngine(consolidatedData, {
+      siteUrl,
+      contentAudit: contentAudit || undefined,
+      indexingResults: indexingResults || undefined,
+      pageSpeed: pageSpeed || undefined,
+      productName: tenant?.brand?.productName || undefined,
+      aiEngine: aiEngine?.enabled ? aiEngine : undefined,
+      ownershipTrendline: ownershipTrendline || undefined,
+      r2Analytics: env.R2_ANALYTICS || undefined,
+      tenantId: tenant?.siteId || undefined,
+      siteId: tenant?.siteId || undefined,
+    });
+    const { TTL } = await import('../config/ttl.mjs');
+    if (tenant?.kvPut) {
+      await tenant.kvPut('latest-insights-engine', JSON.stringify(result), {
+        expirationTtl: TTL.CONSOLIDATED_DATA,
+      });
+    }
+    return c.json({
+      success: true,
+      insightsCount: result.insights?.length || 0,
+      durationMs: Date.now() - start,
+      categories: (result.insights || []).reduce((acc, i) => {
+        acc[i.category] = (acc[i.category] || 0) + 1;
+        return acc;
+      }, {}),
+      severities: (result.insights || []).reduce((acc, i) => {
+        acc[i.severity] = (acc[i.severity] || 0) + 1;
+        return acc;
+      }, {}),
+    });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
 });
 
 // ── Affiliate Pages (HTML) ───────────────────────────────────────────────
@@ -1725,6 +1903,8 @@ app.all('/admin/*', async (c) => {
     pathname.startsWith('/admin/errors') ||
     pathname.startsWith('/admin/users') ||
     pathname === '/admin/enrich' ||
+    pathname === '/admin/ai-probe' ||
+    pathname === '/admin/run-insights' ||
     pathname === '/admin/affiliates' ||
     pathname.startsWith('/admin/migrations') ||
     pathname === '/admin/shares' ||
@@ -1744,6 +1924,10 @@ app.all('/admin/*', async (c) => {
 app.get('/api/openapi.json', (c) => handleOpenAPISpec(c.req.raw, c.get('tenant')));
 // v1Routes enforce API-key auth (agentAuthMiddleware) + requireFeature('api') tier gate
 app.route('/api/v1', v1Routes);
+
+// Agent queue, orchestrator, and MCP routes
+import { agentRoutes } from '../api/agent-routes.mjs';
+app.route('/api/agent', agentRoutes);
 
 // Test-only routes
 app.all('/__test/*', async (c) => {

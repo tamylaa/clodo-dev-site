@@ -31,15 +31,23 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { COCKPIT_CACHE } from '../config/cockpit-cache-constants.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
 import { checkRateLimit } from './middleware.mjs';
+import { apiRateLimited } from '../utils/api-envelope.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
+import { repairUserScopedTokenFromLegacy } from '../oauth/user-token-repair.mjs';
 import {
   buildCockpitVariantKey,
   buildConsolidatedCacheKey,
   acquireExtractionLock,
   releaseExtractionLock,
 } from './cockpit-extraction-state.mjs';
+import {
+  mirrorConsolidatedDataToTenant,
+  resolveTenantContextForSiteUrl,
+} from '../tenancy/site-tenant-resolution.mjs';
+import { extractRecommendations } from './cockpit-ai-normalization.mjs';
+import { buildUserCockpitApiPayload } from './cockpit-materialization.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-data-api' });
 
@@ -77,7 +85,42 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     // tenant.getOAuthConfig(provider), tenant.oauth.google.* — not reducible to siteId alone.
     const userTenant = tenant.withSiteId(userSiteId(sessionUser.email));
     const oauth = new OAuthIntegration(env, userTenant);
-    const accessToken = await oauth.getAccessToken('gsc');
+    let accessToken = null;
+    let accessTokenError = null;
+    try {
+      accessToken = await oauth.getAccessToken('gsc');
+    } catch (tokenErr) {
+      accessTokenError = tokenErr?.message || 'unknown error';
+      logger.warn('cockpit_data_api_access_token_failed', {
+        message: accessTokenError,
+      });
+    }
+
+    if (!accessToken) {
+      const repair = await repairUserScopedTokenFromLegacy(env, {
+        tenantSiteId: tenant?.siteId,
+        email: sessionUser.email,
+        provider: 'gsc',
+      }).catch(() => ({ repaired: false, reason: 'repair_failed' }));
+
+      if (repair.repaired) {
+        try {
+          accessToken = await oauth.getAccessToken('gsc');
+          logger.info('cockpit_data_api_access_token_repaired', {
+            email: sessionUser.email,
+          });
+        } catch (retryErr) {
+          logger.warn('cockpit_data_api_access_token_repair_read_failed', {
+            message: retryErr?.message || 'unknown error',
+          });
+        }
+      } else if (accessTokenError) {
+        logger.warn('cockpit_data_api_access_token_unavailable', {
+          message: accessTokenError,
+          repairReason: repair.reason,
+        });
+      }
+    }
 
     if (!accessToken) {
       return new Response(JSON.stringify({ error: 'GSC not connected' }), {
@@ -129,13 +172,7 @@ export async function handleCockpitDataAPI(request, env, tenant) {
     if (forceRefresh) {
       const rl = await checkRateLimit(env, `cockpit-refresh:${sessionUser.email}`, 5, 3600);
       if (!rl.allowed) {
-        return new Response(
-          JSON.stringify({ error: `Refresh rate limited — try again in ${rl.retryAfter}s` }),
-          {
-            status: 429,
-            headers: { 'Content-Type': 'application/json' },
-          }
-        );
+        return apiRateLimited(rl.retryAfter, request);
       }
     }
 
@@ -209,35 +246,69 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       }
     }
 
+    if (consolidatedData && siteUrl) {
+      try {
+        const analyticsTenant = await resolveTenantContextForSiteUrl(env, siteUrl, tenant);
+        if (analyticsTenant) {
+          await mirrorConsolidatedDataToTenant(env, analyticsTenant, consolidatedData, {
+            siteUrl,
+            days,
+            source: 'cockpit-data-api',
+          });
+        }
+      } catch (tenantMirrorErr) {
+        logger.warn('cockpit_data_api_tenant_mirror_failed', {
+          message: tenantMirrorErr?.message || 'unknown error',
+        });
+      }
+    }
+
     // ── 5. Load AI enrichment from KV ──────────────────────────────
     const v = (r) => (r.status === 'fulfilled' ? r.value : null);
     const [cachedAi, cachedTrends] = await Promise.allSettled([
       env.KV_ANALYTICS.get(`${userKvPrefix}:latest-ai-result`, 'json'),
       env.KV_ANALYTICS.get(`${userKvPrefix}:latest-trends`, 'json'),
     ]);
+    let aiResult = v(cachedAi);
+
+    // Self-heal older AI records where textual recommendations exist but
+    // structured recommendation parsing previously produced an empty array.
+    if (aiResult && Array.isArray(aiResult.recommendations) && aiResult.recommendations.length === 0) {
+      const reparsed = extractRecommendations(aiResult.response || '');
+      if (reparsed.length > 0) {
+        aiResult = { ...aiResult, recommendations: reparsed };
+        try {
+          await env.KV_ANALYTICS.put(`${userKvPrefix}:latest-ai-result`, JSON.stringify(aiResult), {
+            expirationTtl: TTL.AI_WELCOME_RESULT,
+          });
+        } catch (e) {
+          logger.warn('cockpit_data_api_ai_reparse_write_failed', {
+            message: e?.message || 'unknown error',
+          });
+        }
+      }
+    }
 
     const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
 
-    // ── 6. Return JSON ─────────────────────────────────────────────
-    return new Response(
-      JSON.stringify({
-        consolidatedData,
-        aiResult: v(cachedAi),
-        trends: v(cachedTrends),
-        meta: {
-          siteDomain,
-          siteUrl,
-          timestamp: new Date().toISOString(),
-          cached: servedFromCache,
-        },
-      }),
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}`,
-        },
-      }
-    );
+    // ── 6. Return JSON (canonical materialized payload + legacy fields) ──
+    const payload = buildUserCockpitApiPayload({
+      consolidatedData,
+      aiResult,
+      trends: v(cachedTrends),
+      siteUrl,
+      siteDomain,
+      days,
+      cached: servedFromCache,
+      email: sessionUser.email,
+    });
+
+    return new Response(JSON.stringify(payload), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}`,
+      },
+    });
   } catch (error) {
     logger.error('cockpit_data_api_error', { error });
     return new Response(JSON.stringify({ error: 'Internal server error' }), {

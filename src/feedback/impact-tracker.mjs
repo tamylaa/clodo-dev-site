@@ -8,6 +8,18 @@
  * this tracks the EXACT keywords and pages a recommendation targets.
  */
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+
+/**
+ * Normalize a siteId/siteUrl value to a consistent KV key-safe string.
+ * Strips sc-domain: / http(s):// prefixes and trailing slashes.
+ * @param {string} siteId
+ * @returns {string}
+ */
+function _normSite(siteId) {
+  if (!siteId) return 'default';
+  return String(siteId).replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+}
+
 // ── Public API ──────────────────────────────────────────────────────────
 
 /**
@@ -18,9 +30,11 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
  * @param {Object} recommendation - The completed recommendation with affectedPages/affectedKeywords
  * @param {Object} consolidatedData - Current consolidated analytics data
  * @param {Object} env - Worker env with KV_HISTORY binding
+ * @param {string} [siteId] - Site identifier for KV key scoping (required for tenancy isolation)
  * @returns {Object} The baseline snapshot
  */
-export async function captureGranularBaseline(recommendation, consolidatedData, env) {
+export async function captureGranularBaseline(recommendation, consolidatedData, env, siteId) {
+  const _sid = _normSite(siteId);
   const now = new Date().toISOString();
   const recId = recommendation.id;
 
@@ -66,7 +80,7 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
   // Persist
   try {
     await env.KV_HISTORY.put(
-      `baseline:${recId}`,
+      `baseline:${_sid}:${recId}`,
       JSON.stringify(baseline),
       { expirationTtl: TTL.IMPACT_RECORD } // 120 days — covers the 28-day window + buffer
     );
@@ -83,14 +97,16 @@ export async function captureGranularBaseline(recommendation, consolidatedData, 
  *
  * @param {Object} consolidatedData - Current consolidated analytics data
  * @param {Object} env - Worker env with KV_HISTORY binding
+ * @param {string} [siteId] - Site identifier for KV key scoping
  * @returns {{ measured: number, attributions: Array }}
  */
-export async function runScheduledMeasurements(consolidatedData, env) {
+export async function runScheduledMeasurements(consolidatedData, env, siteId) {
+  const _sid = _normSite(siteId);
   const now = new Date();
   const results = { measured: 0, attributions: [] };
 
   try {
-    const list = await env.KV_HISTORY.list({ prefix: 'baseline:', limit: 50 });
+    const list = await env.KV_HISTORY.list({ prefix: `baseline:${_sid}:`, limit: 50 });
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
@@ -124,7 +140,7 @@ export async function runScheduledMeasurements(consolidatedData, env) {
         });
 
         // Store individual impact record for the learning system
-        await storeImpactRecord(baseline, attribution, schedule.daysAfter, env);
+        await storeImpactRecord(baseline, attribution, schedule.daysAfter, env, _sid);
       }
 
       if (updated) {
@@ -145,11 +161,13 @@ export async function runScheduledMeasurements(consolidatedData, env) {
  *
  * @param {string} recommendationId
  * @param {Object} env
+ * @param {string} [siteId] - Site identifier for KV key scoping
  * @returns {Object|null} Baseline with completed attributions
  */
-export async function getRecommendationImpact(recommendationId, env) {
+export async function getRecommendationImpact(recommendationId, env, siteId) {
+  const _sid = _normSite(siteId);
   try {
-    return await env.KV_HISTORY.get(`baseline:${recommendationId}`, 'json');
+    return await env.KV_HISTORY.get(`baseline:${_sid}:${recommendationId}`, 'json');
   } catch {
     return null;
   }
@@ -161,16 +179,18 @@ export async function getRecommendationImpact(recommendationId, env) {
  *
  * @param {Object} env
  * @param {Object} options - { days: 90 }
+ * @param {string} [siteId] - Site identifier for KV key scoping
  * @returns {{ byCategory: Object, byPriority: Object, overall: Object, recentWins: Array, recentFailures: Array }}
  */
-export async function getEffectivenessSummary(env, options = {}) {
+export async function getEffectivenessSummary(env, options = {}, siteId) {
+  const _sid = _normSite(siteId);
   const days = options.days || 90;
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
 
   const impacts = [];
   try {
-    const list = await env.KV_HISTORY.list({ prefix: 'impact-v2:', limit: 200 });
+    const list = await env.KV_HISTORY.list({ prefix: `impact-v2:${_sid}:`, limit: 200 });
     for (const key of list.keys) {
       const record = await env.KV_HISTORY.get(key.name, 'json');
       if (record && new Date(record.measuredAt) >= cutoff) {
@@ -189,13 +209,15 @@ export async function getEffectivenessSummary(env, options = {}) {
  * Called when building cockpit data to show results check-ins on Pulse tab visits.
  *
  * @param {Object} env
+ * @param {string} [siteId] - Site identifier for KV key scoping
  * @returns {Array} Array of check-in objects ready for display
  */
-export async function generateCheckIns(env) {
+export async function generateCheckIns(env, siteId) {
+  const _sid = _normSite(siteId);
   const checkIns = [];
 
   try {
-    const list = await env.KV_HISTORY.list({ prefix: 'baseline:', limit: 100 });
+    const list = await env.KV_HISTORY.list({ prefix: `baseline:${_sid}:`, limit: 100 });
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');
@@ -220,7 +242,7 @@ export async function generateCheckIns(env) {
 
         // Check if this check-in has already been viewed (we'll use a simple flag)
         const checkInId = `${baseline.recommendationId}-${schedule.daysAfter}`;
-        const viewedKey = `checkin-viewed:${checkInId}`;
+        const viewedKey = `checkin-viewed:${_sid}:${checkInId}`;
         const alreadyViewed = await env.KV_HISTORY.get(viewedKey);
         if (alreadyViewed) {
           continue;
@@ -564,7 +586,8 @@ function buildNarrative(baseline, avgPosDelta, totalClicksDelta, avgCtrDelta, da
   return `${dir} "${title}" after ${daysAfter}d → ${metricStr}`;
 }
 
-async function storeImpactRecord(baseline, attribution, daysAfter, env) {
+async function storeImpactRecord(baseline, attribution, daysAfter, env, siteId) {
+  const _sid = _normSite(siteId);
   const record = {
     id: `impact-v2-${baseline.recommendationId}-${daysAfter}d`,
     recommendationId: baseline.recommendationId,
@@ -580,7 +603,7 @@ async function storeImpactRecord(baseline, attribution, daysAfter, env) {
   };
 
   try {
-    await env.KV_HISTORY.put(`impact-v2:${record.id}`, JSON.stringify(record), {
+    await env.KV_HISTORY.put(`impact-v2:${_sid}:${record.id}`, JSON.stringify(record), {
       expirationTtl: TTL.COUPON_USAGE,
     });
   } catch (err) {
@@ -779,13 +802,15 @@ function resolveAffectedPages(recommendation) {
  *
  * @param {Object} consolidatedData - Latest crawl data with contentInsights per page
  * @param {Object} env - Worker env with KV_HISTORY binding
+ * @param {string} [siteId] - Site identifier for KV key scoping
  * @returns {{ verified: number, missing: number, partial: number, results: Array }}
  */
-export async function verifySchemaImplementation(consolidatedData, env) {
+export async function verifySchemaImplementation(consolidatedData, env, siteId) {
+  const _sid = _normSite(siteId);
   const results = { verified: 0, missing: 0, partial: 0, results: [] };
 
   try {
-    const list = await env.KV_HISTORY.list({ prefix: 'baseline:', limit: 100 });
+    const list = await env.KV_HISTORY.list({ prefix: `baseline:${_sid}:`, limit: 100 });
 
     for (const key of list.keys) {
       const baseline = await env.KV_HISTORY.get(key.name, 'json');

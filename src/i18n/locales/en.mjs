@@ -80,6 +80,8 @@ const en = {
   'pulse.weeklyMissionHelp': 'Focus on one task at a time — 3 per week',
   'pulse.noGaps':
     "No gaps found — people searching for what you offer are finding you and clicking through. Keep doing what you're doing.",
+  'pulse.noDataYet':
+    "You're showing up in search results but haven't received clicks yet — we'll surface specific recommendations once your traffic builds.",
   'pulse.missedClicks': '+{count} people you could be reaching',
   'pulse.kpiClicksLabel': 'Clicks',
   'pulse.kpiImpressionsLabel': 'Impressions',
@@ -1124,6 +1126,107 @@ const en = {
   'export.json': 'Export JSON',
   'export.print': 'Print',
   'export.shareLink': 'Share Link',
+
+  // ── Agent Execution Queue ──────────────────────────────────────────────
+  'agent.tab.label': 'Agent',
+  'agent.tab.subtitle': 'Autopilot',
+  'agent.heading': 'Agent Control Center',
+  'agent.subheading': 'Automated actions detected, proposed, and verified',
+
+  // Queue sections
+  'agent.section.pendingApproval': 'Pending Approval',
+  'agent.section.pendingApproval.desc': 'Agent-proposed fixes awaiting your review',
+  'agent.section.inFlight': 'In Flight',
+  'agent.section.inFlight.desc': 'Actions currently executing or awaiting measurement',
+  'agent.section.winsLedger': 'Wins Ledger',
+  'agent.section.winsLedger.desc': 'Verified impact from completed actions',
+  'agent.section.policy': 'Automation Policy',
+  'agent.section.policy.desc': 'Control what agents can do automatically',
+
+  // Queue item states
+  'agent.status.proposed': 'Proposed',
+  'agent.status.pending_approval': 'Awaiting Approval',
+  'agent.status.auto_approved': 'Auto-Approved',
+  'agent.status.approved': 'Approved',
+  'agent.status.executing': 'Executing',
+  'agent.status.completed': 'Completed',
+  'agent.status.measured': 'Measured',
+  'agent.status.rejected': 'Rejected',
+  'agent.status.policy_denied': 'Policy Denied',
+  'agent.status.failed': 'Failed',
+  'agent.status.rolled_back': 'Rolled Back',
+  'agent.status.expired': 'Expired',
+
+  // Actions
+  'agent.action.approve': 'Approve',
+  'agent.action.approveAll': 'Approve All',
+  'agent.action.reject': 'Reject',
+  'agent.action.rollback': 'Rollback',
+  'agent.action.retry': 'Retry',
+  'agent.action.viewDetails': 'View Details',
+  'agent.action.dismiss': 'Dismiss',
+
+  // Risk levels
+  'agent.risk.low': 'Low Risk',
+  'agent.risk.medium': 'Medium Risk',
+  'agent.risk.high': 'High Risk',
+
+  // Approval modes
+  'agent.approvalMode.manual': 'Manual — all actions require your approval',
+  'agent.approvalMode.semi_auto': 'Semi-Auto — low-risk actions auto-approve',
+  'agent.approvalMode.full_auto': 'Full Auto — all actions auto-approve (policy limits apply)',
+
+  // Origins
+  'agent.origin.insights_engine': 'Insights Engine',
+  'agent.origin.growth_path': 'Growth Path',
+  'agent.origin.mcp_tool': 'MCP Agent',
+  'agent.origin.agent_api': 'Agent API',
+  'agent.origin.user_manual': 'Manual',
+
+  // Impact / measurement
+  'agent.impact.positive': 'Positive — target met',
+  'agent.impact.neutral': 'Neutral — partial improvement',
+  'agent.impact.negative': 'Negative — below target',
+  'agent.impact.pending': 'Measuring — {days} days remaining',
+  'agent.impact.cumulative': '+{clicks} clicks/month from {count} verified actions',
+  'agent.impact.noWins': 'No verified wins yet. Approve an action to get started.',
+
+  // Empty states
+  'agent.empty.queue': 'No pending actions. The agent will propose fixes when issues are detected.',
+  'agent.empty.inFlight': 'No actions in flight.',
+  'agent.empty.ledger': 'No measured outcomes yet.',
+
+  // Policy controls
+  'agent.policy.enabled': 'Automation Enabled',
+  'agent.policy.disabled': 'Automation Paused',
+  'agent.policy.quietHours': 'Quiet Hours',
+  'agent.policy.dailyLimit': 'Daily Limit',
+  'agent.policy.cooldown': 'Cooldown Between Actions',
+  'agent.policy.approvalMode': 'Approval Mode',
+  'agent.policy.lastDecision': 'Last Decision',
+
+  // Notifications
+  'agent.notify.actionProposed': 'Agent proposed: {title}',
+  'agent.notify.actionCompleted': 'Action completed: {title}',
+  'agent.notify.impactMeasured': '{title} — {outcome} ({delta})',
+  'agent.notify.hypothesisConfirmed': 'Hypothesis confirmed: {hypothesis}',
+  'agent.notify.hypothesisRejected': 'Hypothesis not confirmed: {hypothesis}',
+
+  // MCP
+  'mcp.tool.get_insights': 'Get detected SEO insights and issues',
+  'mcp.tool.get_recommendations': 'Get prioritized recommendations',
+  'mcp.tool.get_execution_queue': 'Get the agent execution queue',
+  'mcp.tool.approve_action': 'Approve a proposed action',
+  'mcp.tool.reject_action': 'Reject a proposed action',
+  'mcp.tool.execute_action': 'Execute an approved action',
+  'mcp.tool.rollback_action': 'Rollback an applied action',
+  'mcp.tool.get_impact_ledger': 'Get impact measurement results',
+  'mcp.tool.get_analytics': 'Get consolidated analytics data',
+  'mcp.tool.get_growth_paths': 'Get growth path projections',
+  'mcp.tool.ask_ai': 'Ask an AI question about site SEO',
+  'mcp.tool.export_data': 'Export bulk analytics data',
+  'mcp.tool.get_automation_policy': 'Get the automation policy settings',
+  'mcp.tool.update_automation_policy': 'Update automation policy settings',
 };
 
 export default en;

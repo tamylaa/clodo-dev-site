@@ -1070,6 +1070,8 @@ export function getViewsCSS() {
 .pipeline-step-cta { padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); font-size: 0.72rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
 .pipeline-step-cta:hover { background: var(--accent); color: #fff; }
 .pipeline-next-hint { font-size: 0.75rem; color: var(--text-secondary); margin-top: var(--space-sm); text-align: center; }
+.pipeline-next-btn { margin-top: 4px; padding: 8px 20px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
+.pipeline-next-btn:hover { opacity: 0.88; }
 
 .section-desc {
   font-size: var(--text-sm);

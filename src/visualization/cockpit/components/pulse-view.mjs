@@ -339,7 +339,13 @@ export function buildPulseView(d) {
       });
     })()}
     </h2>
-    ${ranked.length === 0 ? '<div class="empty-state-card"><span class="empty-icon">🎉</span><p>' + t('pulse.noGaps') + '</p></div>' : ''}
+    ${ranked.length === 0
+      ? pk.clicks > 0
+        ? `<div class="empty-state-card"><span class="empty-icon">🎉</span><p>${t('pulse.noGaps')}</p></div>`
+        : pk.impressions > 0
+          ? `<div class="empty-state-card"><span class="empty-icon">📊</span><p>${t('pulse.noDataYet')}</p></div>`
+          : ''
+      : ''}
     
     <!-- Priority Cards Skeleton (shown initially, replaced by content) -->
     <div id="priority-card-skeleton" class="skeleton-container" style="display: block;">

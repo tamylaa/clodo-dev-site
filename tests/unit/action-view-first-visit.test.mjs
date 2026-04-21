@@ -39,13 +39,33 @@ describe('buildActionView first-visit curation', () => {
     });
 
     it('shows a setup fallback when first-visit tasks are not ready yet', () => {
-        const html = buildActionView(makeActionData({
-            appState: { isFirstVisit: true },
+        // No GSC connected — first step has no action button (must connect via Settings)
+        const htmlNoGsc = buildActionView(makeActionData({
+            appState: { isFirstVisit: true, dataSources: {}, enrichment: {} },
         }));
+        expect(htmlNoGsc).toContain('Your first task is still being prepared');
+        expect(htmlNoGsc).not.toContain('🎯 Today\'s Mission');
+        // No action button when GSC is not yet connected
+        expect(htmlNoGsc).not.toContain('onclick="triggerRefresh()"');
+        expect(htmlNoGsc).not.toContain('onclick="triggerContentCrawl()"');
 
-        expect(html).toContain('Your first task is still being prepared');
-        expect(html).toContain('onclick="triggerRefresh()"');
-        expect(html).toContain('onclick="triggerContentCrawl()"');
-        expect(html).not.toContain('🎯 Today\'s Mission');
+        // GSC connected, opportunity analysis pending — only one refresh CTA shown
+        const htmlGscConnected = buildActionView(makeActionData({
+            appState: { isFirstVisit: true, dataSources: { gsc: true }, enrichment: {} },
+        }));
+        expect(htmlGscConnected).toContain('onclick="triggerRefresh()"');
+        // Should NOT also show scan CTA (that comes later in the pipeline)
+        expect(htmlGscConnected).not.toContain('onclick="triggerContentCrawl()"');
+
+        // GSC connected + opportunity done, content scan pending — only scan CTA shown
+        const htmlScanPending = buildActionView(makeActionData({
+            appState: {
+                isFirstVisit: true,
+                dataSources: { gsc: true },
+                enrichment: { opportunities: 'complete' },
+            },
+        }));
+        expect(htmlScanPending).toContain('onclick="triggerContentCrawl()"');
+        expect(htmlScanPending).not.toContain('onclick="triggerRefresh()"');
     });
 });

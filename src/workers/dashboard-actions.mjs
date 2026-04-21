@@ -5,6 +5,7 @@
  * analysis triggering, and data reset — all accessible from
  * the dashboard UI without requiring an admin token.
  */
+/* eslint-disable no-undef */
 
 import { createActionTracker } from '../ai/action-tracker.mjs';
 import { createActionContractEngine } from '../ai/action-contract.mjs';
@@ -290,7 +291,7 @@ async function _verifyRecommendationProof(rec, env) {
 /**
  * Handle dashboard action routes — accessible from the dashboard UI without admin token.
  */
-export async function handleDashboardActions(request, env, ctx) {
+export async function handleDashboardActions(request, env, ctx, tenant = null) {
   const url = new URL(request.url);
   const path = url.pathname;
 
@@ -506,14 +507,15 @@ export async function handleDashboardActions(request, env, ctx) {
       // Capture baseline at ACTION START — this is the "before" snapshot
       // so we can measure actual impact of the user's changes
       try {
-        const existingBaseline = await env.KV_HISTORY.get(`baseline:${recId}`, 'json');
+        const _daSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const existingBaseline = await env.KV_HISTORY.get(`baseline:${_daSiteId}:${recId}`, 'json');
         if (!existingBaseline) {
           const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
           const consolidatedData =
             (await env.KV_ANALYTICS.get('latest-consolidated', 'json')) || {};
           const rec = await actionTracker.getRecommendation(recId);
           if (rec) {
-            await captureGranularBaseline(rec, consolidatedData, env);
+            await captureGranularBaseline(rec, consolidatedData, env, _daSiteId);
             logger.info(`[Dashboard] Baseline captured at action start for ${recId}`);
           }
         }
@@ -624,14 +626,15 @@ export async function handleDashboardActions(request, env, ctx) {
 
       // Phase 5: capture granular baseline for impact attribution (fallback — in case start didn't capture it)
       try {
-        const existingBaseline = await env.KV_HISTORY.get(`baseline:${rawId}`, 'json');
+        const _daSiteIdComplete = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const existingBaseline = await env.KV_HISTORY.get(`baseline:${_daSiteIdComplete}:${rawId}`, 'json');
         if (!existingBaseline) {
           const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
           const consolidatedData =
             (await env.KV_ANALYTICS.get('latest-consolidated', 'json')) || {};
           const rec = await actionTracker.getRecommendation(rawId);
           if (rec) {
-            await captureGranularBaseline(rec, consolidatedData, env);
+            await captureGranularBaseline(rec, consolidatedData, env, _daSiteIdComplete);
             logger.info(`[Dashboard] Fallback baseline captured at completion for ${rawId}`);
           }
         }
@@ -759,7 +762,8 @@ export async function handleDashboardActions(request, env, ctx) {
       let impact = null;
       try {
         const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-        impact = await getRecommendationImpact(recId, env);
+        const _daLifecycleSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        impact = await getRecommendationImpact(recId, env, _daLifecycleSiteId);
       } catch {
         /* */
       }
@@ -841,7 +845,8 @@ export async function handleDashboardActions(request, env, ctx) {
       let impact = null;
       try {
         const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-        impact = await getRecommendationImpact(recId, env);
+        const _daTimelineSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        impact = await getRecommendationImpact(recId, env, _daTimelineSiteId);
       } catch {
         /* */
       }
@@ -1176,11 +1181,11 @@ export async function handleDashboardActions(request, env, ctx) {
     if (path === '/dashboard/trigger-analysis') {
       const taStart = Date.now();
       try {
-        const orchestrator = createAnalyticsOrchestrator(env);
+        const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
+          siteUrl: (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env),
         };
 
@@ -1224,8 +1229,8 @@ export async function handleDashboardActions(request, env, ctx) {
                 const sitemapUrls = await fetchSitemapUrls(env.SITE_URL, CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES);
                 const gscSet = new Set(pageUrls);
                 for (const u of sitemapUrls) {
-                  if (!gscSet.has(u)) pageUrls.push(u);
-                  if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) break;
+                  if (!gscSet.has(u)) {pageUrls.push(u);}
+                  if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {break;}
                 }
               } catch { /* sitemap bootstrap non-critical */ }
             }
@@ -1323,11 +1328,11 @@ export async function handleDashboardActions(request, env, ctx) {
     if (path === '/dashboard/trigger-refresh') {
       const trStart = Date.now();
       try {
-        const orchestrator = createAnalyticsOrchestrator(env);
+        const orchestrator = createAnalyticsOrchestrator(env, null, tenant);
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: siteConfig.siteUrl || env.SITE_URL || '',
+          siteUrl: (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env),
         };
 
@@ -1363,7 +1368,7 @@ export async function handleDashboardActions(request, env, ctx) {
             { expirationTtl: 300 }
           ); // 5 min TTL
 
-          const bgOrchestrator = createAnalyticsOrchestrator(env);
+          const bgOrchestrator = createAnalyticsOrchestrator(env, null, tenant);
           const bgStart = Date.now();
           ctx.waitUntil(
             bgOrchestrator
