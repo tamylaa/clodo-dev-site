@@ -264,7 +264,7 @@ describe('POST /dashboard/actions/start/:id', () => {
   })
 
   it('should NOT capture baseline when one already exists', async () => {
-    const env = makeEnv({ 'baseline:rec-1': JSON.stringify({ capturedAt: '2026-01-10T08:00:00Z' }) })
+    const env = makeEnv({ 'baseline:default:rec-1': JSON.stringify({ capturedAt: '2026-01-10T08:00:00Z' }) })
     seedRec(env)
     const req = makeRequest('/dashboard/actions/start/rec-1', { body: {} })
     await handleDashboardActions(req, env)
@@ -357,7 +357,7 @@ describe('POST /dashboard/actions/complete/:id (full ID)', () => {
   })
 
   it('should NOT capture baseline at completion if one already exists', async () => {
-    const env = makeEnv({ 'baseline:rec-1': JSON.stringify({ capturedAt: '2026-01-10T08:00:00Z' }) })
+    const env = makeEnv({ 'baseline:default:rec-1': JSON.stringify({ capturedAt: '2026-01-10T08:00:00Z' }) })
     seedRec(env, 'rec-1')
     const req = makeRequest('/dashboard/actions/complete/rec-1', { body: { notes: 'Done' } })
     await handleDashboardActions(req, env)
@@ -1579,7 +1579,7 @@ describe('POST /dashboard/reset — additional scopes', () => {
   it('history scope deletes by prefix', async () => {
     const env = makeEnv({
       'recommendations:b1': '{}', 'recommendations:b2': '{}',
-      'action:a1': '{}', 'baseline:r1': '{}'
+      'action:a1': '{}', 'baseline:default:r1': '{}'
     })
     const req = makeRequest('/dashboard/reset', { body: { scopes: ['history'] } })
     const res = await handleDashboardActions(req, env)

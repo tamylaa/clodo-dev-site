@@ -32,6 +32,7 @@ describe('OAuth callback runtime enrichment markers', () => {
     let env;
     let tenant;
     let pendingWaitUntil;
+    let executeWorkflowMock;
 
     beforeEach(async () => {
         vi.resetModules();
@@ -44,7 +45,13 @@ describe('OAuth callback runtime enrichment markers', () => {
                         success: true,
                         provider: 'gsc',
                         userId: 'user@test.com',
-                        tokenBundle: JSON.stringify({ accessToken: 'token-1', refreshToken: 'refresh-1' }),
+                        tokenBundle: JSON.stringify({
+                            encryptedTokens: 'enc-token-bundle',
+                            expiresAt: Date.now() + 3600000,
+                            userId: 'user@test.com',
+                            scope: 'https://www.googleapis.com/auth/webmasters.readonly',
+                            connectedAt: new Date().toISOString(),
+                        }),
                     };
                 }
             },
@@ -106,7 +113,7 @@ describe('OAuth callback runtime enrichment markers', () => {
 
         vi.doMock('../../src/ai/analytics-orchestrator.mjs', () => ({
             createAnalyticsOrchestrator: vi.fn(() => ({
-                executeWorkflow: vi.fn(async () => { }),
+                executeWorkflow: executeWorkflowMock,
             })),
         }));
 
@@ -122,6 +129,7 @@ describe('OAuth callback runtime enrichment markers', () => {
         }));
 
         const kv = createKvMock();
+        executeWorkflowMock = vi.fn(async () => { });
         env = {
             KV_ANALYTICS: kv,
             KV_SESSIONS: kv,
@@ -208,5 +216,55 @@ describe('OAuth callback runtime enrichment markers', () => {
         expect(pending).toBe('1');
         expect(status?.completed).toBe(false);
         expect(status?.reason).toBe('budget_unavailable');
+    });
+
+    it('persists canonical encrypted token bundle for user-scoped key', async () => {
+        const ctx = {
+            waitUntil: vi.fn((promise) => {
+                pendingWaitUntil.push(Promise.resolve(promise));
+            }),
+        };
+
+        const request = new Request('https://test.example.com/api/oauth/google/callback?code=code-1&state=state-1', {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+            },
+        });
+
+        const response = await handleOAuthRoutes(request, env, tenant, false, ctx);
+        expect(response.status).toBe(200);
+
+        const stored = await env.KV_ANALYTICS.get('user:user@test.com:oauth:gsc:tokens', 'json');
+        expect(stored).toBeTruthy();
+        expect(stored.encryptedTokens).toBeDefined();
+        expect(stored.access_token).toBeUndefined();
+        expect(stored.refresh_token).toBeUndefined();
+        expect(stored.accessToken).toBeUndefined();
+        expect(stored.refreshToken).toBeUndefined();
+    });
+
+    it('skips host-tenant refresh-only extraction in saas mode', async () => {
+        env.DEPLOY_MODE = 'saas';
+
+        const ctx = {
+            waitUntil: vi.fn((promise) => {
+                pendingWaitUntil.push(Promise.resolve(promise));
+            }),
+        };
+
+        const request = new Request('https://test.example.com/api/oauth/google/callback?code=code-1&state=state-1', {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+            },
+        });
+
+        const response = await handleOAuthRoutes(request, env, tenant, false, ctx);
+        expect(response.status).toBe(200);
+
+        await Promise.all(pendingWaitUntil);
+
+        expect(executeWorkflowMock).not.toHaveBeenCalledWith('refresh-only', expect.anything());
     });
 });

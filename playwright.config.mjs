@@ -32,7 +32,7 @@ if (!TEST_BRAND_HEADER) {
 /** @type {import('@playwright/test').ReporterDescription[]} */
 const reporters = [
     ['list'],
-    ['html', { outputFolder: 'tests/visual/output/report', open: 'never' }],
+    ['html', { outputFolder: 'tests/visual/reports', open: 'never' }],
 ];
 
 if (process.env.CI) {
@@ -71,9 +71,9 @@ export default defineConfig({
     // reuseExistingServer=true when not in CI lets you keep a dev server running.
     webServer: {
         command: 'npx wrangler dev --config config/wrangler.toml --env visual-test --port 8788 --local',
-        url: 'http://localhost:8788/health',
-        reuseExistingServer: !process.env.CI,
-        timeout: 60_000,
+        url: 'http://localhost:8788/',
+        reuseExistingServer: false,
+        timeout: 300_000,
         stdout: 'ignore',
         stderr: 'pipe',
     },

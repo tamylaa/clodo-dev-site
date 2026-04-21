@@ -253,10 +253,10 @@ function _detectRedirectIssues(pages, gscImpressions) {
   const maxChainDepth = chainAnalyses.reduce((max, item) => Math.max(max, item.chainDepth), 0);
   const avgChainDepth = chainAnalyses.length
     ? Number(
-      (
-        chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length
-      ).toFixed(2)
-    )
+        (
+          chainAnalyses.reduce((sum, item) => sum + item.chainDepth, 0) / chainAnalyses.length
+        ).toFixed(2)
+      )
     : 0;
 
   const hasStaleLinkRisk =
@@ -559,11 +559,22 @@ function _detectPageLevelIssues(pages, gscImpressions) {
 
     for (const issue of issues) {
       if (issue.type === 'canonical_points_to_redirect') {
-        canonicalRedirects.push({ url: page.url, path, canonical: issue.canonical, redirectedTo: issue.redirectedTo, impressions: impr });
+        canonicalRedirects.push({
+          url: page.url,
+          path,
+          canonical: issue.canonical,
+          redirectedTo: issue.redirectedTo,
+          impressions: impr,
+        });
       } else if (issue.type === 'missing_gsc_verification') {
         missingGSVPages.push({ url: page.url, path, impressions: impr });
       } else if (issue.type === 'hreflang_missing_x_default') {
-        hreflangNoXDefault.push({ url: page.url, path, hreflangLangs: issue.langs || [], impressions: impr });
+        hreflangNoXDefault.push({
+          url: page.url,
+          path,
+          hreflangLangs: issue.langs || [],
+          impressions: impr,
+        });
       }
     }
   }
@@ -654,14 +665,18 @@ function _detectPaginationDepth(pages, gscImpressions) {
     if (Array.isArray(links)) {
       for (const href of links) {
         const linkedPath = _normPath(href, page.url);
-        if (!linkedPath) continue;
+        if (!linkedPath) {
+          continue;
+        }
         inboundCount.set(linkedPath, (inboundCount.get(linkedPath) || 0) + 1);
       }
     }
 
     // Also try raw URL for query-based pagination (?page=N) because _normPath strips query strings
     const rawUrl = page.finalUrl || page.url || '';
-    const meta = _extractPaginationMeta(pagePath) || (rawUrl !== pagePath ? _extractPaginationMeta(rawUrl) : null);
+    const meta =
+      _extractPaginationMeta(pagePath) ||
+      (rawUrl !== pagePath ? _extractPaginationMeta(rawUrl) : null);
     if (meta) {
       paginated.push({
         url: page.url,
@@ -715,7 +730,9 @@ function _detectPaginationDepth(pages, gscImpressions) {
     }
 
     for (const m of members) {
-      if (m.pageNumber <= 1) continue;
+      if (m.pageNumber <= 1) {
+        continue;
+      }
       const inbound = inboundCount.get(m.path) || 0;
       if (inbound === 0) {
         orphanedPages.push({
@@ -734,10 +751,7 @@ function _detectPaginationDepth(pages, gscImpressions) {
   }
 
   const totalImpr = orphanedPages.reduce((sum, p) => sum + (p.impressions || 0), 0);
-  const severity =
-    orphanedPages.length > 0
-      ? (totalImpr > 0 ? 'high' : 'medium')
-      : 'medium';
+  const severity = orphanedPages.length > 0 ? (totalImpr > 0 ? 'high' : 'medium') : 'medium';
 
   return {
     type: 'technical-integrity',
@@ -764,7 +778,9 @@ function _detectPaginationDepth(pages, gscImpressions) {
 }
 
 function _extractPaginationMeta(path) {
-  if (!path || path === '/') return null;
+  if (!path || path === '/') {
+    return null;
+  }
 
   // /category/page/3
   const slashMatch = path.match(/^(.*)\/page\/(\d+)\/?$/i);
@@ -810,10 +826,7 @@ function _detectCSRPages(pages, gscImpressions) {
         page.rawHtml || ''
       );
 
-    const likelyCSR =
-      confidence === 'low' &&
-      hasFrameworkMarker &&
-      wordCount < 100;
+    const likelyCSR = confidence === 'low' && hasFrameworkMarker && wordCount < 100;
 
     if (likelyCSR) {
       const path = _normPath(page.finalUrl || page.url);
@@ -827,7 +840,9 @@ function _detectCSRPages(pages, gscImpressions) {
     }
   }
 
-  if (csrPages.length === 0) return null;
+  if (csrPages.length === 0) {
+    return null;
+  }
 
   const totalImpr = csrPages.reduce((s, p) => s + p.impressions, 0);
   return {
@@ -876,7 +891,9 @@ function _detectEEATSignals(pages, gscImpressions) {
         ['Article', 'BlogPosting', 'NewsArticle', 'TechArticle'].includes(s.type)
       );
 
-    if (!isArticleLike) continue;
+    if (!isArticleLike) {
+      continue;
+    }
 
     // Author check
     if (!el.hasAuthorMarkup) {
@@ -916,7 +933,7 @@ function _detectEEATSignals(pages, gscImpressions) {
       severity: 'high',
       title: `${noAuthorPages.length} article-like page${noAuthorPages.length !== 1 ? 's are' : ' is'} missing author markup (E-E-A-T gap)`,
       description:
-        'Google\'s Quality Rater Guidelines treat author attribution as a key E-E-A-T (Experience, Expertise, ' +
+        "Google's Quality Rater Guidelines treat author attribution as a key E-E-A-T (Experience, Expertise, " +
         'Authoritativeness, Trustworthiness) signal, especially for content that can influence decisions. ' +
         'Pages with no author markup signal anonymity, which lowers quality scores for YMYL-adjacent content. ' +
         'Add <meta name="author">, itemprop="author", or JSON-LD Article schema with an "author" field.',
@@ -951,8 +968,10 @@ function _detectEEATSignals(pages, gscImpressions) {
         examples: staleDatePages.slice(0, 8),
       },
       suggestedAction:
-        'Update the article content and set dateModified to today\'s ISO date in the JSON-LD schema: ' +
-        '"dateModified": "' + new Date().toISOString().split('T')[0] + '". ' +
+        "Update the article content and set dateModified to today's ISO date in the JSON-LD schema: " +
+        '"dateModified": "' +
+        new Date().toISOString().split('T')[0] +
+        '". ' +
         'Only update the timestamp if the content was genuinely reviewed/improved — Google penalizes fake freshness signals.',
       projectedImpact: Math.round(totalImpr * 0.015) + staleDatePages.length * 2,
     });
@@ -976,7 +995,8 @@ function _detectEEATSignals(pages, gscImpressions) {
       suggestedAction:
         'Add datePublished and dateModified to Article/BlogPosting JSON-LD schema on each content page. ' +
         'Example: "datePublished": "2024-06-01", "dateModified": "' +
-        new Date().toISOString().split('T')[0] + '".',
+        new Date().toISOString().split('T')[0] +
+        '".',
       projectedImpact: Math.round(totalImpr * 0.01) + noDatePages.length * 2,
     });
   }
@@ -1001,17 +1021,18 @@ function _detectSchemaConsistency(pages) {
     for (const schema of schemas) {
       const type = schema.type || '';
       const isTargetType =
-        type === 'Organization' ||
-        type === 'Person' ||
-        type === 'Product' ||
-        type === 'WebSite';
+        type === 'Organization' || type === 'Person' || type === 'Product' || type === 'WebSite';
 
-      if (!isTargetType) continue;
+      if (!isTargetType) {
+        continue;
+      }
 
       // Extract name from summary string (format: "Type: name — ...")
       const nameMatch = schema.summary?.match(/^[^:]+:\s*([^—\n]+)/);
       const name = nameMatch?.[1]?.trim();
-      if (!name || name === 'Unknown' || name.length < 2) continue;
+      if (!name || name === 'Unknown' || name.length < 2) {
+        continue;
+      }
 
       const normName = name.toLowerCase();
       if (!entityMap.has(normName)) {
@@ -1037,7 +1058,9 @@ function _detectSchemaConsistency(pages) {
     }
   }
 
-  if (conflicts.length === 0) return null;
+  if (conflicts.length === 0) {
+    return null;
+  }
 
   return {
     type: 'technical-integrity',
@@ -1046,7 +1069,7 @@ function _detectSchemaConsistency(pages) {
     description:
       'The same entity name is declared with different Schema.org @type values on different pages. ' +
       'For example, the same organization appears as both "Organization" and "Person". ' +
-      'Google\'s Knowledge Graph uses schema consistency to build entity profiles — conflicting types ' +
+      "Google's Knowledge Graph uses schema consistency to build entity profiles — conflicting types " +
       'reduce confidence in your structured data and may prevent Knowledge Panel generation.',
     data: {
       count: conflicts.length,
@@ -1125,12 +1148,10 @@ function _detectPageClassEEAT(pages, gscImpressions) {
     }
   }
 
-  const articleRiskRatio = classes.article.total > 0
-    ? classes.article.missing / classes.article.total
-    : 0;
-  const productRiskRatio = classes.product.total > 0
-    ? classes.product.missing / classes.product.total
-    : 0;
+  const articleRiskRatio =
+    classes.article.total > 0 ? classes.article.missing / classes.article.total : 0;
+  const productRiskRatio =
+    classes.product.total > 0 ? classes.product.missing / classes.product.total : 0;
 
   if (articleRiskRatio === 0 && productRiskRatio === 0) {
     return null;
@@ -1139,10 +1160,7 @@ function _detectPageClassEEAT(pages, gscImpressions) {
   const totalImpactedImpressions =
     classes.article.impactedImpressions + classes.product.impactedImpressions;
 
-  const severity =
-    articleRiskRatio >= 0.5 || productRiskRatio >= 0.5
-      ? 'high'
-      : 'medium';
+  const severity = articleRiskRatio >= 0.5 || productRiskRatio >= 0.5 ? 'high' : 'medium';
 
   return {
     type: 'technical-integrity',

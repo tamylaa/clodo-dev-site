@@ -20,6 +20,7 @@ import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { resolveSessionCookiePolicy } from '../config/auth-identity.mjs';
 import { recordTenantUsageEvent, USAGE_EVENT_TYPE } from '../config/billing-reseller.mjs';
+import { encryptPII, decryptPII } from '../shared/pii-safe.mjs';
 
 const SESSION_TTL = TTL.SESSION; // 30 days in seconds
 const COOKIE_NAME = '__session';
@@ -29,8 +30,8 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'session' 
 
 function formatSameSite(value = 'lax') {
   const normalized = String(value || 'lax').trim().toLowerCase();
-  if (normalized === 'strict') return 'Strict';
-  if (normalized === 'none') return 'None';
+  if (normalized === 'strict') {return 'Strict';}
+  if (normalized === 'none') {return 'None';}
   return 'Lax';
 }
 
@@ -295,7 +296,7 @@ export async function createRememberCookie(env, email, request, options = {}) {
   const rememberId = crypto.randomUUID();
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
-  await kv.put(`remember:${rememberId}`, email, { expirationTtl: REMEMBER_TTL });
+  await kv.put(`remember:${rememberId}`, await encryptPII(email, env.ENCRYPTION_KEY), { expirationTtl: REMEMBER_TTL });
 
   await writeAuthAuditEvent(env, options?.siteId, {
     action: 'remember_cookie_issued',
@@ -329,7 +330,8 @@ export async function getRememberedEmail(request, env) {
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
   try {
-    const email = await kv.get(`remember:${rememberId}`);
+    const stored = await kv.get(`remember:${rememberId}`);
+    const email = stored ? await decryptPII(stored, env.ENCRYPTION_KEY) : null;
     return email || null;
   } catch {
     return null;

@@ -31,7 +31,7 @@ const MIN_CANNIBAL_IMPRESSIONS = 50;
  * @param {Object} consolidatedData - Output of consolidateData() (for enrichment)
  * @returns {import('./insights-engine.mjs').InsightResult[]}
  */
-export function detectCrossSignals(allInsights, consolidatedData) {
+export function detectCrossSignals(allInsights, _consolidatedData) {
   if (!Array.isArray(allInsights) || allInsights.length === 0) {
     return [];
   }
@@ -207,7 +207,7 @@ function _detectAdditionalCrossSignals(allInsights, crossInsights) {
   }
 
   // Quick-win + cannibalization: keyword is both striking distance AND cannibalized
-  for (const [pageKey, qwInsight] of quickWinsByPage) {
+  for (const [_pageKey, qwInsight] of quickWinsByPage) {
     const query = (qwInsight.data?.query || '').toLowerCase();
     const cannibal = cannibalByQuery.get(query);
     if (!cannibal) {
@@ -233,7 +233,7 @@ function _detectAdditionalCrossSignals(allInsights, crossInsights) {
   }
 
   // Thin content + decay: thin pages decaying faster — content depth is the root cause
-  for (const [pageKey, thinInsight] of thinByPage) {
+  for (const [pageKey, _thinInsight] of thinByPage) {
     const decayInsight = decayByPage2.get(pageKey);
     if (!decayInsight) {
       continue;

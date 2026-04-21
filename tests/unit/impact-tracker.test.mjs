@@ -129,7 +129,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       await captureGranularBaseline(sampleRecommendation, sampleConsolidated, env);
 
       expect(env.KV_HISTORY.put).toHaveBeenCalledWith(
-        'baseline:rec-001',
+        'baseline:default:rec-001',
         expect.any(String),
         expect.objectContaining({ expirationTtl: expect.any(Number) })
       );
@@ -219,7 +219,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:rec-002': JSON.stringify(baseline)
+        'baseline:default:rec-002': JSON.stringify(baseline)
       });
 
       // Current data shows improvement
@@ -261,7 +261,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:rec-003': JSON.stringify(baseline)
+        'baseline:default:rec-003': JSON.stringify(baseline)
       });
 
       const result = await runScheduledMeasurements(sampleConsolidated, env);
@@ -293,7 +293,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:rec-004': JSON.stringify(baseline)
+        'baseline:default:rec-004': JSON.stringify(baseline)
       });
 
       const result = await runScheduledMeasurements(sampleConsolidated, env);
@@ -334,7 +334,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:rec-005': JSON.stringify(baseline)
+        'baseline:default:rec-005': JSON.stringify(baseline)
       });
 
       const currentData = {
@@ -347,7 +347,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       await runScheduledMeasurements(currentData, env);
 
       // Should have stored an impact-v2 record
-      const impactPutCalls = env.KV_HISTORY.put.mock.calls.filter(c => c[0].startsWith('impact-v2:'));
+      const impactPutCalls = env.KV_HISTORY.put.mock.calls.filter(c => c[0].startsWith('impact-v2:default:'));
       expect(impactPutCalls.length).toBeGreaterThan(0);
     });
   });
@@ -356,7 +356,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
     it('should return baseline for existing recommendation', async () => {
       const baseline = { id: 'baseline-rec-010', recommendationId: 'rec-010', category: 'seo' };
       const env = createMockEnv({
-        'baseline:rec-010': JSON.stringify(baseline)
+        'baseline:default:rec-010': JSON.stringify(baseline)
       });
 
       const result = await getRecommendationImpact('rec-010', env);
@@ -386,19 +386,19 @@ describe('Impact Tracker (Phase 5.1)', () => {
     it('should aggregate impacts by category', async () => {
       const now = new Date().toISOString();
       const env = createMockEnv({
-        'impact-v2:imp-1': JSON.stringify({
+        'impact-v2:default:imp-1': JSON.stringify({
           id: 'imp-1', recommendationId: 'rec-1', category: 'content_optimization',
           priority: 'high', success: true, confidence: 0.8,
           summary: { avgPositionDelta: 2.5, totalClicksDelta: 15 },
           narrative: 'Improved', measuredAt: now
         }),
-        'impact-v2:imp-2': JSON.stringify({
+        'impact-v2:default:imp-2': JSON.stringify({
           id: 'imp-2', recommendationId: 'rec-2', category: 'content_optimization',
           priority: 'high', success: false, confidence: 0.7,
           summary: { avgPositionDelta: -1.0, totalClicksDelta: -5 },
           narrative: 'Declined', measuredAt: now
         }),
-        'impact-v2:imp-3': JSON.stringify({
+        'impact-v2:default:imp-3': JSON.stringify({
           id: 'imp-3', recommendationId: 'rec-3', category: 'technical_seo',
           priority: 'medium', success: true, confidence: 0.9,
           summary: { avgPositionDelta: 1.0, totalClicksDelta: 30 },
@@ -418,11 +418,11 @@ describe('Impact Tracker (Phase 5.1)', () => {
     it('should aggregate impacts by priority', async () => {
       const now = new Date().toISOString();
       const env = createMockEnv({
-        'impact-v2:imp-a': JSON.stringify({
+        'impact-v2:default:imp-a': JSON.stringify({
           id: 'imp-a', category: 'seo', priority: 'high', success: true,
           confidence: 0.8, summary: {}, measuredAt: now
         }),
-        'impact-v2:imp-b': JSON.stringify({
+        'impact-v2:default:imp-b': JSON.stringify({
           id: 'imp-b', category: 'seo', priority: 'medium', success: false,
           confidence: 0.6, summary: {}, measuredAt: now
         })
@@ -437,11 +437,11 @@ describe('Impact Tracker (Phase 5.1)', () => {
     it('should identify recent wins and failures', async () => {
       const now = new Date().toISOString();
       const env = createMockEnv({
-        'impact-v2:win-1': JSON.stringify({
+        'impact-v2:default:win-1': JSON.stringify({
           id: 'w1', category: 'seo', priority: 'high', success: true,
           title: 'Win', narrative: 'Won', confidence: 0.8, summary: {}, measuredAt: now
         }),
-        'impact-v2:fail-1': JSON.stringify({
+        'impact-v2:default:fail-1': JSON.stringify({
           id: 'f1', category: 'seo', priority: 'low', success: false,
           title: 'Fail', narrative: 'Failed', confidence: 0.7, summary: {}, measuredAt: now
         })
@@ -459,7 +459,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       oldDate.setDate(oldDate.getDate() - 100);
 
       const env = createMockEnv({
-        'impact-v2:old': JSON.stringify({
+        'impact-v2:default:old': JSON.stringify({
           id: 'old', category: 'seo', priority: 'high', success: true,
           confidence: 0.8, summary: {}, measuredAt: oldDate.toISOString()
         })
@@ -472,10 +472,10 @@ describe('Impact Tracker (Phase 5.1)', () => {
     it('should compute correct success rate', async () => {
       const now = new Date().toISOString();
       const env = createMockEnv({
-        'impact-v2:s1': JSON.stringify({ id: 's1', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now }),
-        'impact-v2:s2': JSON.stringify({ id: 's2', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now }),
-        'impact-v2:s3': JSON.stringify({ id: 's3', category: 'a', priority: 'high', success: false, confidence: 0.8, summary: {}, measuredAt: now }),
-        'impact-v2:s4': JSON.stringify({ id: 's4', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now })
+        'impact-v2:default:s1': JSON.stringify({ id: 's1', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now }),
+        'impact-v2:default:s2': JSON.stringify({ id: 's2', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now }),
+        'impact-v2:default:s3': JSON.stringify({ id: 's3', category: 'a', priority: 'high', success: false, confidence: 0.8, summary: {}, measuredAt: now }),
+        'impact-v2:default:s4': JSON.stringify({ id: 's4', category: 'a', priority: 'high', success: true, confidence: 0.8, summary: {}, measuredAt: now })
       });
 
       const summary = await getEffectivenessSummary(env);
@@ -511,7 +511,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:delta-1': JSON.stringify(baseline)
+        'baseline:default:delta-1': JSON.stringify(baseline)
       });
 
       // Position improved from 15 to 8
@@ -556,7 +556,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:decline-1': JSON.stringify(baseline)
+        'baseline:default:decline-1': JSON.stringify(baseline)
       });
 
       // Position worsened from 5 to 12, clicks dropped
@@ -607,7 +607,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
       };
 
       const env = createMockEnv({
-        'baseline:conf-1': JSON.stringify(baseline)
+        'baseline:default:conf-1': JSON.stringify(baseline)
       });
 
       const currentData = {
@@ -652,7 +652,7 @@ describe('Impact Tracker (Phase 5.1)', () => {
         ]
       };
 
-      const env = createMockEnv({ 'baseline:narr-1': JSON.stringify(baseline) });
+      const env = createMockEnv({ 'baseline:default:narr-1': JSON.stringify(baseline) });
       const currentData = {
         gsc: {
           queries: [{ query: 'narr kw', position: 8, clicks: 25, impressions: 800, ctr: 0.031 }],
@@ -682,7 +682,7 @@ describe('verifySchemaImplementation', () => {
     };
 
     const env = createMockEnv({
-      'baseline:schema-rec-1': JSON.stringify(baseline)
+      'baseline:default:schema-rec-1': JSON.stringify(baseline)
     });
 
     const consolidatedData = {
@@ -717,7 +717,7 @@ describe('verifySchemaImplementation', () => {
     };
 
     const env = createMockEnv({
-      'baseline:schema-rec-2': JSON.stringify(baseline)
+      'baseline:default:schema-rec-2': JSON.stringify(baseline)
     });
 
     const consolidatedData = {
@@ -745,7 +745,7 @@ describe('verifySchemaImplementation', () => {
     };
 
     const env = createMockEnv({
-      'baseline:schema-rec-3': JSON.stringify(baseline)
+      'baseline:default:schema-rec-3': JSON.stringify(baseline)
     });
 
     const consolidatedData = {
@@ -776,7 +776,7 @@ describe('verifySchemaImplementation', () => {
     };
 
     const env = createMockEnv({
-      'baseline:content-rec-1': JSON.stringify(baseline)
+      'baseline:default:content-rec-1': JSON.stringify(baseline)
     });
 
     const result = await verifySchemaImplementation({}, env);

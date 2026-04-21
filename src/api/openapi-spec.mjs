@@ -1805,6 +1805,165 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+
+    // ── Agent / Execution Queue ─────────────────────────────────────────
+    '/api/agent/queue': {
+      get: {
+        tags: ['Agent'],
+        summary: 'List execution queue items',
+        description:
+          'Returns the full agent execution queue state: active, pending approval, in-flight, ledger, and cumulative impact. Filter by status with ?status=pending|inflight.',
+        operationId: 'getAgentQueue',
+        parameters: [
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' }, description: 'Site scope identifier' },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'inflight'] }, description: 'Optional filter' },
+        ],
+        responses: {
+          200: { description: 'Queue state returned' },
+          400: { description: 'Missing siteId' },
+        },
+      },
+    },
+
+    '/api/agent/queue/{id}': {
+      get: {
+        tags: ['Agent'],
+        summary: 'Get single queue item',
+        description: 'Returns a specific execution queue item by ID.',
+        operationId: 'getAgentQueueItem',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: { description: 'Item returned' },
+          404: { description: 'Item not found' },
+        },
+      },
+    },
+
+    '/api/agent/queue/{id}/approve': {
+      post: {
+        tags: ['Agent'],
+        summary: 'Approve a queued action',
+        description: 'Approves a pending-approval item and triggers orchestrator execution.',
+        operationId: 'approveAgentQueueItem',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: { description: 'Item approved and executed' },
+          400: { description: 'Item not actionable or missing scope' },
+        },
+      },
+    },
+
+    '/api/agent/queue/{id}/reject': {
+      post: {
+        tags: ['Agent'],
+        summary: 'Reject a queued action',
+        description: 'Rejects a pending-approval item with an optional reason.',
+        operationId: 'rejectAgentQueueItem',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { reason: { type: 'string' } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Item rejected' },
+          400: { description: 'Item not actionable or missing scope' },
+        },
+      },
+    },
+
+    '/api/agent/queue/{id}/rollback': {
+      post: {
+        tags: ['Agent'],
+        summary: 'Rollback a completed action',
+        description: 'Rolls back a previously executed action using its snapshot.',
+        operationId: 'rollbackAgentQueueItem',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: { description: 'Rollback executed' },
+          400: { description: 'Item not actionable or missing scope' },
+        },
+      },
+    },
+
+    '/api/agent/ledger': {
+      get: {
+        tags: ['Agent'],
+        summary: 'Get execution ledger',
+        description: 'Returns the full execution ledger with cumulative impact statistics.',
+        operationId: 'getAgentLedger',
+        parameters: [
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: { description: 'Ledger and impact returned' },
+          400: { description: 'Missing siteId' },
+        },
+      },
+    },
+
+    '/api/agent/orchestrator/run': {
+      post: {
+        tags: ['Agent'],
+        summary: 'Trigger orchestrator run',
+        description: 'Manually triggers the agent orchestrator to process the queue for the given scope.',
+        operationId: 'runAgentOrchestrator',
+        parameters: [
+          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: { description: 'Orchestrator run completed' },
+          400: { description: 'Missing siteId' },
+          500: { description: 'Orchestrator run failed' },
+        },
+      },
+    },
+
+    '/api/agent/mcp': {
+      post: {
+        tags: ['Agent'],
+        summary: 'MCP JSON-RPC endpoint',
+        description: 'Accepts JSON-RPC 2.0 requests for the Model Context Protocol server (14 tools).',
+        operationId: 'agentMCP',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['jsonrpc', 'method'],
+                properties: {
+                  jsonrpc: { type: 'string', enum: ['2.0'] },
+                  id: { type: ['string', 'number'] },
+                  method: { type: 'string' },
+                  params: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'JSON-RPC response' },
+        },
+      },
+    },
   },
 
   tags: [
@@ -1824,6 +1983,7 @@ export const OPENAPI_SPEC = {
     { name: 'OAuth', description: 'OAuth flows for Google Search Console' },
     { name: 'Webhooks', description: 'Payment gateway webhook receivers' },
     { name: 'Admin', description: 'Administrative and management endpoints' },
+    { name: 'Agent', description: 'AI agent execution queue, orchestrator, and MCP endpoints' },
   ],
 };
 

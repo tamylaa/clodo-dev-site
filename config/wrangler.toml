@@ -105,6 +105,7 @@ NOTIFY_WHATSAPP = "false"
 NOTIFY_SLACK = "false"
 EMAIL_PROVIDER = "brevo"
 SITE_URL = "sc-domain:clodo.dev"
+DEPLOY_MODE = "saas"
 # PAGESPEED_API_KEY — moved to `wrangler secret put PAGESPEED_API_KEY`
 # Never commit API keys to source control.
 # AI Engine connection (set via `wrangler secret put AI_ENGINE_TOKEN`)
@@ -267,6 +268,54 @@ FF_UNINSTALL_POLICY_ENFORCE = "false"
 [env.visual-test]
 name = "visibility-analytics-visual-test"
 
+# KV Namespaces (inherited from top-level for visual test)
+[[env.visual-test.kv_namespaces]]
+binding = "KV_ANALYTICS"
+id = "584cbdd8c1e247f7bef07a7e4f6545bc"
+
+[[env.visual-test.kv_namespaces]]
+binding = "KV_CACHE"
+id = "0944c6e24e4c4f8ab8d795c283e1c5bf"
+
+[[env.visual-test.kv_namespaces]]
+binding = "KV_NOTIFICATIONS"
+id = "be15eb9c71fd49d0a08c7a5bb9aa4032"
+
+[[env.visual-test.kv_namespaces]]
+binding = "KV_HISTORY"
+id = "817e4e6cfc304fcb8c168390386c765a"
+
+[[env.visual-test.kv_namespaces]]
+binding = "KV_ERRORS"
+id = "360ad9c875e749cea2b16e26b6946a5c"
+
+[[env.visual-test.kv_namespaces]]
+binding = "KV_SESSIONS"
+id = "5ffd5be95a7344a5ba6a2e3b320dc232"
+
+# R2 bucket for visual test
+[[env.visual-test.r2_buckets]]
+binding = "R2_ANALYTICS"
+bucket_name = "visibility-analytics-data"
+preview_bucket_name = "visibility-analytics-data-preview"
+
+# D1 database for visual test
+[[env.visual-test.d1_databases]]
+binding = "DB"
+database_name = "visibility-analytics-db"
+database_id = "c9961325-7a22-4aaf-80cc-a9c7522f6934"
+migrations_dir = "../migrations"
+
+# Service bindings for visual test
+[[env.visual-test.services]]
+binding = "AI_ENGINE"
+service = "ai-engine"
+
+[[env.visual-test.services]]
+binding = "MARKETING"
+service = "visibility-marketing"
+
+# Durable Objects (must be explicitly redeclared for the env)
 [[env.visual-test.durable_objects.bindings]]
 name = "RATE_LIMITER"
 class_name = "RateLimiterDO"

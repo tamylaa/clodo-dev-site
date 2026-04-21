@@ -14,6 +14,7 @@
 import { isServiceBindingOrAdmin } from './middleware.mjs';
 import { getRecentJourneyEvents, getUserJourney } from './journey-tracker.mjs';
 import { TTL_MS } from '../config/ttl.mjs';
+import { listAllTenants } from '@internal/cloudflare-wl-platform/tenancy';
 
 // ── Route Handlers ────────────────────────────────────────────────────────
 
@@ -29,51 +30,37 @@ export async function handleAdminUsers(c) {
   const url = new URL(c.req.url);
   const format = url.searchParams.get('format');
   const drillUser = url.searchParams.get('user');
+  const drillTenant = url.searchParams.get('tenant');
+  const tenantIds = await listAllTenants(c.env).catch(() => []);
 
   // ── Individual user drill-down ──────────────────────────────────
   if (drillUser) {
-    const journey = await getUserJourney(c.env, drillUser);
-    const prospect = await c.env.KV_ANALYTICS.get(`prospect:${drillUser}`, 'json');
+    const scoped = await _loadTenantUserDrillDown(c.env, drillUser, drillTenant, tenantIds);
+    const { journey, prospect, tenantSiteId } = scoped;
     if (format === 'json') {
-      return c.json({ user: drillUser, prospect, journey });
+      return c.json({ user: drillUser, tenantSiteId, prospect, journey });
     }
-    return c.html(renderUserDrillDown(drillUser, prospect, journey));
+    return c.html(renderUserDrillDown(drillUser, prospect, journey, tenantSiteId));
   }
 
   // ── Full dashboard ──────────────────────────────────────────────
-  const [prospectListRaw, recentEvents, platformCosts] = await Promise.allSettled([
-    c.env.KV_ANALYTICS.get('prospects:all', 'json'),
-    getRecentJourneyEvents(c.env),
+  const [tenantSnapshot, platformCosts] = await Promise.allSettled([
+    _loadTenantUserSnapshot(c.env, tenantIds),
     _getPlatformCosts(c.env),
   ]);
 
-  const prospectEmails =
-    prospectListRaw.status === 'fulfilled' && Array.isArray(prospectListRaw.value)
-      ? prospectListRaw.value
-      : [];
-  const events = recentEvents.status === 'fulfilled' ? recentEvents.value : [];
+  const snapshot = tenantSnapshot.status === 'fulfilled'
+    ? tenantSnapshot.value
+    : { prospects: [], events: [] };
+  const prospects = snapshot.prospects;
+  const events = snapshot.events;
   const costs = platformCosts.status === 'fulfilled' ? platformCosts.value : [];
 
-  // Fetch prospect details for each email (batched)
-  const prospects = [];
-  for (const email of prospectEmails.slice(-50)) {
-    // Last 50 users
-    try {
-      const p = await c.env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
-      if (p) {
-        prospects.push({ ...p, email });
-      }
-    } catch { } /* silent: skip individual prospect KV read failures */
-  }
-
-  // Sort by most recent first
-  prospects.sort((a, b) => new Date(b.lastConnectedAt) - new Date(a.lastConnectedAt));
-
   if (format === 'json') {
-    return c.json({ prospects, recentEvents: events, platformCosts: costs });
+    return c.json({ tenantIds, prospects, recentEvents: events, platformCosts: costs });
   }
 
-  return c.html(renderDashboard(prospects, events, costs));
+  return c.html(renderDashboard(prospects, events, costs, tenantIds));
 }
 
 // ── Internal Helpers ──────────────────────────────────────────────────────
@@ -88,6 +75,121 @@ async function _getPlatformCosts(env) {
   } catch {
     return [];
   }
+}
+
+async function _loadTenantUserSnapshot(env, tenantIds) {
+  const prospects = [];
+  const events = [];
+
+  // SaaS mode data path: tenant-prefixed keys.
+  for (const tenantId of tenantIds) {
+    const prefix = `${tenantId}:`;
+    const [prospectList, recentEvents] = await Promise.all([
+      env.KV_ANALYTICS.get(`${prefix}prospects:all`, 'json').catch(() => []),
+      env.KV_ANALYTICS.get(`${prefix}journey:all:recent`, 'json').catch(() => []),
+    ]);
+
+    if (Array.isArray(recentEvents)) {
+      for (const evt of recentEvents) {
+        events.push({ ...evt, tenantSiteId: tenantId });
+      }
+      if (recentEvents.length === 0) {
+        events.push({
+          email: 'system',
+          event: 'tenant_registered',
+          timestamp: new Date().toISOString(),
+          ts: Date.now(),
+          detail: 'No journey events recorded yet for this tenant.',
+          tenantSiteId: tenantId,
+        });
+      }
+    } else {
+      events.push({
+        email: 'system',
+        event: 'tenant_registered',
+        timestamp: new Date().toISOString(),
+        ts: Date.now(),
+        detail: 'Journey feed unavailable for this tenant.',
+        tenantSiteId: tenantId,
+      });
+    }
+
+    const emails = Array.isArray(prospectList) ? prospectList.slice(-50) : [];
+    for (const email of emails) {
+      try {
+        const p = await env.KV_ANALYTICS.get(`${prefix}prospect:${email}`, 'json');
+        if (p) {
+          prospects.push({ ...p, email, tenantSiteId: tenantId });
+        }
+      } catch {
+        // Non-fatal: skip unreadable tenant prospect records.
+      }
+    }
+  }
+
+  // Legacy fallback: keep old dedicated-mode keys visible when scoped keys are absent.
+  if (prospects.length === 0 && events.length === 0) {
+    const [prospectListRaw, recentEvents] = await Promise.all([
+      env.KV_ANALYTICS.get('prospects:all', 'json').catch(() => []),
+      getRecentJourneyEvents(env).catch(() => []),
+    ]);
+    const prospectEmails = Array.isArray(prospectListRaw) ? prospectListRaw : [];
+
+    for (const email of prospectEmails.slice(-50)) {
+      try {
+        const p = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
+        if (p) {
+          prospects.push({ ...p, email, tenantSiteId: 'legacy' });
+        }
+      } catch {
+        // Non-fatal: skip unreadable legacy prospect records.
+      }
+    }
+
+    if (Array.isArray(recentEvents)) {
+      for (const evt of recentEvents) {
+        events.push({ ...evt, tenantSiteId: 'legacy' });
+      }
+    }
+  }
+
+  prospects.sort((a, b) => new Date(b.lastConnectedAt) - new Date(a.lastConnectedAt));
+  events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+  return { prospects, events };
+}
+
+async function _loadTenantUserDrillDown(env, email, requestedTenantId, tenantIds) {
+  if (requestedTenantId) {
+    const prefix = `${requestedTenantId}:`;
+    const [journey, prospect] = await Promise.all([
+      env.KV_ANALYTICS.get(`${prefix}journey:${email}`, 'json').catch(() => []),
+      env.KV_ANALYTICS.get(`${prefix}prospect:${email}`, 'json').catch(() => null),
+    ]);
+    return {
+      tenantSiteId: requestedTenantId,
+      journey: Array.isArray(journey) ? journey : [],
+      prospect,
+    };
+  }
+
+  for (const tenantId of tenantIds) {
+    const prefix = `${tenantId}:`;
+    const [journey, prospect] = await Promise.all([
+      env.KV_ANALYTICS.get(`${prefix}journey:${email}`, 'json').catch(() => []),
+      env.KV_ANALYTICS.get(`${prefix}prospect:${email}`, 'json').catch(() => null),
+    ]);
+    if ((Array.isArray(journey) && journey.length > 0) || prospect) {
+      return {
+        tenantSiteId: tenantId,
+        journey: Array.isArray(journey) ? journey : [],
+        prospect,
+      };
+    }
+  }
+
+  const journey = await getUserJourney(env, email);
+  const prospect = await env.KV_ANALYTICS.get(`prospect:${email}`, 'json');
+  return { tenantSiteId: 'legacy', journey, prospect };
 }
 
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
@@ -148,7 +250,7 @@ function _eventBadge(event) {
 
 // ── Dashboard Renderers ──────────────────────────────────────────────────
 
-function renderDashboard(prospects, events, costs) {
+function renderDashboard(prospects, events, costs, tenantIds) {
   const totalUsers = prospects.length;
   const firstTimeUsers = prospects.filter((p) => p.connectionCount === 1).length;
   const repeatUsers = totalUsers - firstTimeUsers;
@@ -158,7 +260,8 @@ function renderDashboard(prospects, events, costs) {
     .map(
       (p) => `
     <tr>
-      <td><a href="?user=${encodeURIComponent(p.email)}" style="color:#3b82f6;text-decoration:none;">${_escapeHtml(p.email)}</a></td>
+      <td>${_escapeHtml(p.tenantSiteId || 'unknown')}</td>
+      <td><a href="?user=${encodeURIComponent(p.email)}&tenant=${encodeURIComponent(p.tenantSiteId || '')}" style="color:#3b82f6;text-decoration:none;">${_escapeHtml(p.email)}</a></td>
       <td>${p.connectionCount || 1}</td>
       <td>${_timeAgo(p.firstConnectedAt)}</td>
       <td>${_timeAgo(p.lastConnectedAt)}</td>
@@ -175,6 +278,7 @@ function renderDashboard(prospects, events, costs) {
       (e) => `
     <tr>
       <td style="white-space:nowrap;">${new Date(e.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${_escapeHtml(e.tenantSiteId || 'unknown')}</td>
       <td>${_escapeHtml(e.email)}</td>
       <td>${_eventBadge(e.event)}</td>
       <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">${_escapeHtml(e.detail || e.error || e.page || '')}</td>
@@ -225,7 +329,7 @@ function renderDashboard(prospects, events, costs) {
 </head>
 <body>
   <h1>User Journey Dashboard <a href="?format=json" class="json-link">JSON API</a> <a href="" class="refresh-btn" onclick="location.reload();return false;">Refresh</a></h1>
-  <p class="subtitle">Track user sign-ups, logins, failure points, and engagement across the product funnel.</p>
+  <p class="subtitle">Track user sign-ups, logins, failure points, and engagement across the product funnel. Tenants: ${_escapeHtml((tenantIds || []).join(', ') || 'none')}</p>
 
   <div class="metrics">
     <div class="metric"><div class="metric-value">${totalUsers}</div><div class="metric-label">Total Users</div></div>
@@ -236,12 +340,12 @@ function renderDashboard(prospects, events, costs) {
 
   <div class="section">
     <h2>Users</h2>
-    ${userRows ? `<table><thead><tr><th>Email</th><th>Connections</th><th>First Seen</th><th>Last Active</th><th>Source</th></tr></thead><tbody>${userRows}</tbody></table>` : '<div class="empty">No users yet</div>'}
+    ${userRows ? `<table><thead><tr><th>Tenant</th><th>Email</th><th>Connections</th><th>First Seen</th><th>Last Active</th><th>Source</th></tr></thead><tbody>${userRows}</tbody></table>` : '<div class="empty">No users yet</div>'}
   </div>
 
   <div class="section">
     <h2>Recent Activity Feed</h2>
-    ${eventRows ? `<table><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
+    ${eventRows ? `<table><thead><tr><th>Time</th><th>Tenant</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
   </div>
 
   ${costs.length
@@ -257,7 +361,7 @@ function renderDashboard(prospects, events, costs) {
 </html>`;
 }
 
-function renderUserDrillDown(email, prospect, journey) {
+function renderUserDrillDown(email, prospect, journey, tenantSiteId) {
   const eventRows = journey
     .slice()
     .reverse()
@@ -306,6 +410,7 @@ function renderUserDrillDown(email, prospect, journey) {
   <a href="/admin/users" class="back">&larr; Back to all users</a>
   <h1>${_escapeHtml(email)} <a href="?user=${encodeURIComponent(email)}&format=json" class="json-link">JSON</a></h1>
   <div class="meta">
+    <span><strong>Tenant:</strong> ${_escapeHtml(tenantSiteId || 'unknown')}</span>
     <span><strong>Connections:</strong> ${connCount}</span>
     <span><strong>First seen:</strong> <span title="${_escapeHtml(firstSeen || '')}">${_escapeHtml(firstSeenDisplay)}</span></span>
     <span><strong>Last active:</strong> ${_timeAgo(lastSeen)}</span>

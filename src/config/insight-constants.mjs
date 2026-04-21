@@ -88,6 +88,100 @@ export const REVERSIBILITY = Object.freeze({
   default: '✓ Changes can be reverted if needed',
 });
 
+// ── Insight Taxonomy — maps detector `type` → user-facing `category` ────
+// Used by insights-engine post-processing and action-view grouping/filtering.
+export const INSIGHT_TAXONOMY = Object.freeze({
+  // Technical
+  'technical-integrity': 'technical',
+  'index-quality': 'technical',
+  'sitemap-health': 'technical',
+  'cwv-root-cause': 'technical',
+  'render-parity': 'technical',
+  'platform-readiness': 'technical',
+
+  // Content
+  'thin-content': 'content',
+  'content-decay': 'content',
+  'content-freshness': 'content',
+  'ai-content-detection': 'content',
+
+  // Keywords
+  cannibalization: 'keywords',
+  'semantic-cannibalization': 'keywords',
+  'quick-win': 'keywords',
+  'brand-split': 'keywords',
+  'emd-risk': 'keywords',
+
+  // Authority
+  'entity-authority': 'authority',
+  'eeat-score': 'authority',
+  'topical-authority': 'authority',
+  'factual-contradiction': 'authority',
+  'link-graph': 'authority',
+
+  // SERP
+  'search-appearance': 'serp',
+  'serp-ownership': 'serp',
+  'ownership-deterioration': 'serp',
+  'ownership-momentum': 'serp',
+  'snippet-steal': 'serp',
+  'serp-preview': 'serp',
+
+  // Answer Engine Optimization
+  'paa-extraction': 'aeo',
+  'answer-conciseness': 'aeo',
+  'answer-templates': 'aeo',
+  'paa-topic-clusters': 'aeo',
+  'voice-search': 'aeo',
+  'knowledge-panel': 'aeo',
+  'voice-readiness': 'aeo',
+
+  // AI Optimization
+  'ai-crawl-compliance': 'ai_optimization',
+  'ai-citation-provenance': 'ai_optimization',
+  'llm-citation': 'ai_optimization',
+  'brand-mentions': 'ai_optimization',
+  'ai-overview-citation': 'ai_optimization',
+  'conversational-query': 'ai_optimization',
+
+  // International
+  hreflang: 'international',
+  'local-seo': 'international',
+  'vernacular-intent-gap': 'international',
+
+  // Monitoring
+  'disappearing-pages': 'monitoring',
+  'seo-experiment': 'monitoring',
+  'migration-tracker': 'monitoring',
+  'data-freshness': 'monitoring',
+  'cross-signal': 'monitoring',
+
+  // Image SEO
+  'image-seo': 'content',
+});
+
+/** Human-readable labels for each taxonomy category. */
+export const INSIGHT_CATEGORY_LABELS = Object.freeze({
+  technical: 'Technical',
+  content: 'Content',
+  keywords: 'Keywords',
+  authority: 'Authority',
+  serp: 'SERP',
+  aeo: 'Answer Engine',
+  ai_optimization: 'AI Optimization',
+  international: 'International',
+  monitoring: 'Monitoring',
+});
+
+/**
+ * Resolve the taxonomy category for an insight type.
+ * @param {string} type - The insight detector type (e.g. 'cannibalization')
+ * @returns {string} Category key (e.g. 'keywords'), or 'general' as fallback
+ */
+export function resolveInsightCategory(type) {
+  return INSIGHT_TAXONOMY[type] || 'general';
+}
+
 // ── Confidence Computation ───────────────────────────────────────────────
 
 /**

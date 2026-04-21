@@ -11,6 +11,9 @@ export const SERVICE_NAMES = Object.freeze({
   PAYMENT_HANDLER: 'payment-handler',
   SCHEDULED_HANDLER: 'scheduled-handler',
   ANALYTICS_SCHEDULER: 'analytics-scheduler',
+  AGENT_ORCHESTRATOR: 'agent-orchestrator',
+  AGENT_QUEUE: 'agent-queue',
+  MCP_SERVER: 'mcp-server',
 });
 
 export const RUNTIME_DEFAULTS = Object.freeze({

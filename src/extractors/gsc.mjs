@@ -434,6 +434,36 @@ async function fetchAllDimensions(accessToken, config) {
     }),
   ]);
 
+  // Batch 4: Image search queries (separate searchType — non-blocking)
+  let imageQueries = { status: 'fulfilled', value: [] };
+  try {
+    const imageBody = {
+      startDate: aggStartDate,
+      endDate: aggEndDate,
+      dimensions: ['query'],
+      rowLimit: 2000,
+      type: 'image',
+    };
+    const imageResp = await resilientFetch(
+      `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(imageBody),
+      },
+      { label: 'GSC:image', maxAttempts: 2, baseDelayMs: 1500 }
+    );
+    if (imageResp.ok) {
+      const imageData = await imageResp.json();
+      imageQueries = { status: 'fulfilled', value: imageData.rows || [] };
+    }
+  } catch {
+    console.warn('[GSC] Image search query failed (non-blocking)');
+  }
+
   // Helper to extract value or log warning
   const unwrap = (result, name) => {
     if (result.status === 'fulfilled') {
@@ -467,6 +497,9 @@ async function fetchAllDimensions(accessToken, config) {
       'searchAppearance',
     ]),
     dailyTotals: parseDailyTotals(unwrap(dailyTotals, 'date')),
+
+    // Image search queries (searchType=image)
+    imageSearchQueries: parseQueryRows(unwrap(imageQueries, 'image')),
 
     // Extraction metadata
     errors: [],

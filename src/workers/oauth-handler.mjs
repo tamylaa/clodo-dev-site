@@ -33,6 +33,7 @@ import { GSC_API, PAGESPEED_API, RETRY_DEFAULTS } from '../config/api-constants.
 import {
   jsonResp as _sharedJsonResp,
   jsonResponse as _sharedJsonResponse,
+  apiRateLimited,
 } from '../utils/api-envelope.mjs';
 import { acquireKvLease, releaseKvLease } from '../utils/kv-lease.mjs';
 import { checkRateLimit } from './middleware.mjs';
@@ -45,6 +46,7 @@ import {
   acquireExtractionLock,
   releaseExtractionLock,
 } from './cockpit-extraction-state.mjs';
+import { getDeployMode } from '@internal/cloudflare-wl-platform/tenancy';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'oauth-handler' });
 
@@ -54,23 +56,39 @@ function _extractRecommendations(text) {
     return [];
   }
   const recs = [];
+  const pushRecommendation = (raw) => {
+    const cleaned = String(raw || '').replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+    if (cleaned.length <= 10 || cleaned.length >= 500) {
+      return;
+    }
+    const title = cleaned
+      .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
+      .replace(/\s*[-–—]\s*$/, '')
+      .trim();
+    recs.push({
+      id: `ai-rec-${recs.length + 1}`,
+      title: title.length > 120 ? title.slice(0, 117) + '…' : title,
+      explanation: cleaned,
+      priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
+      complexity: 'medium',
+      timeToImplement: '30-60 min',
+    });
+  };
+
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
     if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
-      const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
-      const title = cleaned
-        .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
-        .replace(/\s*[-–—]\s*$/, '')
-        .trim();
-      if (cleaned.length > 10 && cleaned.length < 500) {
-        recs.push({
-          id: `ai-rec-${recs.length + 1}`,
-          title: title.length > 120 ? title.slice(0, 117) + '…' : title,
-          explanation: cleaned,
-          priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
-          complexity: 'medium',
-          timeToImplement: '30-60 min',
-        });
+      pushRecommendation(trimmed);
+    }
+  }
+
+  if (recs.length === 0) {
+    const compact = text.replace(/\s+/g, ' ').trim();
+    const inlineMatches = compact.match(/\d+[.)]\s*[^]+?(?=(?:\s+\d+[.)]\s*)|$)/g) || [];
+    for (const chunk of inlineMatches) {
+      pushRecommendation(chunk);
+      if (recs.length >= 10) {
+        break;
       }
     }
   }
@@ -97,7 +115,6 @@ const OAuthProviderBody = z
     provider: z.enum(['gsc', 'google', 'bing']).default('gsc'),
   })
   .passthrough();
-
 const AdminDisconnectBody = z
   .object({
     provider: z.enum(['gsc', 'google', 'bing']).default('gsc'),
@@ -106,7 +123,7 @@ const AdminDisconnectBody = z
   .passthrough();
 
 /**
- * Main OAuth request handler — router for all OAuth endpoints.
+ * Main OAuth request handler - router for all OAuth endpoints.
  *
  * Routes: /api/oauth/*, /admin/oauth/*
  *
@@ -542,40 +559,44 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       // visit shows a fully populated dashboard, not empty sections.
       if (ctx && ctx.waitUntil) {
         const userKvPrefix = `user:${email}`;
-        const callbackSiteUrl = tenant.getSiteUrl();
-        const callbackVariantKey = buildCockpitVariantKey(callbackSiteUrl, 90);
+        if (getDeployMode(env) !== 'saas') {
+          const callbackSiteUrl = tenant.getSiteUrl();
+          const callbackVariantKey = buildCockpitVariantKey(callbackSiteUrl, 90);
 
-        const extractionLock = await acquireExtractionLock(env, userKvPrefix, callbackVariantKey, {
-          source: 'oauth-callback-refresh-only',
-          siteUrl: callbackSiteUrl,
-          days: 90,
-        });
-        if (extractionLock.acquired) {
-          ctx.waitUntil(
-            (async () => {
-              try {
-                const { createAnalyticsOrchestrator } =
-                  await import('../ai/analytics-orchestrator.mjs');
-                const orchestrator = createAnalyticsOrchestrator(env, tenant.config, tenant);
-                logger.info(
-                  `[OAuth] Starting immediate data extraction for ${tenant.siteId} (${callbackSiteUrl})`
-                );
-                await orchestrator.executeWorkflow('refresh-only', { siteUrl: callbackSiteUrl });
-                logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
-              } catch (extractErr) {
-                logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
-              } finally {
-                await releaseExtractionLock(
-                  env,
-                  userKvPrefix,
-                  callbackVariantKey,
-                  extractionLock.token
-                );
-              }
-            })()
-          );
+          const extractionLock = await acquireExtractionLock(env, userKvPrefix, callbackVariantKey, {
+            source: 'oauth-callback-refresh-only',
+            siteUrl: callbackSiteUrl,
+            days: 90,
+          });
+          if (extractionLock.acquired) {
+            ctx.waitUntil(
+              (async () => {
+                try {
+                  const { createAnalyticsOrchestrator } =
+                    await import('../ai/analytics-orchestrator.mjs');
+                  const orchestrator = createAnalyticsOrchestrator(env, tenant.config, tenant);
+                  logger.info(
+                    `[OAuth] Starting immediate data extraction for ${tenant.siteId} (${callbackSiteUrl})`
+                  );
+                  await orchestrator.executeWorkflow('refresh-only', { siteUrl: callbackSiteUrl });
+                  logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
+                } catch (extractErr) {
+                  logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
+                } finally {
+                  await releaseExtractionLock(
+                    env,
+                    userKvPrefix,
+                    callbackVariantKey,
+                    extractionLock.token
+                  );
+                }
+              })()
+            );
+          } else {
+            logger.info(`[OAuth] Skipping immediate extraction; lock already active for ${email}`);
+          }
         } else {
-          logger.info(`[OAuth] Skipping immediate extraction; lock already active for ${email}`);
+          logger.info('[OAuth] Skipping host-tenant immediate extraction in saas mode');
         }
 
         // ── Platform-paid first-connect enrichment ────────────────────
@@ -923,8 +944,8 @@ async function handleOAuthStatus(request, env, tenant) {
 
     // Check for per-user session first — use user-scoped tokens if available
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser
-      ? { ...tenant, siteId: userSiteId(sessionUser.email) }
+    const effectiveTenant = sessionUser && tenant?.withSiteId
+      ? tenant.withSiteId(userSiteId(sessionUser.email))
       : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
@@ -959,7 +980,9 @@ async function handleOAuthDisconnect(request, env, tenant) {
 
     if (sessionUser) {
       // Disconnect user-scoped tokens
-      const userTenant = { ...tenant, siteId: userSiteId(sessionUser.email) };
+      const userTenant = tenant?.withSiteId
+        ? tenant.withSiteId(userSiteId(sessionUser.email))
+        : tenant;
       const userOauth = new OAuthIntegration(env, userTenant);
       try {
         await userOauth.disconnect(provider);
@@ -1015,8 +1038,8 @@ async function handleGSCSites(request, env, tenant) {
   try {
     // Use user-scoped tokens if session exists
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser
-      ? { ...tenant, siteId: userSiteId(sessionUser.email) }
+    const effectiveTenant = sessionUser && tenant?.withSiteId
+      ? tenant.withSiteId(userSiteId(sessionUser.email))
       : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
@@ -1069,8 +1092,8 @@ async function handleGSCData(request, env, tenant) {
 
     // Use user-scoped tokens if session exists
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser
-      ? { ...tenant, siteId: userSiteId(sessionUser.email) }
+    const effectiveTenant = sessionUser && tenant?.withSiteId
+      ? tenant.withSiteId(userSiteId(sessionUser.email))
       : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
@@ -1200,16 +1223,9 @@ async function handleApiKeyConnect(request, env, tenant) {
       'unknown';
     const rateCheck = await checkRateLimit(env, `apikey-connect:${clientIp}`, 10, 60);
     if (!rateCheck.allowed) {
-      return new Response(
-        JSON.stringify({ error: 'Too many connection attempts. Try again later.' }),
-        {
-          status: 429,
-          headers: {
-            'Content-Type': 'application/json',
-            'Retry-After': String(rateCheck.retryAfter || 60),
-          },
-        }
-      );
+      return apiRateLimited(rateCheck.retryAfter || 60, request, {
+        message: 'Too many connection attempts. Try again later.',
+      });
     }
 
     let body;

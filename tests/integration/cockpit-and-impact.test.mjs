@@ -262,7 +262,7 @@ describe('Action → Impact Attribution Loop', () => {
     await captureGranularBaseline(rec, initialData, env)
 
     // Verify baseline was captured
-    const baseline = await env.KV_HISTORY.get('baseline:loop-rec-1', 'json')
+    const baseline = await env.KV_HISTORY.get('baseline:default:loop-rec-1', 'json')
     expect(baseline).toBeTruthy()
     expect(baseline.keywords).toHaveLength(2)
     expect(baseline.pages).toHaveLength(1)
@@ -276,7 +276,7 @@ describe('Action → Impact Attribution Loop', () => {
     const overdue7d = new Date(completedAt)
     overdue7d.setDate(overdue7d.getDate() + 7)
     baseline.measurementSchedule[0].scheduledAt = overdue7d.toISOString()
-    await env.KV_HISTORY.put('baseline:loop-rec-1', JSON.stringify(baseline))
+    await env.KV_HISTORY.put('baseline:default:loop-rec-1', JSON.stringify(baseline))
 
     // Step 3: New analytics data shows improvement
     const improvedData = {
@@ -295,7 +295,7 @@ describe('Action → Impact Attribution Loop', () => {
     await runScheduledMeasurements(improvedData, env)
 
     // Step 5: Verify impact record was created
-    const impact = await env.KV_HISTORY.get('impact-v2:impact-v2-loop-rec-1-7d', 'json')
+    const impact = await env.KV_HISTORY.get('impact-v2:default:impact-v2-loop-rec-1-7d', 'json')
     expect(impact).toBeTruthy()
     expect(impact.daysAfter).toBe(7)
     expect(impact.category).toBe('content_optimization')
@@ -334,14 +334,14 @@ describe('Action → Impact Attribution Loop', () => {
     }
     await captureGranularBaseline(rec, initialData, env)
 
-    const baseline = await env.KV_HISTORY.get('baseline:loop-fail-1', 'json')
+    const baseline = await env.KV_HISTORY.get('baseline:default:loop-fail-1', 'json')
     const completedAt = new Date()
     completedAt.setDate(completedAt.getDate() - 8)
     baseline.completedAt = completedAt.toISOString()
     const overdue7d = new Date(completedAt)
     overdue7d.setDate(overdue7d.getDate() + 7)
     baseline.measurementSchedule[0].scheduledAt = overdue7d.toISOString()
-    await env.KV_HISTORY.put('baseline:loop-fail-1', JSON.stringify(baseline))
+    await env.KV_HISTORY.put('baseline:default:loop-fail-1', JSON.stringify(baseline))
 
     // Metrics got WORSE
     const worseData = {
@@ -352,7 +352,7 @@ describe('Action → Impact Attribution Loop', () => {
     }
     await runScheduledMeasurements(worseData, env)
 
-    const impact = await env.KV_HISTORY.get('impact-v2:impact-v2-loop-fail-1-7d', 'json')
+    const impact = await env.KV_HISTORY.get('impact-v2:default:impact-v2-loop-fail-1-7d', 'json')
     expect(impact).toBeTruthy()
     expect(impact.success).toBe(false)
     expect(impact.narrative).toContain('⚠️')
@@ -370,18 +370,18 @@ describe('Action → Impact Attribution Loop', () => {
     }
     await captureGranularBaseline(rec, { gsc: { queries: [{ query: 'dup keyword', clicks: 5, impressions: 100, ctr: 0.05, position: 10 }], pages: [] } }, env)
 
-    const baseline = await env.KV_HISTORY.get('baseline:loop-dup-1', 'json')
+    const baseline = await env.KV_HISTORY.get('baseline:default:loop-dup-1', 'json')
     const completedAt = new Date()
     completedAt.setDate(completedAt.getDate() - 8)
     baseline.completedAt = completedAt.toISOString()
     const overdue7d = new Date(completedAt)
     overdue7d.setDate(overdue7d.getDate() + 7)
     baseline.measurementSchedule[0].scheduledAt = overdue7d.toISOString()
-    await env.KV_HISTORY.put('baseline:loop-dup-1', JSON.stringify(baseline))
+    await env.KV_HISTORY.put('baseline:default:loop-dup-1', JSON.stringify(baseline))
 
     // First measurement
     await runScheduledMeasurements({ gsc: { queries: [{ query: 'dup keyword', clicks: 10, impressions: 120, ctr: 0.08, position: 7 }], pages: [] } }, env)
-    const first = await env.KV_HISTORY.get('impact-v2:impact-v2-loop-dup-1-7d', 'json')
+    const first = await env.KV_HISTORY.get('impact-v2:default:impact-v2-loop-dup-1-7d', 'json')
     expect(first).toBeTruthy()
 
     // Second measurement should NOT overwrite or duplicate

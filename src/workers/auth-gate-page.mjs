@@ -307,6 +307,8 @@ export function serveAuthGatePage(request, options = {}) {
     .hero .sub { font-size:var(--text-base); color:var(--text-secondary); line-height:var(--leading-normal); max-width:720px; }
     .hero-positioning { font-size:var(--text-xs); font-weight:600; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:var(--space-md); }
     .hero-demo-bar { display:flex; align-items:center; gap:var(--space-md); margin-top:var(--space-lg); flex-wrap:wrap; }
+    .hero-cta { font-size:var(--text-base); padding:14px 28px; }
+    .hero-cta svg { width:20px; height:20px; }
     .hero-demo-btn { display:inline-flex; align-items:center; gap:8px; padding:12px 24px; background:var(--accent); color:#fff; border-radius:var(--radius-md); font-size:var(--text-sm); font-weight:600; text-decoration:none; transition:all 0.2s; }
     .hero-demo-btn:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(59,130,246,0.25); }
     .hero-demo-btn .arrow { transition:transform 0.2s; }
@@ -564,44 +566,117 @@ export function serveAuthGatePage(request, options = {}) {
   <div class="page" id="main-content">
     ${errorHtml}
 
-    <!-- \u2550\u2550\u2550 HERO \u2550\u2550\u2550 -->
+    <!-- ═══ 1. HERO — Frame the problem ═══ -->
     <div class="hero">
-      <div class="hero-positioning">Visibility Engine for Hands-On Tech Founders</div>
-      <span class="hero-label">\u25C9 ${t('auth.gate.heroLabel')}</span>
-      <h1>Know what changed.<br>Why it matters.<br><em>What to do next.</em></h1>
-      <p class="sub">Drive high-performance marketing campaigns with an engine that diagnoses what’s happening in your search data, prescribes the single highest-impact action, and measures whether it worked — so the next recommendation is even better.</p>
+      <span class="hero-label">◉ ${t('auth.gate.heroLabel')}</span>
+      <h1>Your site has SEO issues.<br>Other tools show you charts.<br><em>We fix them.</em></h1>
+      <p class="sub">Connect Google Search Console. Get a diagnosis in 90 seconds. Approve a fix. Watch the numbers move. The engine measures every action so the next recommendation is sharper.</p>
       <div class="hero-demo-bar">
-        <a href="${workerUrl}/cockpit" class="hero-demo-btn">
-          \u25C9 Explore the live demo <span class="arrow">\u2192</span>
-        </a>
-        <span class="hero-demo-hint">No sign-up required \u00B7 real data \u00B7 all four views</span>
+        <button class="btn btn-primary hero-cta" id="hero-connect-btn" type="button">
+          ${primaryButtonIcon}
+          ${escapeHtml(primaryButtonLabel)}
+        </button>
+        <span class="hero-demo-hint">or <a href="${workerUrl}/cockpit" style="color:var(--accent);text-decoration:underline;">explore the live demo</a> — no sign-up needed</span>
       </div>
     </div>
 
-    <!-- \u2550\u2550\u2550 PROOF OF EXECUTION \u2550\u2550\u2550 -->
-    <div class="proof-section">
-      <h2>Proof this is live today</h2>
-      <p class="sub">Public links you can verify before connecting any OAuth data, including reliability and methodology surfaces.</p>
-      <div class="proof-grid">
+    <!-- ═══ 2. THE ENGINE — Diagnose → Prioritize → Fix → Measure ═══ -->
+    <div class="diff-section">
+      <h2>Diagnose → Prioritize → Fix → Measure</h2>
+      <div class="diff-grid">
+        <div class="diff-item">
+          <span class="icon">🩺</span>
+          <div class="title">1. Diagnose</div>
+          <div class="desc">The engine reads your Search Console data and tells you <strong>what happened and why</strong> — not a chart, a diagnosis. "Impressions grew 36% but clicks didn't follow — snippet gap."</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">🎯</span>
+          <div class="title">2. Prioritize</div>
+          <div class="desc">One action at a time. Today's single highest-impact task, with step-by-step instructions. Complete it, get the next. Three tasks per week — focused, not overwhelming.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">🤖</span>
+          <div class="title">3. Fix</div>
+          <div class="desc">The AI agent proposes a fix. You approve it with one click. Low-risk fixes auto-execute. You stay in control — the engine does the work.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">📈</span>
+          <div class="title">4. Measure</div>
+          <div class="desc">Every fix is tracked. Did clicks go up? Did rankings improve? The before/after proof feeds back into the engine so recommendations get sharper over time.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ INSIGHT PREVIEW ═══ -->
+    <div class="insight-preview">
+      <div class="insight-headline">Impressions grew 36% but clicks didn't follow — snippet gap</div>
+      <div class="insight-body">More people are seeing your site in search results but aren't choosing to click. Your titles and meta descriptions need to be more compelling, or you're ranking too low for searchers to notice you.</div>
+      <div class="insight-kpis">
+        <div class="insight-kpi">
+          <div class="val">255</div>
+          <div class="lbl">People who saw you</div>
+          <div class="delta up">↑ 36%</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">0</div>
+          <div class="lbl">People who chose you</div>
+          <div class="delta">—</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">23.4</div>
+          <div class="lbl">Avg position</div>
+          <div class="delta up">↑ 18%</div>
+        </div>
+      </div>
+      <div class="insight-so-what"><strong>This is a real headline</strong> from a ${escapeHtml(brand.productName)} user. Not a chart. A sentence that tells you what happened and why — then the agent proposes a fix you can approve with one click.</div>
+    </div>
+
+    <!-- ═══ INLINE AUDIT — try before you connect ═══ -->
+    <div class="audit-inline">
+      <div class="audit-inline-divider">or try a free diagnostic first</div>
+      <div class="audit-inline-card">
+        <div class="audit-inline-header">
+          <span class="audit-inline-icon">🔍</span>
+          <span class="audit-inline-title">Instant Visibility Diagnostic</span>
+        </div>
+        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate — no sign-in required.</div>
+        <form class="audit-inline-form" id="inlineAuditForm">
+          <input type="text" name="url" placeholder="https://your-website.com" required autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
+        </form>
+        <div class="audit-result-inline" id="auditResultInline"></div>
+      </div>
+    </div>
+
+    <!-- ═══ 3. PROOF ═══ -->
+    <div class="stats-section">
+      <h2>Proof this engine works</h2>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="val">30s</div>
+          <div class="lbl">${escapeHtml(primarySetupLabel)}</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">17</div>
+          <div class="lbl">${escapeHtml(primaryDiagnosticsLabel)}</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">3</div>
+          <div class="lbl">Tasks per week — focused, not overwhelming</div>
+        </div>
+      </div>
+      <div class="proof-grid" style="margin-top:var(--space-lg);">
         <a class="proof-card" href="${workerUrl}/cockpit">
           <div class="title">Live demo cockpit</div>
-          <div class="desc">Read-only product surface with current diagnostic views.</div>
+          <div class="desc">Real diagnostic views — explore before connecting.</div>
         </a>
         <a class="proof-card" href="${workerUrl}/health">
-          <div class="title">Platform health endpoint</div>
+          <div class="title">Platform health</div>
           <div class="desc">Machine-readable runtime health for the production worker.</div>
         </a>
-        <a class="proof-card" href="${workerUrl}/api/ai/status">
-          <div class="title">AI status endpoint</div>
-          <div class="desc">Current AI connectivity and capability state.</div>
-        </a>
         <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.TRUST}">
-          <div class="title">Trust and compliance center</div>
+          <div class="title">Trust center</div>
           <div class="desc">Privacy, security, data practices, and consent records.</div>
-        </a>
-        <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.STATUS}">
-          <div class="title">Reliability status</div>
-          <div class="desc">SLO targets, incident summary, and status endpoint references.</div>
         </a>
         <a class="proof-card" href="${workerUrl}${COMPLIANCE_PATHS.METHODOLOGY}">
           <div class="title">AI methodology</div>
@@ -610,55 +685,44 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- \u2550\u2550\u2550 INSIGHT PREVIEW \u2550\u2550\u2550 -->
-    <div class="insight-preview">
-      <div class="insight-headline">Impressions grew 36% but clicks didn\u2019t follow \u2014 snippet gap</div>
-      <div class="insight-body">More people are seeing your site in search results but aren\u2019t choosing to click. Your titles and meta descriptions need to be more compelling, or you\u2019re ranking too low for searchers to notice you.</div>
-      <div class="insight-kpis">
-        <div class="insight-kpi">
-          <div class="val">255</div>
-          <div class="lbl">People who saw you</div>
-          <div class="delta up">\u2191 36%</div>
+    <!-- ═══ 4. FOR AGENCIES ═══ -->
+    <div class="collab-section">
+      <h2>For agencies: your brand, your clients, one dashboard</h2>
+      <p class="sub">Run it on your domain. Manage all your client sites from one portfolio view. Your clients see your brand, not ours.</p>
+      <div class="collab-grid">
+        <div class="collab-card">
+          <span class="icon">🏷️</span>
+          <div class="title">White-label</div>
+          <div class="desc">Custom domain, your logo, your colors. Shared reports carry your brand identity.</div>
         </div>
-        <div class="insight-kpi">
-          <div class="val">0</div>
-          <div class="lbl">People who chose you</div>
-          <div class="delta">\u2014</div>
+        <div class="collab-card">
+          <span class="icon">📊</span>
+          <div class="title">Portfolio dashboard</div>
+          <div class="desc">Health scores, issue counts, and trends across all client sites at a glance. Drill into any site in one click.</div>
         </div>
-        <div class="insight-kpi">
-          <div class="val">23.4</div>
-          <div class="lbl">Avg position</div>
-          <div class="delta up">\u2191 18%</div>
+        <div class="collab-card">
+          <span class="icon">⚡</span>
+          <div class="title">Batch actions</div>
+          <div class="desc">Fix low-risk issues across all sites at once. Export monthly client reports with one click.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">📤</span>
+          <div class="title">Delegate tasks</div>
+          <div class="desc">Share scoped tasks via link, email, WhatsApp, or Slack. Recipients see only what you allow. Links expire automatically.</div>
         </div>
       </div>
-      <div class="insight-so-what"><strong>The interpretation:</strong> This is a real headline from a ${escapeHtml(brand.productName)} user. Not a chart. Not a number. A sentence that tells you what happened and why — so you know what to do without being an SEO expert.</div>
     </div>
-    <!-- \u2550\u2550\u2550 INLINE AUDIT \u2014 try before you connect \u2550\u2550\u2550 -->
-    <div class="audit-inline">
-      <div class="audit-inline-divider">or try a free diagnostic first</div>
-      <div class="audit-inline-card">
-        <div class="audit-inline-header">
-          <span class="audit-inline-icon">\uD83D\uDD0D</span>
-          <span class="audit-inline-title">Instant Visibility Diagnostic</span>
-        </div>
-        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate \u2014 no sign-in required.</div>
-        <form class="audit-inline-form" id="inlineAuditForm">
-          <input type="text" name="url" placeholder="https://your-website.com" required autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
-          <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
-        </form>
-        <div class="audit-result-inline" id="auditResultInline"></div>
-      </div>
-    </div>
-    <!-- \u2550\u2550\u2550 CTA \u2014 two paths \u2550\u2550\u2550 -->
-    <div class="cta-section">
+
+    <!-- ═══ 5. GET STARTED ═══ -->
+    <div class="cta-section" style="grid-template-columns:1fr;max-width:480px;margin:0 auto var(--space-2xl);">
       <div class="cta-card primary">
-        <span class="cta-badge trial">\u26A1 GUIDED SETUP</span>
+        <span class="cta-badge trial">⚡ READY IN 90 SECONDS</span>
         <div class="cta-title">${escapeHtml(primaryCtaTitle)}</div>
         <div class="cta-desc">${escapeHtml(primaryCtaDescription)}</div>
         <ol class="cta-steps">
           <li><span class="num">1</span>${escapeHtml(primaryStepOneLabel)}</li>
           <li><span class="num">2</span>Pick which site to analyze</li>
-          <li><span class="num">3</span>Read this week\u2019s headline \u2014 done</li>
+          <li><span class="num">3</span>Read this week's headline — done</li>
         </ol>
         <button class="btn btn-primary" id="connect-btn" type="button">
           ${primaryButtonIcon}
@@ -678,246 +742,93 @@ export function serveAuthGatePage(request, options = {}) {
           <div class="consent-note">Policy version ${escapeHtml(policyVersion)}. A consent event is logged before authentication starts.</div>
         </div>
       </div>
+    </div>
 
-      <div class="cta-card" id="enterprise-card">
-        <span class="cta-badge enterprise">ENTERPRISE</span>
-        <div class="cta-title">Self-hosted deployment</div>
-        <div class="cta-desc">Run the engine on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
-        <ol class="cta-steps">
-          <li><span class="num">\u2713</span>Your Cloudflare account, your data</li>
-          <li><span class="num">\u2713</span>Custom domain & branding</li>
-          <li><span class="num">\u2713</span>Multi-site management</li>
-        </ol>
-        <button class="btn btn-outline" id="toggle-ent-btn" type="button">Request a call back</button>
-
-        <div class="ent-form" id="ent-form">
-          <div class="form-grid">
-            <div class="field"><label>Name *</label><input id="ent-name" placeholder="Jane Smith"></div>
-            <div class="field"><label>Company</label><input id="ent-company" placeholder="Acme Corp"></div>
-            <div class="field full"><label>Email *</label><input type="email" id="ent-email" placeholder="jane@acme.com"></div>
-            <div class="field">
-              <label>Country Code</label>
-              <select id="ent-country">
-                <option value="+91">\uD83C\uDDEE\uD83C\uDDF3 +91</option>
-                <option value="+1">\uD83C\uDDFA\uD83C\uDDF8 +1</option>
-                <option value="+44">\uD83C\uDDEC\uD83C\uDDE7 +44</option>
-                <option value="+49">\uD83C\uDDE9\uD83C\uDDEA +49</option>
-                <option value="+61">\uD83C\uDDE6\uD83C\uDDFA +61</option>
-                <option value="+971">\uD83C\uDDE6\uD83C\uDDEA +971</option>
-                <option value="+65">\uD83C\uDDF8\uD83C\uDDEC +65</option>
-                <option value="+81">\uD83C\uDDEF\uD83C\uDDF5 +81</option>
-                <option value="+33">\uD83C\uDDEB\uD83C\uDDF7 +33</option>
-                <option value="+55">\uD83C\uDDE7\uD83C\uDDF7 +55</option>
-              </select>
+    <!-- ═══ ENTERPRISE + OTHER PLATFORMS (collapsed) ═══ -->
+    <details style="margin-bottom:var(--space-2xl);">
+      <summary style="cursor:pointer;color:var(--text-secondary);font-size:var(--text-sm);text-align:center;">Enterprise self-hosted or other platforms →</summary>
+      <div style="margin-top:var(--space-md);">
+        <div class="cta-section" style="grid-template-columns:1fr;">
+          <div class="cta-card" id="enterprise-card">
+            <span class="cta-badge enterprise">ENTERPRISE</span>
+            <div class="cta-title">Self-hosted deployment</div>
+            <div class="cta-desc">Run the engine on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
+            <button class="btn btn-outline" id="toggle-ent-btn" type="button">Request a call back</button>
+            <div class="ent-form" id="ent-form">
+              <div class="form-grid">
+                <div class="field"><label>Name *</label><input id="ent-name" placeholder="Jane Smith"></div>
+                <div class="field"><label>Company</label><input id="ent-company" placeholder="Acme Corp"></div>
+                <div class="field full"><label>Email *</label><input type="email" id="ent-email" placeholder="jane@acme.com"></div>
+                <div class="field">
+                  <label>Country Code</label>
+                  <select id="ent-country">
+                    <option value="+91">🇮🇳 +91</option>
+                    <option value="+1">🇺🇸 +1</option>
+                    <option value="+44">🇬🇧 +44</option>
+                    <option value="+49">🇩🇪 +49</option>
+                    <option value="+61">🇦🇺 +61</option>
+                    <option value="+971">🇦🇪 +971</option>
+                    <option value="+65">🇸🇬 +65</option>
+                    <option value="+81">🇯🇵 +81</option>
+                    <option value="+33">🇫🇷 +33</option>
+                    <option value="+55">🇧🇷 +55</option>
+                  </select>
+                </div>
+                <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
+                <div class="field full" style="margin-top:var(--space-xs);"><button class="btn btn-primary" id="ent-submit" type="button">Submit inquiry</button></div>
+              </div>
             </div>
-            <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
-            <div class="field full" style="margin-top:var(--space-xs);"><button class="btn btn-primary" id="ent-submit" type="button">Submit inquiry</button></div>
+            <div class="form-success" id="ent-success">
+              <span style="font-size:2rem;display:block;margin-bottom:var(--space-sm);">✅</span>
+              <div style="font-weight:600;margin-bottom:4px;">Thank you</div>
+              <div style="font-size:var(--text-sm);color:var(--text-secondary);">We'll get back to you within 24 hours.</div>
+            </div>
           </div>
         </div>
-        <div class="form-success" id="ent-success">
-          <span style="font-size:2rem;display:block;margin-bottom:var(--space-sm);">\u2705</span>
-          <div style="font-weight:600;margin-bottom:4px;">Thank you</div>
-          <div style="font-size:var(--text-sm);color:var(--text-secondary);">We\u2019ll get back to you within 24 hours.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══════ ALTERNATIVE CONNECTIONS (non-GSC entry paths) ══════ -->
-    <div class="alt-connect" style="margin-bottom:var(--space-2xl);">
-      <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
-        <span style="flex:1;height:1px;background:var(--border);"></span>
-        Other platforms & tools
-        <span style="flex:1;height:1px;background:var(--border);"></span>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-sm);" class="alt-connect-grid">
-        <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-          <span style="font-size:1.25rem;margin-bottom:4px;">🛍️</span>
-          <span>Shopify SEO App</span>
-          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>
-        </a>
-        <button class="btn btn-outline" type="button" data-platform="cloudflare" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-          <span style="font-size:1.25rem;margin-bottom:4px;">☁️</span>
-          <span>Cloudflare</span>
-          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
-        </button>
-        <button class="btn btn-outline" type="button" data-platform="firebase" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-          <span style="font-size:1.25rem;margin-bottom:4px;">🔥</span>
-          <span>Firebase / GA4</span>
-          <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
-        </button>
-      </div>
-      <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
-        <div id="cf-form" style="display:none;">
-          <div style="font-weight:600;margin-bottom:var(--space-sm);">\u2601\uFE0F Cloudflare Analytics</div>
-          <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" id="connect-cloudflare-btn" type="button">Connect &amp; view your dashboard</button>
-        </div>
-        <div id="ga4-form" style="display:none;">
-          <div style="font-weight:600;margin-bottom:var(--space-sm);">\uD83D\uDD25 Firebase / GA4</div>
-          <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
-            GA4 uses the same Google sign-in as Search Console. We\u2019ll request analytics read-only access instead.
+        <div class="alt-connect" style="margin-top:var(--space-md);">
+          <div style="text-align:center;color:var(--text-tertiary);font-size:var(--text-xs);margin-bottom:var(--space-md);display:flex;align-items:center;gap:12px;">
+            <span style="flex:1;height:1px;background:var(--border);"></span>
+            Other platforms &amp; tools
+            <span style="flex:1;height:1px;background:var(--border);"></span>
           </div>
-          <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
-          <button class="btn btn-primary" id="connect-ga4-btn" type="button">Sign in with Google (Analytics)</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-sm);" class="alt-connect-grid">
+            <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+              <span style="font-size:1.25rem;margin-bottom:4px;">🛍️</span>
+              <span>Shopify SEO App</span>
+              <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>
+            </a>
+            <button class="btn btn-outline" type="button" data-platform="cloudflare" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+              <span style="font-size:1.25rem;margin-bottom:4px;">☁️</span>
+              <span>Cloudflare</span>
+              <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
+            </button>
+            <button class="btn btn-outline" type="button" data-platform="firebase" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
+              <span style="font-size:1.25rem;margin-bottom:4px;">🔥</span>
+              <span>Firebase / GA4</span>
+              <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
+            </button>
+          </div>
+          <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
+            <div id="cf-form" style="display:none;">
+              <div style="font-weight:600;margin-bottom:var(--space-sm);">☁️ Cloudflare Analytics</div>
+              <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+              <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+              <button class="btn btn-primary" id="connect-cloudflare-btn" type="button">Connect &amp; view your dashboard</button>
+            </div>
+            <div id="ga4-form" style="display:none;">
+              <div style="font-weight:600;margin-bottom:var(--space-sm);">🔥 Firebase / GA4</div>
+              <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
+                GA4 uses the same Google sign-in as Search Console. We'll request analytics read-only access instead.
+              </div>
+              <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
+              <button class="btn btn-primary" id="connect-ga4-btn" type="button">Sign in with Google (Analytics)</button>
+            </div>
+          </div>
+          <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
         </div>
       </div>
-      <div id="api-key-status" style="display:none;margin-top:var(--space-sm);font-size:var(--text-xs);text-align:center;"></div>
-    </div>
+    </details>
 
-    <!-- \u2550\u2550\u2550 WHAT MAKES THIS DIFFERENT \u2550\u2550\u2550 -->
-    <div class="diff-section">
-      <h2>This isn\u2019t another SEO dashboard</h2>
-      <div class="diff-grid">
-        <div class="diff-item">
-          <span class="icon">\uD83E\uDE7A</span>
-          <div class="title">Diagnoses, not dashboards</div>
-          <div class="desc">A causal diagnostic engine reads your data and tells you <strong>why</strong> impressions went up but clicks didn\u2019t. Not a chart \u2014 a diagnosis with a next step.</div>
-          <div class="instead">Other tools: \u201CHere\u2019s a graph. You figure it out.\u201D</div>
-        </div>
-        <div class="diff-item">
-          <span class="icon">\uD83D\uDD04</span>
-          <div class="title">It learns from your actions</div>
-          <div class="desc">Complete a task, and the system measures the impact. Did clicks increase? Did rankings improve? That feedback sharpens every future recommendation.</div>
-          <div class="instead">Other tools: give the same advice whether you follow it or not.</div>
-        </div>
-        <div class="diff-item">
-          <span class="icon">\u26A0\uFE0F</span>
-          <div class="title">Spots contradictions</div>
-          <div class="desc">Detects when your metrics don\u2019t add up \u2014 like impressions growing while clicks flatline, or position improving but CTR dropping. Surfaces the real problem, not just the symptom.</div>
-          <div class="instead">Other tools: show each metric in isolation.</div>
-        </div>
-        <div class="diff-item">
-          <span class="icon">\uD83C\uDFAF</span>
-          <div class="title">One action at a time</div>
-          <div class="desc">Today\u2019s single most impactful task, with step-by-step instructions. Three tasks per week. Changes are measured automatically.</div>
-          <div class="instead">Other tools: \u201CWe found 847 issues. Fix them all.\u201D</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- \u2550\u2550\u2550 SHARING & COLLABORATION \u2550\u2550\u2550 -->
-    <div class="collab-section">
-      <h2>\uD83D\uDD17 Share tasks with your team or freelancer</h2>
-      <p class="sub">Delegate SEO work with one-click share links. Recipients get a scoped view with full task context \u2014 no account needed, no data leakage.</p>
-      <div class="collab-grid">
-        <div class="collab-card">
-          <span class="icon">\uD83D\uDCE4</span>
-          <div class="title">5 channels</div>
-          <div class="desc">Copy link, email, WhatsApp, Slack, or download as structured JSON for AI agents. Share via whatever tool your collaborator already uses.</div>
-        </div>
-        <div class="collab-card">
-          <span class="icon">\uD83D\uDD12</span>
-          <div class="title">Scoped access</div>
-          <div class="desc">Share a single task, a view, or a full report. Recipients see only what you allow. Links expire automatically.</div>
-        </div>
-        <div class="collab-card">
-          <span class="icon">\u2705</span>
-          <div class="title">Mark done remotely</div>
-          <div class="desc">Collaborators can mark tasks complete from the shared view. Progress writes back to your dashboard in real time.</div>
-        </div>
-        <div class="collab-card">
-          <span class="icon">\uD83C\uDFF7\uFE0F</span>
-          <div class="title">White-label ready</div>
-          <div class="desc">On Growth and Pro plans, shared views carry your brand colors, logo, and domain. Your clients see your brand, not ours.</div>
-        </div>
-      </div>
-    </div>
-    <!-- \u2550\u2550\u2550 WHAT YOU GET \u2550\u2550\u2550 -->
-    <div class="layers">
-      <h2>Four views, one dashboard</h2>
-      <div class="layer-card">
-        <div class="layer-icon pulse">\u25C9</div>
-        <div class="layer-content">
-          <div class="layer-title">Pulse <span class="layer-tag free">INCLUDED</span></div>
-          <div class="layer-desc">5-second glance. What happened this week, summarized in a headline. KPI strip with human-readable labels (\u201CPeople who chose you\u201D not \u201CClicks\u201D). Traffic trend. Weekly mission card.</div>
-        </div>
-      </div>
-      <div class="layer-card">
-        <div class="layer-icon action">\u25B6</div>
-        <div class="layer-content">
-          <div class="layer-title">Action <span class="layer-tag free">INCLUDED</span></div>
-          <div class="layer-desc">Today\u2019s work. Three prioritized tasks with step-by-step guides, quick wins grouped by page, progress tracking. Complete one, get the next.</div>
-        </div>
-      </div>
-      <div class="layer-card">
-        <div class="layer-icon explore">\u25C7</div>
-        <div class="layer-content">
-          <div class="layer-title">Explore <span class="layer-tag free">INCLUDED</span></div>
-          <div class="layer-desc">Deep dive when you want it. Keyword rankings, geographic reach, search intent mapping, health diagnostics, competitor leaderboard. 15+ data cards, each with a \u201CSo what?\u201D summary.</div>
-        </div>
-      </div>
-      <div class="layer-card">
-        <div class="layer-icon ai">\u2B21</div>
-        <div class="layer-content">
-          <div class="layer-title">AI <span class="layer-tag credits">AI CREDITS</span></div>
-          <div class="layer-desc">Ask your data anything. Content rewrites with reasoning. SEO forecasts. Schema markup generator. Uses AI credits \u2014 you control exactly how much you spend.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══════ DATA SOURCES ══════ -->
-    <div class="sources-note">
-      <div class="label">${t('auth.gate.sources.label')}</div>
-      <div class="sources-list">
-        <span class="source-pill included">\u2713 Google Search Console</span>
-        <span class="source-pill included">\u2713 PageSpeed Insights</span>
-        <span class="source-pill credentials">\u26A1 Firebase / GA4</span>
-        <span class="source-pill credentials">\u26A1 Cloudflare Analytics</span>
-        <span class="source-pill addon">+ Bing Webmaster</span>
-        <span class="source-pill addon">+ Vercel Analytics</span>
-        <span class="source-pill addon">+ Netlify Analytics</span>
-        <span class="source-pill addon">+ Backlink API</span>
-        <span class="source-pill addon">+ AI Engine</span>
-      </div>
-      <div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:var(--space-sm);line-height:var(--leading-normal);">
-        <span style="color:var(--success);">\u2713</span> = included with Google sign-in &nbsp; <span style="color:var(--warning, #856404);">\u26A1</span> = bring your own credentials &nbsp; <strong>+</strong> = add-on integration<br/>
-        Start with whichever source you have. Google Search Console shows search rankings. Firebase/GA4 shows user sessions and conversions. Cloudflare shows edge traffic and bot visits. Add more sources anytime from Settings \u2014 each one deepens the picture.
-      </div>
-    </div>
-
-
-
-    <!-- \u2550\u2550\u2550 AI WORKFLOW \u2550\u2550\u2550 -->
-    <div class="ai-workflow">
-      <h2>\u2B21 AI that works with your data, not around it</h2>
-      <p class="sub">The AI engine doesn\u2019t just chat \u2014 it reads your performance data, diagnoses patterns, and generates actionable output you can apply immediately.</p>
-      <div class="ai-flow-steps">
-        <div class="ai-flow-step">
-          <span class="step-num">1</span>
-          <div class="step-title">Ask</div>
-          <div class="step-desc">\u201CWhy did my traffic drop?\u201D or \u201CRewrite my meta title for this keyword.\u201D Natural language, no prompting tricks needed.</div>
-        </div>
-        <div class="ai-flow-step">
-          <span class="step-num">2</span>
-          <div class="step-title">Analyze</div>
-          <div class="step-desc">The engine cross-references your GSC data, page content, SERP analysis, and keyword intent to build a grounded answer.</div>
-        </div>
-        <div class="ai-flow-step">
-          <span class="step-num">3</span>
-          <div class="step-title">Act</div>
-          <div class="step-desc">Get a specific rewrite, a schema markup snippet, or a forecast with confidence scores. Copy, apply, and the system measures the result.</div>
-        </div>
-      </div>
-    </div>
-    <!-- \u2550\u2550\u2550 PRODUCT STATS \u2550\u2550\u2550 -->
-    <div class="stats-section">
-      <h2>Built for founders who ship</h2>
-      <div class="stats-grid">
-        <div class="stat-item">
-          <div class="val">30s</div>
-          <div class="lbl">${escapeHtml(primarySetupLabel)}</div>
-        </div>
-        <div class="stat-item">
-          <div class="val">3</div>
-          <div class="lbl">Tasks per week \u2014 focused, not overwhelming</div>
-        </div>
-        <div class="stat-item">
-          <div class="val">17</div>
-          <div class="lbl">${escapeHtml(primaryDiagnosticsLabel)}</div>
-        </div>
-      </div>
-    </div>
     <!-- \u2550\u2550\u2550 Footer \u2550\u2550\u2550 -->
     <div class="page-footer">
       <p>${escapeHtml(brand.productName)} \u00B7 Built on Cloudflare Workers \u00B7 <a href="${workerUrl}/cockpit" class="demo-link">Explore Demo \u2192</a></p>
@@ -1176,7 +1087,7 @@ export function serveAuthGatePage(request, options = {}) {
         localStorage.setItem('_vis_ga4_prop', propId);
       } catch (e) { /* localStorage may be unavailable */ }
       try {
-        var resp = await fetch(partnerUrl('/api/oauth/google/initiate?provider=ga4&returnUrl=${encodeURIComponent('/my?_just_oauth=1')}&ga4PropertyId=' + encodeURIComponent(propId));
+        var resp = await fetch(partnerUrl('/api/oauth/google/initiate?provider=ga4&returnUrl=%2Fmy%3F_just_oauth%3D1&ga4PropertyId=' + encodeURIComponent(propId)));
         if (!resp.ok) throw new Error('Failed to start OAuth');
         var d = await resp.json();
         var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
@@ -1209,6 +1120,11 @@ export function serveAuthGatePage(request, options = {}) {
       var connectBtn = document.getElementById('connect-btn');
       if (connectBtn) {
         connectBtn.addEventListener('click', startOAuth);
+      }
+
+      var heroConnectBtn = document.getElementById('hero-connect-btn');
+      if (heroConnectBtn) {
+        heroConnectBtn.addEventListener('click', startOAuth);
       }
 
       var toggleEntBtn = document.getElementById('toggle-ent-btn');

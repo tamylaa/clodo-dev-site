@@ -22,6 +22,7 @@
  */
 
 import { checkRateLimit } from './middleware.mjs';
+import { apiRateLimited } from '../utils/api-envelope.mjs';
 
 // ── Rate Limit Tiers ─────────────────────────────────────────────────────
 
@@ -230,16 +231,7 @@ export function rateLimitMiddleware() {
 
     if (!result.allowed) {
       const retryAfter = result.retryAfter || tier.windowSeconds;
-      return c.json(
-        {
-          ok: false,
-          error: `Rate limited — try again in ${retryAfter} seconds`,
-          code: 'RATE_LIMITED',
-          retryAfter,
-        },
-        429,
-        { 'Retry-After': String(retryAfter) }
-      );
+      return apiRateLimited(retryAfter, c.req.raw);
     }
 
     return next();

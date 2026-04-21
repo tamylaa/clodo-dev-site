@@ -21,6 +21,21 @@ function makeEnv() {
   };
 }
 
+function makeTenant(env, siteId = 'test-site') {
+  const kv = env.KV_ANALYTICS;
+  return {
+    siteId,
+    kvGet: vi.fn((k, t) => kv.get(k, t)),
+    kvPut: vi.fn((k, v, o) => kv.put(k, v, o)),
+    kvDelete: vi.fn((k) => kv.delete?.(k)),
+    historyGet: vi.fn().mockResolvedValue(null),
+    historyPut: vi.fn().mockResolvedValue(undefined),
+    historyDelete: vi.fn().mockResolvedValue(undefined),
+    historyList: vi.fn().mockResolvedValue({ keys: [] }),
+    getSiteUrl: () => `https://${siteId}.example.com`,
+  };
+}
+
 describe('admin /admin/cron-status', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -40,7 +55,8 @@ describe('admin /admin/cron-status', () => {
       .mockResolvedValueOnce(tenantA)
       .mockResolvedValueOnce(tenantB);
     const req = makeRequest('/admin/cron-status?format=json');
-    const resp = await handleDataManagementRoutes(req, makeEnv(), () => true);
+    const env = makeEnv();
+    const resp = await handleDataManagementRoutes(req, env, () => true, makeTenant(env));
     const json = await resp.json();
     expect(resp.status).toBe(200);
     expect(json.ok).toBe(true);
@@ -56,7 +72,8 @@ describe('admin /admin/cron-status', () => {
     listAllTenants.mockResolvedValue(['tenantX']);
     resolveTenantContextForSite.mockRejectedValue(new Error('nope'));
     const req = makeRequest('/admin/cron-status?format=json');
-    const resp = await handleDataManagementRoutes(req, makeEnv(), () => true);
+    const env = makeEnv();
+    const resp = await handleDataManagementRoutes(req, env, () => true, makeTenant(env));
     const json = await resp.json();
     expect(resp.status).toBe(200);
     expect(json.ok).toBe(true);
@@ -72,7 +89,8 @@ describe('admin /admin/cron-status', () => {
     };
     resolveTenantContextForSite.mockResolvedValue(tenant);
     const req = makeRequest('/admin/cron-status');
-    const resp = await handleDataManagementRoutes(req, makeEnv(), () => true);
+    const env = makeEnv();
+    const resp = await handleDataManagementRoutes(req, env, () => true, makeTenant(env));
     const text = await resp.text();
     expect(resp.status).toBe(200);
     expect(resp.headers.get('Content-Type')).toContain('text/html');
@@ -93,7 +111,8 @@ describe('admin /admin/cron-status', () => {
     };
     resolveTenantContextForSite.mockResolvedValue(tenant);
     const req = makeRequest('/admin/cron-status');
-    const resp = await handleDataManagementRoutes(req, makeEnv(), () => true);
+    const env = makeEnv();
+    const resp = await handleDataManagementRoutes(req, env, () => true, makeTenant(env));
     const text = await resp.text();
     expect(text).toMatch(/something broke/);
   });

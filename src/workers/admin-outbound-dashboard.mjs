@@ -23,8 +23,8 @@ const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-out
 
 /** Format raw milliseconds to a human-readable string: 12340 → "12.3s", 850 → "850ms" */
 function _fmtMs(ms) {
-  if (!ms && ms !== 0) return '—';
-  if (ms >= 1000) return (ms / 1000).toFixed(1) + 's';
+  if (!ms && ms !== 0) {return '—';}
+  if (ms >= 1000) {return (ms / 1000).toFixed(1) + 's';}
   return ms + 'ms';
 }
 
@@ -33,10 +33,10 @@ function _fmtMs(ms) {
  * If the value is already relative/short text, returns it as-is.
  */
 function _fmtDate(iso) {
-  if (!iso) return '—';
+  if (!iso) {return '—';}
   try {
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
+    if (Number.isNaN(d.getTime())) {return String(iso);}
     return d.toLocaleString('en-US', {
       month: 'short', day: 'numeric',
       hour: '2-digit', minute: '2-digit', hour12: true,
@@ -746,7 +746,7 @@ function _renderDashboard(data) {
  */
 async function _getFunnelStats(env) {
   const empty = { byStatus: {}, byBatch: [], bySource: {}, funnelDrop: [] };
-  if (!env?.DB) return empty;
+  if (!env?.DB) {return empty;}
 
   try {
     const [statusRows, batchRows, sourceRows, funnelRows] = await Promise.all([
@@ -822,7 +822,7 @@ async function _getFunnelStats(env) {
  * @returns {string}
  */
 function _renderFunnelStats(funnelStats) {
-  if (!funnelStats) return '<p class="muted">No data.</p>';
+  if (!funnelStats) {return '<p class="muted">No data.</p>';}
   const { byBatch, bySource } = funnelStats;
 
   const STATUS_ORDER = ['new', 'enriched', 'qualified', 'sent', 'engaged', 'converted', 'rejected'];
@@ -895,7 +895,7 @@ function _renderFunnelStats(funnelStats) {
  * @returns {string}
  */
 function _renderFunnelDrop(rows) {
-  if (!rows || rows.length === 0) return '';
+  if (!rows || rows.length === 0) {return '';}
   const tableRows = rows
     .map((r, i) => {
       const prev = i > 0 ? rows[i - 1].total : null;

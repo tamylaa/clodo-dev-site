@@ -28,6 +28,8 @@ import { detectCrossSignals } from './cross-signal-detector.mjs';
 import { detectEmdRisk } from './emd-risk-detector.mjs';
 import { detectThinContentClusters } from './thin-content-detector.mjs';
 import { detectDisappearingPages } from './disappearing-pages-detector.mjs';
+
+import { resolveInsightCategory } from '../config/insight-constants.mjs';
 import { detectSEOExperiments } from './seo-experiment-detector.mjs';
 import { detectMigrationImpact } from './migration-tracker.mjs';
 import { detectLinkGraphIssues } from './link-graph-detector.mjs';
@@ -43,6 +45,36 @@ import { detectCWVRootCauses } from './cwv-root-cause-detector.mjs';
 import { detectEntityAuthority } from './entity-authority-detector.mjs';
 import { detectFactualContradictions } from './factual-contradiction-detector.mjs';
 import { detectVernacularIntentGaps } from './vernacular-intent-detector.mjs';
+
+// ── Phase 1: SEO Polish detectors ──────────────────────────────────
+import { detectLocalSEOOpportunities } from './local-seo-detector.mjs';
+import { detectImageSEOIssues } from './image-seo-detector.mjs';
+import { detectHreflangIssues } from './hreflang-detector.mjs';
+import { detectVoiceReadinessIssues } from './voice-readiness-detector.mjs';
+
+// ── Phase 2: AEO detectors ─────────────────────────────────────────
+import { trackPAAOpportunities } from './paa-extraction-tracker.mjs';
+import { detectSnippetSteals } from './snippet-steal-detector.mjs';
+import { scoreAnswerConciseness } from './answer-conciseness-scorer.mjs';
+import { generateAnswerTemplates } from './answer-template-generator.mjs';
+import { clusterPAATopics } from './paa-topic-clusterer.mjs';
+import { scoreVoiceSearchOptimization } from './voice-search-scorer.mjs';
+import { trackKnowledgePanelSignals } from './knowledge-panel-tracker.mjs';
+import { generateSERPPreviews } from './serp-snippet-preview.mjs';
+
+// ── Phase 3: AO Foundation detectors ────────────────────────────────
+import { detectAICrawlCompliance } from './ai-crawl-compliance-detector.mjs';
+import { scoreContentFreshness } from './content-freshness-scorer.mjs';
+import { scoreTopicalAuthority } from './topical-authority-scorer.mjs';
+import { auditAICitationProvenance } from './ai-citation-provenance-audit.mjs';
+
+// ── Phase 4: AO Intelligence detectors ──────────────────────────────
+import { monitorLLMCitations } from './llm-citation-monitor.mjs';
+import { trackBrandMentions } from './brand-mention-tracker.mjs';
+import { scoreEEAT } from './eeat-composite-scorer.mjs';
+import { detectAIContent } from './ai-content-detector.mjs';
+import { optimizeConversationalQueries } from './conversational-query-optimizer.mjs';
+import { evaluateAIOverviewCitation } from './ai-overview-citation.mjs';
 
 /**
  * @typedef {Object} InsightResult
@@ -128,6 +160,38 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     _safeRun('entity-authority', () => detectEntityAuthority(consolidatedData, options)),
     _safeRun('factual-contradiction', () => detectFactualContradictions(consolidatedData, options)),
     _safeRun('vernacular-intent-gap', () => detectVernacularIntentGaps(consolidatedData, options)),
+
+    // ── Phase 1: SEO Polish ──────────────────────────────────────────
+    _safeRun('local-seo', () => detectLocalSEOOpportunities(consolidatedData, options)),
+    _safeRun('image-seo', () => detectImageSEOIssues(consolidatedData, options)),
+    _safeRun('hreflang', () => detectHreflangIssues(consolidatedData, options)),
+    _safeRun('voice-readiness', () => detectVoiceReadinessIssues(consolidatedData, options)),
+
+    // ── Phase 2: AEO ─────────────────────────────────────────────────
+    _safeRun('paa-extraction', () => trackPAAOpportunities(consolidatedData, options)),
+    _safeRun('snippet-steal', () => detectSnippetSteals(consolidatedData, options)),
+    _safeRun('answer-conciseness', () => scoreAnswerConciseness(consolidatedData, options)),
+    _safeRun('answer-templates', () => generateAnswerTemplates(consolidatedData, options)),
+    _safeRun('paa-topic-clusters', () => clusterPAATopics(consolidatedData, options)),
+    _safeRun('voice-search', () => scoreVoiceSearchOptimization(consolidatedData, options)),
+    _safeRun('knowledge-panel', () => trackKnowledgePanelSignals(consolidatedData, options)),
+    _safeRun('serp-preview', () => generateSERPPreviews(consolidatedData, options)),
+
+    // ── Phase 3: AO Foundation ───────────────────────────────────────
+    _safeRun('ai-crawl-compliance', () => detectAICrawlCompliance(consolidatedData, options)),
+    _safeRun('content-freshness', () => scoreContentFreshness(consolidatedData, options)),
+    _safeRun('topical-authority', () => scoreTopicalAuthority(consolidatedData, options)),
+    _safeRun('ai-citation-provenance', () => auditAICitationProvenance(consolidatedData, options)),
+
+    // ── Phase 4: AO Intelligence ─────────────────────────────────────
+    _safeRun('llm-citation', () => monitorLLMCitations(consolidatedData, options)),
+    _safeRun('brand-mentions', () => trackBrandMentions(consolidatedData, options)),
+    _safeRun('eeat-score', () => scoreEEAT(consolidatedData, options)),
+    _safeRun('ai-content-detection', () => detectAIContent(consolidatedData, options)),
+    _safeRun('conversational-query', () =>
+      optimizeConversationalQueries(consolidatedData, options)
+    ),
+    _safeRun('ai-overview-citation', () => evaluateAIOverviewCitation(consolidatedData, options)),
   ];
 
   const detectorResults = await Promise.all(detectorPromises);
@@ -171,10 +235,13 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     return scoreB - scoreA;
   });
 
-  // ── Add share text to each insight ────────────────────────────────
+  // ── Add share text + taxonomy category to each insight ─────────
   for (const insight of allInsights) {
     if (!insight.shareText) {
       insight.shareText = _buildShareText(insight, siteUrl, productName);
+    }
+    if (!insight.category) {
+      insight.category = resolveInsightCategory(insight.type);
     }
   }
 

@@ -64,7 +64,6 @@ describe('auth-gate-page.mjs', () => {
       const html = await serveAuthGatePage(makeRequest()).text();
       expect(html).toContain('/cockpit');
       expect(html).toContain('/health');
-      expect(html).toContain('/api/ai/status');
       expect(html).toContain('/trust');
     });
 

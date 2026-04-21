@@ -109,7 +109,7 @@ async function _pushTenantAuthAuditStream(tenant, executionId) {
  * Non-throwing — alerting must never crash the pipeline.
  */
 async function _sendPipelineAlert(env, summary) {
-  if (!summary.errors || summary.errors.length === 0) return;
+  if (!summary.errors || summary.errors.length === 0) {return;}
 
   const alertPayload = {
     text: `🚨 *Analytics Cron Alert* — ${summary.errors.length} error(s) in execution \`${summary.executionId}\``,
@@ -146,7 +146,7 @@ async function _sendPipelineAlert(env, summary) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(alertPayload),
       });
-      if (resp.ok) return;
+      if (resp.ok) {return;}
       log.warn(`[Alert] Slack webhook returned ${resp.status}`);
     } catch (err) {
       log.warn(`[Alert] Slack webhook failed: ${err.message}`);
@@ -263,7 +263,7 @@ async function _replayDLQ(env) {
  * @param {object} env — Worker env (must have DB and KV_ANALYTICS)
  */
 async function _computeOutboundBatchStats(env) {
-  if (!env?.DB || !env?.KV_ANALYTICS) return;
+  if (!env?.DB || !env?.KV_ANALYTICS) {return;}
 
   const [batchRows, sourceRows] = await Promise.all([
     env.DB.prepare(
@@ -611,6 +611,17 @@ export async function scheduled(event, env, ctx) {
         summary.errors.push({ phase: 'dlq-replay', error: err.message });
       }
 
+      // ── OAuth token health sweep — detect revoked/degraded user tokens ──
+      try {
+        const sweepResult = await _sweepUserOAuthHealth(env);
+        log.log(
+          `[Scheduled] OAuth health sweep: healthy=${sweepResult.healthy}, degraded=${sweepResult.degraded}, legacy=${sweepResult.legacy}`
+        );
+      } catch (err) {
+        log.error(`[Scheduled] OAuth health sweep failed: ${err.message}`);
+        summary.errors.push({ phase: 'oauth-health-sweep', error: err.message });
+      }
+
       // ── Campaign feedback loop — compute per-batch and per-source conversion rates ──
       // Writes outbound:campaign:conversion-summary to KV so the scoring pipeline
       // can apply source-level multipliers to newly discovered prospects next run.
@@ -702,6 +713,87 @@ export async function scheduled(event, env, ctx) {
 }
 
 // ─── Per-Tenant Pipeline ─────────────────────────────────────────────────────
+
+/**
+ * Sweep all user-scoped GSC OAuth tokens:
+ * - Detects revoked/permanently-failed tokens (refreshFailures > 2 or token_revoked error)
+ * - Writes a summary to oauth:health:last-sweep for admin observability
+ *
+ * @param {object} env — Worker env (must have KV_ANALYTICS)
+ */
+async function _sweepUserOAuthHealth(env) {
+  if (!env?.KV_ANALYTICS) {return;}
+
+  const prefix = 'user:';
+  const tokenSuffix = ':oauth:gsc:tokens';
+  let cursor = undefined;
+  let degraded = 0;
+  let healthy = 0;
+  let legacy = 0;
+  const degradedUsers = [];
+
+  do {
+    const listResult = await env.KV_ANALYTICS.list({ prefix, limit: 500, cursor });
+    cursor = listResult.cursor;
+
+    for (const key of listResult.keys) {
+      if (!key.name.endsWith(tokenSuffix)) {continue;}
+
+      let tokenData;
+      try {
+        tokenData = await env.KV_ANALYTICS.get(key.name, 'json');
+      } catch {
+        continue;
+      }
+      if (!tokenData) {continue;}
+
+      const isLegacyFormat = !tokenData.encryptedTokens &&
+        (tokenData.refresh_token || tokenData.refreshToken || tokenData.access_token || tokenData.accessToken);
+
+      if (isLegacyFormat) {
+        legacy++;
+        continue;
+      }
+
+      const failures = tokenData.refreshFailures || 0;
+      const lastError = tokenData.lastRefreshError || '';
+      const isRevoked = lastError.includes('invalid_grant') || lastError.includes('Token revoked');
+      const isPermanentlyDegraded = failures > 2 || isRevoked;
+
+      const email = key.name.slice(prefix.length, key.name.length - tokenSuffix.length);
+
+      if (isPermanentlyDegraded) {
+        degraded++;
+        degradedUsers.push({ email, failures, lastError });
+      } else {
+        healthy++;
+      }
+    }
+  } while (cursor);
+
+  const summary = {
+    sweepAt: new Date().toISOString(),
+    healthy,
+    degraded,
+    legacy,
+    degradedUsers: degradedUsers.slice(0, 50), // cap stored list
+  };
+
+  await env.KV_ANALYTICS.put('oauth:health:last-sweep', JSON.stringify(summary), {
+    expirationTtl: TTL.DAYS_30,
+  });
+
+  console.log(
+    `[Scheduled] OAuth health sweep: healthy=${healthy}, degraded=${degraded}, legacy=${legacy}`
+  );
+  if (degraded > 0) {
+    console.warn(
+      `[Scheduled] ⚠️  ${degraded} user(s) have permanently degraded GSC tokens and need to reconnect: ${degradedUsers.map(u => u.email).join(', ')}`
+    );
+  }
+
+  return summary;
+}
 
 /**
  * Check if the current hour (in the tenant's timezone) matches their preferred schedule.
@@ -808,6 +900,38 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         );
       } catch (err) {
         log.error(`[Scheduled:${tenant.siteId}] Contract evaluation failed: ${err.message}`);
+      }
+
+      // Measure agent queue items whose contracts have resolved
+      try {
+        const { listInFlight, transitionStatus, getItem } = await import(
+          '../agent/execution-queue.mjs'
+        );
+        const { EXECUTION_STATUS } = await import('../config/agent-execution-constants.mjs');
+        const { createActionContractEngine } = await import('../ai/action-contract.mjs');
+        const contractEngine = createActionContractEngine(tenant.env);
+        const scope = tenant.siteId || 'default-site';
+        const kv = tenant.env?.KV_ANALYTICS || env.KV_ANALYTICS;
+        const inFlight = await listInFlight(kv, scope);
+        let measured = 0;
+
+        for (const item of inFlight) {
+          if (!item.contractId) {
+            continue;
+          }
+          const contract = await contractEngine.getContract(item.contractId, scope);
+          if (contract?.outcome) {
+            await transitionStatus(kv, scope, item.id, EXECUTION_STATUS.MEASURED, {
+              outcome: contract.outcome,
+            });
+            measured++;
+          }
+        }
+        if (measured > 0) {
+          log.log(`[Scheduled:${tenant.siteId}] Agent queue: ${measured} items measured`);
+        }
+      } catch (err) {
+        log.error(`[Scheduled:${tenant.siteId}] Agent queue measurement failed: ${err.message}`);
       }
 
       // Record growth plan progress snapshot using latest consolidated data
@@ -1035,8 +1159,8 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             if (sitemapUrls.length > 0) {
               const gscSet = new Set(pageUrls);
               for (const u of sitemapUrls) {
-                if (!gscSet.has(u)) pageUrls.push(u);
-                if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) break;
+                if (!gscSet.has(u)) {pageUrls.push(u);}
+                if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {break;}
               }
               log.log(`[Scheduled:${tenant.siteId}] Sitemap bootstrap: ${sitemapUrls.length} URLs found, using ${pageUrls.length} total`);
             }

@@ -88,7 +88,7 @@ describe('Feedback API Routes (Phase 5)', () => {
     it('should return effectiveness summary', async () => {
       const now = new Date().toISOString();
       const env = createMockEnv({
-        'impact-v2:imp-1': JSON.stringify({
+        'impact-v2:default:imp-1': JSON.stringify({
           id: 'imp-1', category: 'seo', priority: 'high', success: true,
           confidence: 0.8, summary: { avgPositionDelta: 2 }, measuredAt: now
         })
@@ -123,7 +123,7 @@ describe('Feedback API Routes (Phase 5)', () => {
         keywords: [], pages: [], measurementSchedule: []
       };
       const env = createMockEnv({
-        'baseline:rec-abc': JSON.stringify(baseline)
+        'baseline:default:rec-abc': JSON.stringify(baseline)
       });
 
       const req = makeRequest('http://localhost/api/feedback/impact/rec-abc');

@@ -28,7 +28,9 @@ import { buildActionView } from './components/action-view.mjs';
 import { buildExploreView } from './components/explore-view.mjs';
 import { buildAIView } from './components/ai-view.mjs';
 import { buildGrowthView } from './components/growth-view.mjs';
+import { buildAgentView } from './components/agent-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
+import { buildPageDetailPanel, getPageDetailPanelJS } from './components/page-detail-panel.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
@@ -89,17 +91,15 @@ function getRelativeTime(timestamp) {
 }
 
 const MOBILE_FOOTER_TABS = [
-  { view: 'pulse', icon: '◎', label: 'Pulse', subtitle: 'Overview' },
+  { view: 'pulse', icon: '◎', label: 'Overview', subtitle: 'Health & KPIs' },
   {
     view: 'action',
     icon: '▶',
-    label: 'Action',
-    subtitle: 'Do next',
+    label: 'Work',
+    subtitle: 'Fix & approve',
     notificationDotId: 'action-notification-dot-footer',
   },
-  { view: 'explore', icon: '◈', label: 'Explore', subtitle: 'Insights' },
-  { view: 'ai', icon: '⬡', label: 'AI', subtitle: 'Ask anything' },
-  { view: 'growth', icon: '⇗', label: 'Growth', subtitle: '14-day plan' },
+  { view: 'explore', icon: '◈', label: 'Deep Dive', subtitle: 'Analyze' },
 ];
 
 function buildMobileFooterPrimaryTab(tab, isSelected = false) {
@@ -225,6 +225,10 @@ export function buildCockpitHTML(d) {
     buildGrowthView(d) +
     `
 
+` +
+    buildAgentView(d) +
+    `
+
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
   <!-- Mobile footer nav (visible ≤768px) -->
@@ -252,7 +256,9 @@ export function buildCockpitHTML(d) {
 
 ` +
     buildClinicalsNoteModal() +
+    buildPageDetailPanel() +
     `
+<script>${getPageDetailPanelJS()}</script>
 
 <!-- Toast notifications -->
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -396,6 +402,8 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 </footer>
 
 ${buildClinicalsNoteModal()}
+${buildPageDetailPanel()}
+<script>${getPageDetailPanelJS()}</script>
 
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="export-menu" id="export-menu" style="display:none" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">

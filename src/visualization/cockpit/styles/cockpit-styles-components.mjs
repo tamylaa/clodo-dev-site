@@ -2121,6 +2121,21 @@ th[title]::after {
 .mc-start:hover {
   background: color-mix(in srgb, var(--accent) 15%, black);
 }
+.mc-auto-fix {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--success, #22c55e);
+  color: white;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+}
+.mc-auto-fix:hover {
+  background: color-mix(in srgb, var(--success, #22c55e) 15%, black);
+}
 
 /* â”€â”€â”€ Mission Card Summary Meta (always-visible compact strip) â”€â”€â”€ */
 .mc-summary-meta {

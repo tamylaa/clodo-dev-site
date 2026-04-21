@@ -119,6 +119,12 @@ vi.mock('../../src/workers/oauth-handler.mjs', () => ({
   handleOAuthRoutes: vi.fn(async () => stubResponse('oauthRoutes')),
 }));
 
+vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
+  OAuthIntegration: class {
+    async getStatus() { return { connected: true, isExpired: false, refreshFailures: 0 }; }
+  },
+}));
+
 vi.mock('../../src/workers/payment-handler.mjs', () => ({
   handleBillingPage: vi.fn(async () => stubResponse('billingPage')),
   handleCheckout: vi.fn(async () => stubResponse('checkout')),
@@ -163,6 +169,11 @@ vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
   resolveTenantContext: vi.fn(async () => ({
     siteId: 'test-site',
     email: 'test@example.com',
+    config: { authIdentity: {} },
+    withSiteId: vi.fn((id) => ({
+      siteId: id,
+      config: { authIdentity: {} },
+    })),
   })),
 }));
 
@@ -954,30 +965,33 @@ describe('index-notification router', () => {
       expect(body.error).toBe('No remembered session');
     });
 
-    it('redirects 302 when tokens expired', async () => {
+    it('redirects 302 when tokens unhealthy', async () => {
       getRememberedEmail.mockResolvedValue('user@test.com');
-      env.KV_ANALYTICS.get.mockResolvedValue(null); // no tokens
+      const { OAuthIntegration } = await import('../../src/oauth/oauth-integration.mjs');
+      // Override getStatus on any instance created inside this test
+      vi.spyOn(OAuthIntegration.prototype, 'getStatus').mockResolvedValueOnce({ connected: false });
       const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(resp.status).toBe(302);
       expect(resp.headers.get('Location')).toBe('/my');
       expect(resp.headers.get('Set-Cookie')).toContain('remember_email=');
     });
 
-    it('logs QUICK_LOGIN_FAILED when tokens expired', async () => {
+    it('logs QUICK_LOGIN_FAILED when tokens unhealthy', async () => {
       getRememberedEmail.mockResolvedValue('user@test.com');
-      env.KV_ANALYTICS.get.mockResolvedValue(null);
+      const { OAuthIntegration } = await import('../../src/oauth/oauth-integration.mjs');
+      vi.spyOn(OAuthIntegration.prototype, 'getStatus').mockResolvedValueOnce({ connected: true, isExpired: true, refreshFailures: 5 });
       await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(logJourneyEvent).toHaveBeenCalledWith(
         env,
         'user@test.com',
         'quick_login_failed',
-        expect.objectContaining({ detail: 'tokens_expired' }),
+        expect.objectContaining({ detail: 'token_revoked_or_expired' }),
       );
     });
 
-    it('creates session and returns 200 when tokens exist', async () => {
+    it('creates session and returns 200 when tokens healthy', async () => {
       getRememberedEmail.mockResolvedValue('user@test.com');
-      env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
+      // Default mock returns connected:true already; no override needed
       const resp = await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(resp.status).toBe(200);
       const body = await resp.json();
@@ -993,7 +1007,7 @@ describe('index-notification router', () => {
 
     it('logs QUICK_LOGIN event on success', async () => {
       getRememberedEmail.mockResolvedValue('user@test.com');
-      env.KV_ANALYTICS.get.mockResolvedValue(JSON.stringify({ access_token: 'tok' }));
+      // Default mock returns connected:true already; no override needed
       await fetch(makeReq('/my/quick-login', { method: 'POST' }), env, ctx);
       expect(logJourneyEvent).toHaveBeenCalledWith(
         env,
@@ -1408,7 +1422,7 @@ describe('index-notification router', () => {
         env,
         'signup',
         { email: 'a@b.com' },
-        { email: 'a@b.com' },
+        expect.objectContaining({ email: 'a@b.com' }),
       );
     });
 

@@ -112,10 +112,10 @@ describe('GSC Multi-Dimensional Extractor', () => {
     expect(result).toBeNull()
   })
 
-  it('should make 10 fetch calls (1 token + 9 GSC queries)', async () => {
+  it('should make 11 fetch calls (1 token + 9 GSC queries + 1 image search)', async () => {
     await extractGoogleSearchConsole(mockEnv)
-    // 1 token call + 9 dimension queries = 10 total
-    expect(global.fetch).toHaveBeenCalledTimes(10)
+    // 1 token call + 9 dimension queries + 1 image search = 11 total
+    expect(global.fetch).toHaveBeenCalledTimes(11)
   })
 
   it('should include backward-compatible queries and pages arrays', async () => {

@@ -21,14 +21,56 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-const EMAIL = process.env.EMAIL || process.argv[2];
+function getCliFlagValue(flagName) {
+  const args = process.argv.slice(2);
+  const exact = `--${flagName}`;
+  const withEqualsPrefix = `--${flagName}=`;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === exact) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(withEqualsPrefix)) {
+      return arg.slice(withEqualsPrefix.length);
+    }
+  }
+  return undefined;
+}
+
+const EMAIL = process.env.EMAIL || getCliFlagValue('email') || process.argv[2];
 const STORAGE = process.env.STORAGE || 'tests/e2e/storageState.json';
 const BASE_URL = process.env.BASE_URL || 'https://visibility.clodo.dev';
+const VALIDATE_AUTH = process.env.VALIDATE_AUTH !== '0';
 
 if (!EMAIL) {
   console.error('Usage: EMAIL=you@example.com node scripts/playwright/save-storage.mjs');
   console.error('  or:  node scripts/playwright/save-storage.mjs you@example.com');
+  console.error('  or:  node scripts/playwright/save-storage.mjs --email you@example.com');
   process.exit(2);
+}
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(EMAIL)) {
+  console.error(`Invalid email: "${EMAIL}"`);
+  process.exit(2);
+}
+
+async function validateAuthenticatedMy(baseUrl, sessionId) {
+  const url = `${baseUrl.replace(/\/$/, '')}/my?auth_check=${Date.now()}`;
+  const response = await fetch(url, {
+    headers: { Cookie: `__session=${sessionId}` },
+  });
+  const html = await response.text();
+
+  const hasAuthContextTrue = /"authContext"\s*:\s*\{\s*"isAuthenticated"\s*:\s*true/.test(html);
+  const hasConnectGate = html.includes('Connect Google Account');
+
+  if (!response.ok) {
+    throw new Error(`Auth validation failed: GET /my returned ${response.status}`);
+  }
+  if (!hasAuthContextTrue || hasConnectGate) {
+    throw new Error(
+      `Auth validation failed: authenticated cockpit markers missing (authContext=${hasAuthContextTrue}, connectGate=${hasConnectGate})`
+    );
+  }
 }
 
 try {
@@ -71,6 +113,12 @@ try {
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(STORAGE, JSON.stringify(storageState, null, 2));
   console.log('Wrote storage state to', STORAGE);
+
+  if (VALIDATE_AUTH) {
+    console.log('Validating authenticated /my rendering...');
+    await validateAuthenticatedMy(BASE_URL, sessionId);
+    console.log('✓ Auth validation passed (/my rendered authenticated cockpit)');
+  }
 } catch (err) {
   console.error('Failed to create test session:', err.message);
   process.exit(1);

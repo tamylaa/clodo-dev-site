@@ -29,30 +29,23 @@ export function getGuidedTourCode() {
     {
       target: '#tab-pulse',
       view: 'pulse',
-      title: 'Pulse',
-      text: 'This is <strong>Pulse</strong> — your weekly headline. One sentence that tells you what changed and why it matters.',
+      title: 'Overview',
+      text: 'This is <strong>Overview</strong> — your weekly headline. One glance tells you what changed and why it matters.',
       icon: '\\u25C9'
     },
     {
       target: '#tab-action',
       view: 'action',
-      title: 'Action',
-      text: '<strong>Action</strong> shows today\\u2019s single most impactful task. Do this one thing, and watch the needle move.',
+      title: 'Work',
+      text: '<strong>Work</strong> shows today\\u2019s tasks and agent activity. Fix issues, approve agent actions, and track impact.',
       icon: '\\u26A1'
     },
     {
       target: '#tab-explore',
       view: 'explore',
-      title: 'Explore',
-      text: '<strong>Explore</strong> is your deep-dive into keywords, pages, and health scores. Filter, sort, and spot patterns.',
+      title: 'Deep Dive',
+      text: '<strong>Deep Dive</strong> is your analysis lab — keywords, pages, AI forecasts, content rewrites, and growth paths.',
       icon: '\\uD83D\\uDD0D'
-    },
-    {
-      target: '#tab-ai',
-      view: 'ai',
-      title: 'AI',
-      text: '<strong>AI</strong> lets you ask your data anything. Get content rewrites, forecasts, and strategic recommendations.',
-      icon: '\\uD83E\\uDDE0'
     }
   ];
 

@@ -1,12 +1,22 @@
 /**
  * Analysis Constants — Configuration for content similarity, topic clustering,
- * and link graph analysis features.
+ * link graph analysis, and SEO/AEO/AO detection features.
  *
  * Centralises thresholds, weights, limits, and severity rules used by:
  *   `src/insights/semantic-cannibalization-detector.mjs`  (content-similarity cannibalization)
  *   `src/analysis/keyword-clusters.mjs`                   (embedding-enhanced clustering)
  *   `src/analysis/link-graph.mjs`                         (internal link graph analysis)
  *   `src/insights/insights-engine.mjs`                    (detector integration)
+ *   `src/insights/local-seo-detector.mjs`                 (local intent detection)
+ *   `src/insights/image-seo-detector.mjs`                 (image SEO analysis)
+ *   `src/insights/hreflang-detector.mjs`                  (international SEO validation)
+ *   `src/insights/voice-readiness-detector.mjs`           (voice search readiness scoring)
+ *   `src/insights/answer-conciseness-scorer.mjs`          (AEO answer quality scoring)
+ *   `src/insights/snippet-steal-detector.mjs`             (featured snippet competitive monitoring)
+ *   `src/insights/paa-tracker.mjs`                        (People Also Ask extraction)
+ *   `src/insights/ai-crawl-compliance-detector.mjs`       (AO robots.txt validation)
+ *   `src/insights/content-freshness-detector.mjs`         (AO freshness scoring)
+ *   `src/insights/topical-authority-detector.mjs`          (AO topical depth scoring)
  *
  * @module config/analysis-constants
  */
@@ -338,7 +348,209 @@ export const NER_CONFIG = Object.freeze({
   FALLBACK_TO_HEURISTIC: true,
 });
 
-// ── Shared Utilities ────────────────────────────────────────────────────
+// ── Local SEO Detection ─────────────────────────────────────────────────
+
+/**
+ * Thresholds for local intent detection and local SEO opportunity flagging.
+ */
+export const LOCAL_SEO_THRESHOLDS = Object.freeze({
+  /** Minimum impressions on a local-intent query to flag as opportunity. */
+  MIN_IMPRESSIONS: 30,
+  /** Minimum number of local-intent queries to generate an insight. */
+  MIN_LOCAL_QUERIES: 3,
+  /** Position within which a local query is considered "owned". */
+  OWNED_POSITION: 5,
+});
+
+export const LOCAL_SEO_SEVERITY = Object.freeze({
+  /** High: significant local demand with no local SEO presence. */
+  HIGH_LOCAL_QUERY_COUNT: 10,
+  /** Medium: some local demand detected. */
+  MEDIUM_LOCAL_QUERY_COUNT: 5,
+});
+
+/**
+ * Regex patterns for local-intent detection.
+ * Matches common local signals in search queries.
+ */
+export const LOCAL_INTENT_RE = /\b(near me|nearby|near by|closest|in my area|local|near (?:us|you)|(?:in|at|around) (?:[\w-]{2,20}(?:\s[\w-]{2,20}){0,2}))\b/i;
+export const CITY_SIGNAL_RE = /\b(city|town|county|district|neighborhood|suburb|metro|area|region|zip|zip code|postal)\b/i;
+export const GBP_SIGNAL_RE = /\b(directions|hours|open now|phone number|reviews|rating|google maps?|map)\b/i;
+
+// ── Image SEO Detection ─────────────────────────────────────────────────
+
+/**
+ * Thresholds for image SEO quality analysis.
+ */
+export const IMAGE_SEO_THRESHOLDS = Object.freeze({
+  /** Minimum alt text coverage % to consider acceptable. */
+  MIN_ALT_COVERAGE_PCT: 0.80,
+  /** Below this coverage %, severity is high. */
+  CRITICAL_ALT_COVERAGE_PCT: 0.50,
+  /** Minimum pages audited to generate reliable insights. */
+  MIN_PAGES_SCANNED: 3,
+  /** Maximum image file size (bytes) — larger triggers optimization recommendation. */
+  MAX_IMAGE_SIZE_BYTES: 200_000,
+  /** Minimum image-search impressions to flag opportunity. */
+  MIN_IMAGE_IMPRESSIONS: 20,
+});
+
+export const IMAGE_SEO_SEVERITY = Object.freeze({
+  CRITICAL: 'high',
+  BELOW_MIN: 'medium',
+  OK: 'low',
+});
+
+/** Minimum images on a page to include in per-page analysis. */
+export const IMAGE_SEO_MIN_IMAGES_PER_PAGE = 3;
+
+/** Minimum GSC image-search impressions to flag as opportunity. */
+export const IMAGE_SEO_MIN_IMAGE_SEARCH_IMPRESSIONS = 50;
+
+// ── Hreflang / International SEO Detection ──────────────────────────────
+
+/**
+ * Thresholds for hreflang validation and international SEO analysis.
+ */
+export const HREFLANG_THRESHOLDS = Object.freeze({
+  /** Min vernacular queries to flag international SEO opportunity. */
+  MIN_VERNACULAR_QUERIES: 5,
+  /** Min impressions on non-primary-language queries. */
+  MIN_INTL_IMPRESSIONS: 50,
+  /** Min pages scanned for hreflang coverage analysis. */
+  MIN_PAGES_SCANNED: 3,
+  /** Ratio threshold — if pagesWithout > pagesWithHreflang * this, flag partial. */
+  MIN_COVERAGE_RATIO: 2,
+});
+
+export const HREFLANG_SEVERITY = Object.freeze({
+  /** Partial implementation (most pages lack hreflang). */
+  PARTIAL: 'high',
+  /** Errors found in hreflang tags. */
+  ERRORS: 'medium',
+  /** No issues. */
+  OK: 'low',
+});
+
+// ── Voice Search Readiness ──────────────────────────────────────────────
+
+/**
+ * Thresholds for voice search readiness scoring.
+ * Voice answers are typically 40–60 words, simple sentences, question-first structure.
+ */
+export const VOICE_READINESS_THRESHOLDS = Object.freeze({
+  /** Ideal answer length range for voice assistants (words). */
+  MIN_ANSWER_WORDS: 29,
+  MAX_ANSWER_WORDS: 60,
+  /** Max Flesch-Kincaid grade level for voice-friendly content. */
+  MAX_GRADE_LEVEL: 9,
+  /** Max average sentence length (words) for voice readiness. */
+  MAX_AVG_SENTENCE_LENGTH: 20,
+  /** Min featured-snippet queries to generate voice readiness insight. */
+  MIN_SNIPPET_QUERIES: 3,
+  /** Position threshold — only evaluate voice readiness for top-ranking content. */
+  MAX_POSITION: 5,
+  /** Minimum word count for a page to be evaluated for voice readiness. */
+  MIN_CONTENT_WORDS: 100,
+});
+
+export const VOICE_READINESS_SEVERITY = Object.freeze({
+  /** Below this readiness pct → critical / high severity. */
+  CRITICAL_PCT: 0.25,
+  /** Below this readiness pct → warning / medium severity. */
+  WARNING_PCT: 0.60,
+});
+
+// ── Answer Conciseness Scoring (AEO Phase 2) ────────────────────────────
+
+/**
+ * Thresholds for answer conciseness and snippet-readiness scoring.
+ */
+export const ANSWER_CONCISENESS_THRESHOLDS = Object.freeze({
+  /** Ideal first-paragraph word count for featured snippets. */
+  IDEAL_FIRST_PARA_MIN: 40,
+  IDEAL_FIRST_PARA_MAX: 60,
+  /** Max average sentence length for concise answers. */
+  MAX_AVG_SENTENCE_LENGTH: 18,
+  /** Min impressions on question queries to evaluate. */
+  MIN_QUESTION_IMPRESSIONS: 50,
+  /** Position range to target for snippet capture. */
+  MAX_POSITION: 8,
+  /** Minimum pages evaluated to generate insight. */
+  MIN_PAGES_EVALUATED: 3,
+});
+
+// ── Snippet Steal Detection (AEO Phase 2) ───────────────────────────────
+
+/**
+ * Thresholds for detecting when competitors gain or steal featured snippets.
+ */
+export const SNIPPET_STEAL_THRESHOLDS = Object.freeze({
+  /** Position to consider as "featured snippet / position zero". */
+  POSITION_ZERO_MAX: 1.2,
+  /** Historical position prior must have been ≤ this to count as previously owned. */
+  PREVIOUSLY_OWNED_MAX_POSITION: 1.5,
+  /** Current position must have dropped to at least this to flag as "stolen". */
+  STOLEN_MIN_POSITION: 2,
+  /** Min impressions on the keyword to matter. */
+  MIN_IMPRESSIONS: 100,
+});
+
+// ── AI Crawl Compliance (AO Phase 3) ────────────────────────────────────
+
+/**
+ * Known AI bot user-agent tokens for robots.txt validation.
+ */
+export const AI_BOT_USER_AGENTS = Object.freeze([
+  { name: 'GPTBot', owner: 'OpenAI', critical: true },
+  { name: 'ChatGPT-User', owner: 'OpenAI', critical: true },
+  { name: 'Google-Extended', owner: 'Google', critical: true },
+  { name: 'ClaudeBot', owner: 'Anthropic', critical: false },
+  { name: 'PerplexityBot', owner: 'Perplexity', critical: false },
+  { name: 'Amazonbot', owner: 'Amazon', critical: false },
+  { name: 'FacebookBot', owner: 'Meta', critical: false },
+  { name: 'Applebot-Extended', owner: 'Apple', critical: false },
+]);
+
+// ── Content Freshness (AO Phase 3) ──────────────────────────────────────
+
+/**
+ * Thresholds for content freshness scoring for AI model consumption.
+ */
+export const CONTENT_FRESHNESS_THRESHOLDS = Object.freeze({
+  /** Days since last modification: fresh. */
+  FRESH_DAYS: 90,
+  /** Days since last modification: stale. */
+  STALE_DAYS: 180,
+  /** Days since last modification: very stale. */
+  VERY_STALE_DAYS: 365,
+  /** Min position to evaluate (only care about high-ranking stale pages). */
+  MAX_POSITION: 10,
+  /** Min impressions on the page to warrant freshness analysis. */
+  MIN_IMPRESSIONS: 50,
+});
+
+// ── Topical Authority Depth (AO Phase 3) ────────────────────────────────
+
+/**
+ * Thresholds for topical authority depth analysis.
+ */
+export const TOPICAL_AUTHORITY_THRESHOLDS = Object.freeze({
+  /** Minimum pages in a topic cluster to score depth. */
+  MIN_CLUSTER_PAGES: 3,
+  /** Minimum unique subtopics to consider a cluster "deep". */
+  DEEP_SUBTOPIC_COUNT: 8,
+  /** Minimum average word count for depth scoring. */
+  MIN_AVG_WORD_COUNT: 800,
+  /** Thin cluster: fewer subtopics than this. */
+  THIN_SUBTOPIC_COUNT: 3,
+  /** Minimum GSC queries to evaluate topical authority. */
+  MIN_QUERIES: 20,
+  /** Maximum topics to evaluate. */
+  MAX_TOPICS: 20,
+  /** Queries-per-topic count for a "strong" topic. */
+  STRONG_TOPIC_QUERIES: 15,
+});
 
 /**
  * Compute cosine similarity between two vectors of equal length.

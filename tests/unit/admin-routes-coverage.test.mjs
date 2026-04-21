@@ -63,11 +63,26 @@ const adminHeaders = { Authorization: 'Bearer admin' };
 const verifyAdminTrue = () => true;
 const verifyAdminFalse = () => false;
 
+/** Create a mock tenant context that wraps the env's KV stores with scoped accessors. */
+function makeTenant(env, siteId = 'test-site') {
+  return {
+    siteId,
+    kvGet: vi.fn(async (k, t) => env.KV_ANALYTICS.get(k, t)),
+    kvPut: vi.fn(async (k, v, o) => env.KV_ANALYTICS.put(k, v, o)),
+    kvDelete: vi.fn(async (k) => env.KV_ANALYTICS.delete(k)),
+    historyGet: vi.fn(async (k, t) => env.KV_HISTORY.get(k, t)),
+    historyPut: vi.fn(async (k, v, o) => env.KV_HISTORY.put(k, v, o)),
+    historyDelete: vi.fn(async (k) => env.KV_HISTORY.delete(k)),
+    historyList: vi.fn(async (o) => env.KV_HISTORY.list(o)),
+    getSiteUrl: () => env.SITE_URL || '',
+  };
+}
+
 // ────────────────────────────────────────────────────────────────
 // handleDataManagementRoutes
 // ────────────────────────────────────────────────────────────────
 describe('handleDataManagementRoutes', () => {
-  let mod, env;
+  let mod, env, tenant;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -107,14 +122,25 @@ describe('handleDataManagementRoutes', () => {
     }));
 
     env = makeEnv();
+    tenant = makeTenant(env);
     mod = await import('../../src/workers/admin-routes.mjs');
+  });
+
+  // ── Fail-closed: no tenant ───────────────────────────────────
+
+  it('returns 400 when tenant context is missing (fail-closed)', async () => {
+    const req = makeRequest('/api/data-status', { headers: adminHeaders });
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toContain('Tenant context');
   });
 
   // ── Auth ─────────────────────────────────────────────────────
 
   it('returns 401 when no Authorization header', async () => {
     const req = makeRequest('/api/data-status');
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(res.status).toBe(401);
     expect(json.error).toBe('Unauthorized');
@@ -122,7 +148,7 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns 401 when verifyAdminToken returns false', async () => {
     const req = makeRequest('/api/data-status', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminFalse);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminFalse, tenant);
     expect(res.status).toBe(401);
   });
 
@@ -130,7 +156,7 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns data status', async () => {
     const req = makeRequest('/api/data-status', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(json.ready).toBe(true);
@@ -140,15 +166,15 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns health summary (no tenant)', async () => {
     const req = makeRequest('/api/health', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.healthy).toBe(true);
   });
 
   it('returns health summary with tenant prefix', async () => {
-    const tenant = { siteId: 'my-site' };
+    const customTenant = makeTenant(env, 'my-site');
     const req = makeRequest('/api/health', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, customTenant);
     const json = await res.json();
     expect(json.healthy).toBe(true);
   });
@@ -157,7 +183,7 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns storage report', async () => {
     const req = makeRequest('/api/data-storage-report', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.totalObjects).toBe(5);
   });
@@ -188,7 +214,7 @@ describe('handleDataManagementRoutes', () => {
     }));
     const mod2 = await import('../../src/workers/admin-routes.mjs');
     const req = makeRequest('/api/data-storage-report', { headers: adminHeaders });
-    const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.error).toBe('No R2 bucket available');
   });
@@ -201,7 +227,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: { daysBack: 7 },
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.result.workflow).toBe('backfill');
@@ -213,7 +239,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: 'not-json',
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     // request.json().catch(() => ({})) should still succeed
     expect(json.success).toBe(true);
@@ -227,7 +253,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: {},
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.result.workflow).toBe('lifecycle');
@@ -239,7 +265,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: 'BAD',
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
   });
@@ -252,7 +278,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: {},
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.workflow).toBe('quick-analysis');
@@ -264,7 +290,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: { workflow: 'full-analysis' },
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.workflow).toBe('full-analysis');
   });
@@ -276,7 +302,7 @@ describe('handleDataManagementRoutes', () => {
       method: 'POST',
       headers: adminHeaders,
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.result.rebuilt).toBe(3);
@@ -291,7 +317,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { urls: ['https://example.com/page1'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.pagesAnalyzed).toBe(3);
@@ -308,7 +334,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -324,7 +350,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -340,7 +366,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -352,7 +378,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -388,7 +414,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(res.status).toBe(400);
       expect(json.success).toBe(false);
@@ -423,7 +449,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { urls: ['https://example.com/err'] },
       });
-      const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(res.status).toBe(500);
       expect(json.error).toBe('crawl boom');
@@ -436,7 +462,7 @@ describe('handleDataManagementRoutes', () => {
         body: 'NOT-JSON',
       });
       // request.json().catch(() => ({})) will return {}, so urls=[] → fallback path
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       // Should succeed because SITE_URL is set
       const json = await res.json();
       expect(json.success).toBe(true);
@@ -476,7 +502,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { urls: ['https://example.com/p'] },
       });
-      const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.totalIssues).toBe(0);
       expect(json.totalSuggestions).toBe(0);
@@ -492,7 +518,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: {},
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBeGreaterThanOrEqual(0);
@@ -505,7 +531,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['analytics'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.scopes).toEqual(['analytics']);
@@ -517,7 +543,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['ai'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -528,7 +554,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['content'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -541,7 +567,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['history'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBeGreaterThanOrEqual(2);
@@ -560,7 +586,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['r2'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBe(2);
@@ -604,7 +630,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['r2'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBe(0);
@@ -620,7 +646,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['r2'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
     });
@@ -632,7 +658,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['analytics'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       // deleted count stays 0 because each delete throws
@@ -646,7 +672,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['ai'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBe(0);
@@ -659,7 +685,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['content'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBe(0);
@@ -672,7 +698,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['history'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBe(0);
@@ -689,7 +715,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: { scopes: ['analytics', 'ai', 'content', 'history', 'r2'] },
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.deleted).toBeGreaterThan(0);
@@ -742,7 +768,7 @@ describe('handleDataManagementRoutes', () => {
         body: JSON.stringify({ scopes: 123 }),
       });
       // scopes will be 123 (truthy but not an array), so 123.includes() will throw
-      const res = await mod2.handleDataManagementRoutes(evilReq, badEnv, verifyAdminTrue);
+      const res = await mod2.handleDataManagementRoutes(evilReq, badEnv, verifyAdminTrue, makeTenant(badEnv));
       const json = await res.json();
       expect(res.status).toBe(500);
       expect(json.success).toBe(false);
@@ -754,7 +780,7 @@ describe('handleDataManagementRoutes', () => {
         headers: adminHeaders,
         body: 'INVALID',
       });
-      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+      const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
       const json = await res.json();
       expect(json.success).toBe(true);
       // defaults from the .catch(() => ({})) → scopes = body.scopes || default
@@ -766,7 +792,7 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns 404 for unknown admin path', async () => {
     const req = makeRequest('/api/unknown-admin-path', { headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     expect(res.status).toBe(404);
     const json = await res.json();
     expect(json.error).toBe('Not found');
@@ -774,7 +800,7 @@ describe('handleDataManagementRoutes', () => {
 
   it('returns 404 for wrong method on known path', async () => {
     const req = makeRequest('/api/data-status', { method: 'POST', headers: adminHeaders });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     expect(res.status).toBe(404);
   });
 
@@ -805,7 +831,7 @@ describe('handleDataManagementRoutes', () => {
     }));
     const mod2 = await import('../../src/workers/admin-routes.mjs');
     const req = makeRequest('/api/data-status', { headers: adminHeaders });
-    const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.error).toBe('Internal server error');
@@ -871,7 +897,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: { scopes: ['r2'] },
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.deleted).toBe(0);
@@ -887,7 +913,7 @@ describe('handleDataManagementRoutes', () => {
       headers: adminHeaders,
       body: { scopes: ['r2'] },
     });
-    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue);
+    const res = await mod.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.deleted).toBe(0);

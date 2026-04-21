@@ -121,6 +121,33 @@ describe('api-envelope.mjs', () => {
       expect(resp.headers.get('Retry-After')).toBe('60');
     });
 
+    it('apiRateLimited includes upgradeUrl in meta', async () => {
+      const resp = apiRateLimited(30);
+      const body = await parseBody(resp);
+      expect(body.ok).toBe(false);
+      expect(body.meta.code).toBe('RATE_LIMITED');
+      expect(body.meta.retryAfter).toBe(30);
+      expect(body.meta.upgradeUrl).toBe('/my/billing');
+    });
+
+    it('apiRateLimited accepts custom message and upgradeUrl via options', async () => {
+      const resp = apiRateLimited(120, null, {
+        message: 'Too many attempts.',
+        upgradeUrl: '/my/plan',
+      });
+      const body = await parseBody(resp);
+      expect(body.error).toBe('Too many attempts.');
+      expect(body.meta.upgradeUrl).toBe('/my/plan');
+      expect(resp.headers.get('Retry-After')).toBe('120');
+    });
+
+    it('apiRateLimited normalises non-finite retryAfter to 60', async () => {
+      const resp = apiRateLimited(NaN);
+      const body = await parseBody(resp);
+      expect(body.meta.retryAfter).toBe(60);
+      expect(resp.headers.get('Retry-After')).toBe('60');
+    });
+
     it('apiPaymentRequired returns 402 with upgradeUrl', async () => {
       const resp = apiPaymentRequired('Upgrade needed', '/billing');
       expect(resp.status).toBe(402);

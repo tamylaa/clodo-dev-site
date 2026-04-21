@@ -44,17 +44,17 @@ describe('Affiliate handler — open redirect prevention', () => {
 // ─── 2. XSS prevention in OAuth callback router ────────────────────────────
 
 describe('OAuth callback router — XSS prevention', () => {
-  it('uses JSON.stringify for returnUrl in <script> context', () => {
+  it('uses escapeJsString for returnUrl in <script> context', () => {
     const code = fs.readFileSync('src/oauth/oauth-callback-router.mjs', 'utf-8');
-    // Must use JSON.stringify(storedState.returnUrl) instead of '${storedState.returnUrl}'
-    expect(code).toContain("JSON.stringify(storedState.returnUrl || '/')");
+    // Must use escapeJsString(storedState.returnUrl) instead of raw interpolation
+    expect(code).toContain("escapeJsString(storedState.returnUrl || '/')");
     // Must NOT have raw string interpolation of returnUrl in JS
     expect(code).not.toMatch(/returnUrl: '\$\{storedState\.returnUrl/);
   });
 
-  it('uses JSON.stringify for provider in postMessage', () => {
+  it('uses escapeJsString for provider in postMessage', () => {
     const code = fs.readFileSync('src/oauth/oauth-callback-router.mjs', 'utf-8');
-    expect(code).toContain('JSON.stringify(provider)');
+    expect(code).toContain('escapeJsString(provider)');
     // Must NOT have raw '${provider}' in JS context
     expect(code).not.toMatch(/provider: '\$\{provider\}'/);
   });
@@ -149,9 +149,10 @@ describe('OAuth integration — returnUrl validation', () => {
     expect(code).toContain('parsedReturnUrl.origin === appOrigin');
   });
 
-  it('protects against </script> breakout in JSON.stringify', () => {
+  it('protects against </script> breakout via escapeJsString', () => {
     const code = fs.readFileSync('src/oauth/oauth-integration.mjs', 'utf-8');
-    expect(code).toContain(".replace(/<\\//g, '<\\\\/')");
+    // Must use escapeJsString for safe inline JS output (handles </script> breakout internally)
+    expect(code).toContain('escapeJsString(');
   });
 });
 

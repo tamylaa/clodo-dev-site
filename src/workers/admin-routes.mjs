@@ -26,17 +26,24 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
   const url = new URL(request.url);
   const method = request.method;
   const path = url.pathname;
-  const _kvGet = tenant ? (k, t) => tenant.kvGet(k, t) : (k, t) => env.KV_ANALYTICS.get(k, t);
-  const _kvPut = tenant
-    ? (k, v, o) => tenant.kvPut(k, v, o)
-    : (k, v, o) => env.KV_ANALYTICS.put(k, v, o);
-  const _kvDel = tenant ? (k) => tenant.kvDelete(k) : (k) => env.KV_ANALYTICS.delete(k);
-  const _histGet = tenant ? (k, t) => tenant.historyGet(k, t) : (k, t) => env.KV_HISTORY.get(k, t);
-  const _histPut = tenant
-    ? (k, v, o) => tenant.historyPut(k, v, o)
-    : (k, v, o) => env.KV_HISTORY.put(k, v, o);
-  const _histDel = tenant ? (k) => tenant.historyDelete(k) : (k) => env.KV_HISTORY.delete(k);
-  const _histList = tenant ? (o) => tenant.historyList(o) : (o) => env.KV_HISTORY.list(o);
+
+  // Fail closed: require tenant context for all data operations to prevent
+  // cross-tenant data leakage via unscoped KV reads/writes.
+  if (!tenant?.kvGet) {
+    logger.warn('[AdminRoutes] Rejecting request — tenant context missing (fail-closed)');
+    return new Response(
+      JSON.stringify({ error: 'Tenant context required for data operations' }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  const _kvGet = (k, t) => tenant.kvGet(k, t);
+  const _kvPut = (k, v, o) => tenant.kvPut(k, v, o);
+  const _kvDel = (k) => tenant.kvDelete(k);
+  const _histGet = (k, t) => tenant.historyGet(k, t);
+  const _histPut = (k, v, o) => tenant.historyPut(k, v, o);
+  const _histDel = (k) => tenant.historyDelete(k);
+  const _histList = (o) => tenant.historyList(o);
 
   // All data management routes require admin auth
   const token = request.headers.get('Authorization');

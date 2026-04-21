@@ -73,7 +73,7 @@ describe('captureGranularBaseline — edge cases', () => {
     const consolidated = { gsc: { queries: [], pages: [] } }
     await captureGranularBaseline(rec, consolidated, env)
 
-    const stored = await env.KV_HISTORY.get('baseline:rec-empty', 'json')
+    const stored = await env.KV_HISTORY.get('baseline:default:rec-empty', 'json')
     expect(stored).toBeTruthy()
     expect(stored.keywords).toEqual([])
     expect(stored.pages).toEqual([])
@@ -98,7 +98,7 @@ describe('captureGranularBaseline — edge cases', () => {
       }
     }
     await captureGranularBaseline(rec, consolidated, env)
-    const stored = await env.KV_HISTORY.get('baseline:rec-qds', 'json')
+    const stored = await env.KV_HISTORY.get('baseline:default:rec-qds', 'json')
     expect(stored.keywords).toHaveLength(1)
     expect(stored.keywords[0].query).toBe('seo tips')
   })
@@ -127,7 +127,7 @@ describe('captureGranularBaseline — edge cases', () => {
       }
     }
     await captureGranularBaseline(rec, consolidated, env)
-    const stored = await env.KV_HISTORY.get('baseline:rec-pages', 'json')
+    const stored = await env.KV_HISTORY.get('baseline:default:rec-pages', 'json')
     expect(stored.pages).toHaveLength(1)
     expect(stored.pages[0].page).toBe('https://example.com/blog')
     expect(stored.pages[0].clicks).toBe(30)
@@ -178,7 +178,7 @@ describe('runScheduledMeasurements — category thresholds', () => {
     }
 
     const env = makeEnv({
-      [`baseline:${recId}`]: JSON.stringify(baseline)
+      [`baseline:default:${recId}`]: JSON.stringify(baseline)
     })
 
     const data = {
@@ -201,7 +201,7 @@ describe('runScheduledMeasurements — category thresholds', () => {
     }
 
     await runScheduledMeasurements(data, env)
-    const impact = await env.KV_HISTORY.get(`impact-v2:impact-v2-${recId}-7d`, 'json')
+    const impact = await env.KV_HISTORY.get(`impact-v2:default:impact-v2-${recId}-7d`, 'json')
     return impact
   }
 
@@ -286,19 +286,19 @@ describe('getEffectivenessSummary — extended', () => {
     }
 
     const env = makeEnv({
-      'impact-v2:impact-v2-r1-7d': JSON.stringify({
+      'impact-v2:default:impact-v2-r1-7d': JSON.stringify({
         id: 'impact-v2-r1-7d', recommendationId: 'r1', category: 'content_optimization',
         priority: 'high', success: true, confidence: 0.8, title: 'Improved titles',
         narrative: '✅ "Improved titles" after 7d → +2 positions', measuredAt: daysAgoIso(7),
         summary: { avgPositionDelta: 2, totalClicksDelta: 10, avgCtrDelta: 0.01 }
       }),
-      'impact-v2:impact-v2-r2-7d': JSON.stringify({
+      'impact-v2:default:impact-v2-r2-7d': JSON.stringify({
         id: 'impact-v2-r2-7d', recommendationId: 'r2', category: 'technical_seo',
         priority: 'critical', success: false, confidence: 0.6, title: 'Fixed indexing',
         narrative: '⚠️ "Fixed indexing" after 7d → no change', measuredAt: daysAgoIso(8),
         summary: { avgPositionDelta: 0, totalClicksDelta: 0, avgCtrDelta: 0 }
       }),
-      'impact-v2:impact-v2-r3-14d': JSON.stringify({
+      'impact-v2:default:impact-v2-r3-14d': JSON.stringify({
         id: 'impact-v2-r3-14d', recommendationId: 'r3', category: 'content_optimization',
         priority: 'high', success: true, confidence: 0.9, title: 'Meta descriptions',
         narrative: '✅ "Meta descriptions" after 14d → +5 clicks', measuredAt: daysAgoIso(9),
@@ -364,7 +364,7 @@ describe('getRecommendationImpact — extended', () => {
       ]
     }
     const env = makeEnv({
-      'baseline:rec-1': JSON.stringify(baseline)
+      'baseline:default:rec-1': JSON.stringify(baseline)
     })
     const result = await getRecommendationImpact('rec-1', env)
     expect(result).toBeTruthy()

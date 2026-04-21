@@ -298,6 +298,12 @@ beforeEach(async () => {
     extractShopifyData: vi.fn(async () => ({ summary: {}, queries: [], pages: [] })),
   }));
 
+  vi.doMock('../../src/tenancy/site-tenant-resolution.mjs', () => ({
+    resolveTenantContextForSiteUrl: vi.fn(async (_env, _siteUrl, tenant) => tenant),
+    mirrorConsolidatedDataToTenant: vi.fn(async () => { }),
+    scheduleTenantAnalysisSync: vi.fn(async () => { }),
+  }));
+
   // Import SUT
   const mod = await import('../../src/workers/user-cockpit.mjs');
   handleUserCockpit = mod.handleUserCockpit;
@@ -1855,7 +1861,7 @@ describe('handleUserCockpit — precomputed cache', () => {
   it('uses precomputed when it is up to date', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
-    const precomputed = { aiRecs: [{ id: 'r1' }], pageSpeed: { score: 90 } };
+    const precomputed = { aiRecs: [{ id: 'r1' }], pageSpeed: { score: 90 }, insightsEngine: { insights: [] } };
     mockLoadPrecomputed.mockResolvedValue(precomputed);
 
     const env = makeEnv();

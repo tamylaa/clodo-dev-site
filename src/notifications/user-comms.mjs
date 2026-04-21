@@ -24,6 +24,7 @@ import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { buildEmailTemplateContext, resolveCommunications } from '../config/communications.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { hashEmail } from '../shared/pii-safe.mjs';
 
 // ─── Configuration ───────────────────────────────────────────────────
 
@@ -148,7 +149,12 @@ function applyCommunicationTemplate(template = {}, emailType, communications) {
 /** Check if user has opted out of a specific email type */
 async function isEmailOptedOut(env, email, emailType) {
   try {
-    const prefs = await env.KV_ANALYTICS.get(`email-prefs:${email}`, 'json');
+    const hashedKey = `email-prefs:${await hashEmail(email)}`;
+    let prefs = await env.KV_ANALYTICS.get(hashedKey, 'json');
+    // Backward compat: check legacy plaintext key
+    if (!prefs) {
+      prefs = await env.KV_ANALYTICS.get(`email-prefs:${email}`, 'json');
+    }
     if (!prefs) {
       return false;
     }
@@ -168,7 +174,8 @@ async function isEmailOptedOut(env, email, emailType) {
 
 /** Mark an email as sent to prevent duplicates */
 async function markEmailSent(env, email, emailType) {
-  const key = `email-sent:${email}:${emailType}`;
+  const hashed = await hashEmail(email);
+  const key = `email-sent:${hashed}:${emailType}`;
   await env.KV_ANALYTICS.put(
     key,
     JSON.stringify({
@@ -182,8 +189,12 @@ async function markEmailSent(env, email, emailType) {
 /** Check if this email was already sent */
 async function wasEmailSent(env, email, emailType) {
   try {
-    const val = await env.KV_ANALYTICS.get(`email-sent:${email}:${emailType}`);
-    return Boolean(val);
+    const hashed = await hashEmail(email);
+    const val = await env.KV_ANALYTICS.get(`email-sent:${hashed}:${emailType}`);
+    if (val) return true;
+    // Backward compat: check legacy plaintext key
+    const legacy = await env.KV_ANALYTICS.get(`email-sent:${email}:${emailType}`);
+    return Boolean(legacy);
   } catch {
     return false;
   }
@@ -253,7 +264,7 @@ export async function sendWelcomeEmail(env, email, { credits = 20, trialActivate
     console.log(`[UserComms] ✓ Welcome email sent to ${_maskEmail(email)}`);
     return { sent: true };
   } catch (err) {
-    console.error(`[UserComms] Welcome email failed for ${email}:`, err.message);
+    console.error(`[UserComms] Welcome email failed for ${_maskEmail(email)}:`, err.message);
     return { sent: false, reason: err.message };
   }
 }
@@ -338,7 +349,7 @@ export async function processLifecycleEmails(env, tenant = null) {
       await _checkReEngagement(env, config, email, baseUrl, communications, tenant);
     } catch (err) {
       errors.push({ email, error: err.message });
-      console.error(`[UserComms] Error processing ${email}:`, err.message);
+      console.error(`[UserComms] Error processing ${_maskEmail(email)}:`, err.message);
     }
   }
 
@@ -469,7 +480,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl, communications
     console.log(`[UserComms] ✓ ${stage.id} email sent to ${_maskEmail(email)}`);
     return { sent: true };
   } catch (err) {
-    console.error(`[UserComms] ${stage.id} email failed for ${email}:`, err.message);
+    console.error(`[UserComms] ${stage.id} email failed for ${_maskEmail(email)}:`, err.message);
     return { sent: false, reason: err.message };
   }
 }
@@ -526,7 +537,7 @@ async function _checkTrialExpiring(env, config, email, baseUrl, communications =
       break;
     }
   } catch (err) {
-    console.error(`[UserComms] Trial expiring check failed for ${email}:`, err.message);
+    console.error(`[UserComms] Trial expiring check failed for ${_maskEmail(email)}:`, err.message);
   }
 }
 
@@ -571,7 +582,7 @@ async function _checkPlanExpired(env, config, email, baseUrl, communications = n
     await markEmailSent(env, email, EMAIL_TYPES.plan_expired);
     console.log(`[UserComms] ✓ Plan expired email sent to ${_maskEmail(email)}`);
   } catch (err) {
-    console.error(`[UserComms] Plan expired check failed for ${email}:`, err.message);
+    console.error(`[UserComms] Plan expired check failed for ${_maskEmail(email)}:`, err.message);
   }
 }
 
@@ -617,7 +628,7 @@ async function _checkCreditLow(env, config, email, baseUrl, communications = nul
     await markEmailSent(env, email, EMAIL_TYPES.credit_low);
     console.log(`[UserComms] ✓ Credit low email sent to ${_maskEmail(email)}`);
   } catch (err) {
-    console.error(`[UserComms] Credit low check failed for ${email}:`, err.message);
+    console.error(`[UserComms] Credit low check failed for ${_maskEmail(email)}:`, err.message);
   }
 }
 
@@ -669,7 +680,7 @@ async function _checkReEngagement(env, config, email, baseUrl, communications = 
     await markEmailSent(env, email, EMAIL_TYPES.re_engagement);
     console.log(`[UserComms] ✓ Re-engagement email sent to ${_maskEmail(email)}`);
   } catch (err) {
-    console.error(`[UserComms] Re-engagement check failed for ${email}:`, err.message);
+    console.error(`[UserComms] Re-engagement check failed for ${_maskEmail(email)}:`, err.message);
   }
 }
 

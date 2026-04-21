@@ -20,8 +20,9 @@ import {
 } from '../config/recommendation-lifecycle.mjs';
 
 export class ActionTracker {
-  constructor(env) {
+  constructor(env, { tenant } = {}) {
     this.env = env;
+    this.tenant = tenant || null;
   }
 
   _buildMetricsFromConsolidated(consolidated) {
@@ -658,11 +659,16 @@ export class ActionTracker {
     try {
       let consolidated = null;
 
-      if (this.env.KV_ANALYTICS) {
+      // Prefer tenant-scoped read when available
+      if (this.tenant?.kvGet) {
+        consolidated = await this.tenant.kvGet('latest-consolidated', 'json');
+      } else if (this.env.KV_ANALYTICS) {
         consolidated = await this.env.KV_ANALYTICS.get('latest-consolidated', 'json');
       }
 
-      if (!consolidated && this.env.KV_HISTORY) {
+      if (!consolidated && this.tenant?.historyGet) {
+        consolidated = await this.tenant.historyGet('consolidated:latest', 'json');
+      } else if (!consolidated && this.env.KV_HISTORY) {
         consolidated = await this.env.KV_HISTORY.get('consolidated:latest', 'json');
       }
 
@@ -698,6 +704,6 @@ export class ActionTracker {
 /**
  * Create action tracker instance
  */
-export function createActionTracker(env) {
-  return new ActionTracker(env);
+export function createActionTracker(env, { tenant } = {}) {
+  return new ActionTracker(env, { tenant });
 }

@@ -55,8 +55,9 @@ export async function hashEmail(email) {
 export async function encryptPII(plaintext, encryptionKey) {
   if (!encryptionKey || !plaintext) {
     if (!encryptionKey && plaintext) {
-      console.warn(
-        '[PII] ENCRYPTION_KEY not set — storing PII as plaintext. Set the ENCRYPTION_KEY secret to enable encryption.'
+      console.error(
+        '[PII] CRITICAL: ENCRYPTION_KEY not set — PII will be stored as plaintext. ' +
+        'Set the ENCRYPTION_KEY secret immediately to prevent data exposure.'
       );
     }
     return plaintext || '';
@@ -77,8 +78,8 @@ export async function encryptPII(plaintext, encryptionKey) {
     const ctB64 = btoa(String.fromCharCode(...new Uint8Array(ciphertext)));
     return `enc:${ivB64}:${ctB64}`;
   } catch (err) {
-    console.error('[PII] Encryption failed, storing plaintext:', err.message);
-    return plaintext;
+    console.error('[PII] Encryption failed — returning redacted marker:', err.message);
+    return '[REDACTED:encryption-failed]';
   }
 }
 

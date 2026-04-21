@@ -189,7 +189,7 @@ function _extractDomainTokens(siteUrl) {
 }
 
 /** Common stop words that shouldn't count as domain keywords */
-const STOP_WORDS = new Set([
+const _STOP_WORDS = new Set([
   'the',
   'and',
   'for',

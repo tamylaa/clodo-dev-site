@@ -349,7 +349,7 @@ describe('User pipeline — OAuth + GSC fetch scenario', () => {
     expect(appState.sections.pulseAlertBanner).toBe('empty');
   });
 
-  it('should mark first visit when no weekly mission state', () => {
+  it('should keep users as first-visit without weekly mission state, even with search signals', () => {
     const raw = simulateUserPipelineInput();
     const { appState } = buildContracts(raw, { role: 'user', isAuthenticated: true });
     expect(appState.isFirstVisit).toBe(true);

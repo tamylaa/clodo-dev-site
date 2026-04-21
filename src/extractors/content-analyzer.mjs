@@ -100,8 +100,9 @@ async function analyzeSinglePage(url, { timeout, userAgent }) {
     const html = await response.text();
     const finalUrl = response.url; // After redirects
     const xRobotsTag = response.headers.get('x-robots-tag') || null;
+    const lastModifiedHeader = response.headers.get('last-modified') || null;
 
-    const elements = extractSEOElements(html, url, xRobotsTag);
+    const elements = extractSEOElements(html, url, xRobotsTag, lastModifiedHeader);
     const issues = detectSEOIssues(elements, url, finalUrl !== url ? finalUrl : undefined);
     const suggestions = generateSpecificSuggestions(elements, issues, url);
 
@@ -205,7 +206,7 @@ function countSyllables(word) {
  * @param {string} url - Page URL (for resolving relative links)
  * @returns {SEOElements}
  */
-function extractSEOElements(html, url, xRobotsTag = null) {
+function extractSEOElements(html, url, xRobotsTag = null, lastModifiedHeader = null) {
   const elements = {};
 
   // ── Title ─────────────────────────────────────────────────────────
@@ -420,6 +421,21 @@ function extractSEOElements(html, url, xRobotsTag = null) {
     }
   }
 
+  // ── Image Detail Extraction (per-image alt + src for image SEO) ───
+  elements.imageDetails = [];
+  for (const img of imgMatches) {
+    const altMatch2 = img.match(/alt=["']([^"']*)["']/i);
+    const srcMatch = img.match(/src=["']([^"']+)["']/i);
+    const alt = altMatch2?.[1]?.trim() || '';
+    elements.imageDetails.push({
+      src: srcMatch?.[1] || null,
+      alt: alt || null,
+      hasAlt: alt.length > 0,
+    });
+  }
+  elements.altCoveragePct =
+    elements.totalImages > 0 ? elements.imagesWithAlt / elements.totalImages : 1;
+
   // ── Internal / External Links ─────────────────────────────────────
   const linkMatches = html.match(/<a[^>]+href=["']([^"'#]+)["'][^>]*>/gi) || [];
   const urlObj = safeURL(url);
@@ -479,6 +495,11 @@ function extractSEOElements(html, url, xRobotsTag = null) {
   elements.dateModified = articleModifiedMatch?.[1] || jsonLdModifiedMatch?.[1] || null;
   elements.datePublished = articlePublishedMatch?.[1] || jsonLdPublishedMatch?.[1] || null;
   elements.hasDateMarkup = Boolean(elements.dateModified || elements.datePublished);
+
+  // ── Last-Modified HTTP Header ─────────────────────────────────────
+  elements.lastModifiedHeader = lastModifiedHeader;
+  elements.lastModifiedBest =
+    elements.dateModified || lastModifiedHeader || elements.datePublished || null;
 
   // ── Viewport Meta ─────────────────────────────────────────────────
   elements.hasViewport = Boolean(extractMetaContent(html, 'viewport'));

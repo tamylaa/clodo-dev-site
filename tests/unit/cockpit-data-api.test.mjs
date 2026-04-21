@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const oauthMocks = vi.hoisted(() => ({
+  getAccessToken: vi.fn(async () => 'mock-access-token'),
+}));
+
 // ── Mock dependencies ────────────────────────────────────────────────────
 vi.mock('../../src/workers/session.mjs', () => ({
   getSessionUser: vi.fn(async () => null),
@@ -19,7 +23,7 @@ vi.mock('../../src/validation/schemas.mjs', () => ({
 vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   OAuthIntegration: class MockOAuthIntegration {
     constructor() { }
-    async getAccessToken() { return 'mock-access-token'; }
+    async getAccessToken() { return oauthMocks.getAccessToken(); }
   },
 }));
 
@@ -93,6 +97,7 @@ describe('cockpit-data-api.mjs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getSessionUser.mockResolvedValue(null);
+    oauthMocks.getAccessToken.mockImplementation(async () => 'mock-access-token');
     tenant.withSiteId.mockClear();
     // Mock global fetch for _resolveDefaultSite
     global.fetch = vi.fn(async () => new Response(JSON.stringify({
@@ -106,6 +111,18 @@ describe('cockpit-data-api.mjs', () => {
       expect(resp.status).toBe(401);
       const body = await resp.json();
       expect(body.error).toContain('Not authenticated');
+    });
+
+    it('returns 403 when access-token lookup throws', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      oauthMocks.getAccessToken.mockRejectedValueOnce(
+        new Error('[TokenManager] Missing or invalid encryptedTokens field')
+      );
+
+      const resp = await handleCockpitDataAPI(makeRequest(), makeEnv(), tenant);
+      expect(resp.status).toBe(403);
+      const body = await resp.json();
+      expect(body.error).toBe('GSC not connected');
     });
   });
 
@@ -319,7 +336,7 @@ describe('cockpit-data-api.mjs', () => {
       getSessionUser.mockResolvedValue({ email: 'user@test.com' });
       const env = makeEnv();
       env.KV_ANALYTICS.get.mockImplementation(async (key) => {
-        if (key.includes('latest-ai-result')) return { response: 'AI says hello' };
+        if (key.includes('latest-ai-result')) return { response: '1. Improve title tags\n2. Add internal links' };
         if (key.includes('latest-trends')) return { trend: 'up' };
         return null;
       });
@@ -335,7 +352,12 @@ describe('cockpit-data-api.mjs', () => {
       expect(body).toHaveProperty('aiResult');
       expect(body).toHaveProperty('trends');
       expect(body).toHaveProperty('meta');
+      expect(body).toHaveProperty('ranked');
+      expect(body).toHaveProperty('appState');
+      expect(body).toHaveProperty('materialization');
       expect(body.meta.siteDomain).toBe('example.com');
+      expect(Array.isArray(body.ranked)).toBe(true);
+      expect(body.materialization.schemaVersion).toBe('cockpit-materialized-v1');
     });
   });
 

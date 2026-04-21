@@ -194,6 +194,96 @@ describe('OAuthTokenManager', () => {
     const status = await manager.getTokenStatus();
     expect(status).toBeDefined();
   });
+
+  it('should normalize snake_case legacy tokens in getTokenStatus()', async () => {
+    // Simulate legacy snake_case token written directly to KV (bypassing encryption)
+    const legacyTokenData = {
+      access_token: 'legacy-access-123',
+      refresh_token: 'legacy-refresh-456',
+      expiry_date: Date.now() + 3600000,
+      token_type: 'Bearer',
+      scope: 'https://www.googleapis.com/auth/webmasters.readonly',
+      userId: 'user@test.com',
+      connectedAt: new Date().toISOString(),
+    };
+
+    await mockEnv.KV_ANALYTICS.put(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      JSON.stringify(legacyTokenData)
+    );
+
+    const status = await manager.getTokenStatus();
+
+    // After normalization, status should be connected and have canonical fields
+    expect(status.connected).toBe(true);
+    expect(status.userId).toBe('user@test.com');
+    expect(status.refreshFailures).toBe(0);
+
+    // Verify KV was updated with normalized encrypted format
+    const normalizedData = await mockEnv.KV_ANALYTICS.get(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      'json'
+    );
+    expect(normalizedData.encryptedTokens).toBeDefined();
+    expect(typeof normalizedData.encryptedTokens).toBe('string');
+    expect(normalizedData.refresh_token).toBeUndefined();
+    expect(normalizedData.access_token).toBeUndefined();
+  });
+
+  it('should normalize camelCase legacy tokens in getTokenStatus()', async () => {
+    const legacyTokenData = {
+      accessToken: 'legacy-access-camel',
+      refreshToken: 'legacy-refresh-camel',
+      expiresAt: Date.now() + 3600000,
+      scope: 'https://www.googleapis.com/auth/webmasters.readonly',
+      userId: 'user@test.com',
+      connectedAt: new Date().toISOString(),
+    };
+
+    await mockEnv.KV_ANALYTICS.put(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      JSON.stringify(legacyTokenData)
+    );
+
+    const status = await manager.getTokenStatus();
+
+    expect(status.connected).toBe(true);
+    expect(status.userId).toBe('user@test.com');
+
+    const normalizedData = await mockEnv.KV_ANALYTICS.get(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      'json'
+    );
+    expect(normalizedData.encryptedTokens).toBeDefined();
+    expect(normalizedData.refreshToken).toBeUndefined();
+    expect(normalizedData.accessToken).toBeUndefined();
+  });
+
+  it('should pass through already-encrypted tokens in getTokenStatus()', async () => {
+    await manager.storeTokens({
+      accessToken: 'access-encrypted',
+      refreshToken: 'refresh-encrypted',
+      expiresIn: 3600
+    });
+
+    const beforeData = await mockEnv.KV_ANALYTICS.get(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      'json'
+    );
+    const encryptedBefore = beforeData.encryptedTokens;
+
+    const status = await manager.getTokenStatus();
+
+    expect(status.connected).toBe(true);
+
+    const afterData = await mockEnv.KV_ANALYTICS.get(
+      `${mockTenant.siteId}:oauth:gsc:tokens`,
+      'json'
+    );
+
+    // Encrypted tokens should not be re-written (pass-through)
+    expect(afterData.encryptedTokens).toBe(encryptedBefore);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────

@@ -813,7 +813,11 @@ async function checkSubscriptionStatus(env, email) {
   if (sub.expiresAt) {
     const expiry = new Date(sub.expiresAt);
     const now = new Date();
-    if (expiry <= now) {
+    const GRACE_PERIOD_DAYS = 7;
+    const graceEnd = new Date(expiry.getTime() + GRACE_PERIOD_DAYS * TTL_MS.ONE_DAY);
+    const inGracePeriod = expiry <= now && now < graceEnd;
+
+    if (now >= graceEnd) {
       // Emit user.churned once per expiry (dedup via KV flag)
       try {
         const churnKey = `churned-emitted:${email}`;
@@ -846,6 +850,22 @@ async function checkSubscriptionStatus(env, email) {
         credits,
       };
     }
+
+    if (inGracePeriod) {
+      const graceDaysLeft = Math.ceil((graceEnd.getTime() - now.getTime()) / TTL_MS.ONE_DAY);
+      return {
+        active: true,
+        plan: sub.plan,
+        period: sub.period,
+        subscription: { ...sub, status: 'grace_period' },
+        gracePeriod: true,
+        graceDaysLeft,
+        expiresAt: sub.expiresAt,
+        graceEndsAt: graceEnd.toISOString(),
+        credits,
+      };
+    }
+
     const remainingDays = Math.ceil((expiry.getTime() - now.getTime()) / TTL_MS.ONE_DAY);
     return {
       active: true,

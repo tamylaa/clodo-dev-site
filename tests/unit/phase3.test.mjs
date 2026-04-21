@@ -223,13 +223,12 @@ describe('P3.1 — Guided Tour Module', () => {
     expect(code.length).toBeGreaterThan(500);
   });
 
-  it('guided tour JS includes all 4 tab targets', async () => {
+  it('guided tour JS includes all 3 tab targets', async () => {
     const { getGuidedTourCode } = await import('../../src/visualization/cockpit/modules/guided-tour.mjs');
     const code = getGuidedTourCode();
     expect(code).toContain('#tab-pulse');
     expect(code).toContain('#tab-action');
     expect(code).toContain('#tab-explore');
-    expect(code).toContain('#tab-ai');
   });
 
   it('guided tour JS checks authContext for demo detection', async () => {

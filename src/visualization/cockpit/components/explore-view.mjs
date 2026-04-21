@@ -1622,7 +1622,7 @@ function buildPageDashboard(pageData, consolidatedData) {
         })
         .join(', ');
 
-      return `<div class="page-card" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}">
+      return `<div class="page-card" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}" onclick="if(event.target.tagName!=='A')openPageDetail('${esc(url)}')" style="cursor:pointer">
       <div class="page-card-header">
         <a class="page-card-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(path)}</a>
         <span class="page-health-dot ${esc(normalizedHealth)}" title="${esc(normalizedHealth)} health"></span>

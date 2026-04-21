@@ -102,6 +102,9 @@ export function isPrecomputedCompatible(precomputed, options = {}) {
   }
 
   const meta = precomputed[COCKPIT_CACHE.PRECOMPUTE_META_FIELD];
+  if (!meta || meta.schemaVersion !== COCKPIT_CACHE.PRECOMPUTE_SCHEMA_VERSION) {
+    return false;
+  }
   const expectedVariant = options.variantKey || null;
 
   if (expectedVariant) {

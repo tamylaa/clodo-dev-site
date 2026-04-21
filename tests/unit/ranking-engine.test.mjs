@@ -349,6 +349,26 @@ describe('Unified Priority Scoring System', () => {
       expect(result[0].effortTime).toBe('45 min')
     })
 
+    it('derives fallback actions and outcome from sparse AI recommendation schema', () => {
+      const rec = {
+        id: 'ai-sparse',
+        title: 'Improve low CTR pages',
+        priority: 'medium',
+        complexity: 'medium',
+        explanation: 'Audit low CTR pages. Rewrite title tags to match intent. Add clearer benefit-driven descriptions.',
+        projectedOutcome: 'Improve CTR on low-ranking pages',
+        projectedImpact: { estimatedClickIncrease: 12 },
+      }
+
+      const result = rankPriorities([], [rec], recStatusMap)
+      const ranked = result.find((r) => r.id === 'ai-sparse')
+
+      expect(ranked).toBeDefined()
+      expect(Array.isArray(ranked.actions)).toBe(true)
+      expect(ranked.actions.length).toBeGreaterThan(0)
+      expect(ranked.expectedOutcome).toBe('Improve CTR on low-ranking pages')
+    })
+
     it('attaches mode metadata and capability scores to ranked items', () => {
       const rec = {
         id: 'ai-mode-meta',

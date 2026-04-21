@@ -4,6 +4,42 @@
 
 export function getNavigationCode() {
   return `
+  function normalizeViewToken(raw) {
+    var token = String(raw || '').replace(/^#/, '').trim().toLowerCase();
+    if (!token) {
+      return null;
+    }
+    if (token.indexOf('view-') === 0) {
+      token = token.slice(5);
+    }
+
+    if (token === 'overview') {
+      return 'pulse';
+    }
+    if (token === 'work') {
+      return 'action';
+    }
+    if (token === 'deep-dive' || token === 'deepdive') {
+      return 'explore';
+    }
+
+    if (['pulse', 'action', 'explore', 'ai', 'growth', 'agent'].indexOf(token) >= 0) {
+      return token;
+    }
+    return null;
+  }
+
+  function applyHashView() {
+    var view = normalizeViewToken(window.location.hash);
+    if (!view || !window.switchView) {
+      return false;
+    }
+    window.__suppressHashSync = true;
+    window.switchView(view);
+    window.__suppressHashSync = false;
+    return true;
+  }
+
   window.switchView = function(view, section) {
     // Support both switchView('tab') and switchView('tab', 'section')
     document.querySelectorAll('.view').forEach(function(v) {
@@ -22,14 +58,32 @@ export function getNavigationCode() {
       t.setAttribute('aria-selected', 'true');
     });
 
-    // Dismiss notification dot when Action tab is clicked
+    // ── 3-Mode merged views ──────────────────────────────────────
+    // Work mode = action + agent (show companion agent view)
+    if (view === 'action') {
+      var agentView = document.getElementById('view-agent');
+      if (agentView) { agentView.classList.add('active'); agentView.removeAttribute('aria-hidden'); }
+    }
+    // Deep Dive mode = explore + ai + growth (show companion views)
+    if (view === 'explore') {
+      ['view-ai', 'view-growth'].forEach(function(id) {
+        var comp = document.getElementById(id);
+        if (comp) { comp.classList.add('active'); comp.removeAttribute('aria-hidden'); }
+      });
+    }
+
+    // Dismiss notification dot when Work tab is clicked
     if (view === 'action') {
       dismissActionNotification();
       // Lazy-load AI learning panel
       if (window._loadAILearningOnce) window._loadAILearningOnce();
+      // Lazy-load agent data (merged into Work mode)
+      if (!window.__agentLoaded) {
+        window._loadAgentData && window._loadAgentData();
+      }
     }
 
-    // Lazy-load explore charts
+    // Lazy-load explore charts (Deep Dive mode)
     if (view === 'explore') {
       if (!window.__exploreLoaded) {
         renderExploreCharts();
@@ -41,27 +95,40 @@ export function getNavigationCode() {
           window.__lastExploreDataHash = currentDataHash;
         }
       }
+      // Lazy-load AI data (merged into Deep Dive mode)
+      if (!window.__aiDataLoaded) {
+        loadForecasts();
+        window.loadContentRewrites && window.loadContentRewrites();
+        window.__aiDataLoaded = true;
+      }
+      // Initialize AI chat on first Deep Dive visit
+      if (!window.__aiChatInitialized) {
+        initializeAIChat();
+        window.__aiChatInitialized = true;
+      }
+      // Load growth plan (merged into Deep Dive mode)
+      if (!window.__growthLoaded) {
+        window.loadGrowthPlan && window.loadGrowthPlan();
+        window.__growthLoaded = true;
+      }
     }
 
-    // Load existing AI data on first AI tab visit (don't auto-generate)
+    // Legacy: support direct switchView('ai'/'growth'/'agent') calls from cross-tab navigation
     if (view === 'ai' && !window.__aiDataLoaded) {
-      // Load existing forecasts from cache (no API call)
       loadForecasts();
-      // Load existing content rewrites from cache (no API call)
       window.loadContentRewrites && window.loadContentRewrites();
       window.__aiDataLoaded = true;
     }
-
-    // Initialize AI chat with proactive message on first AI tab visit
     if (view === 'ai' && !window.__aiChatInitialized) {
       initializeAIChat();
       window.__aiChatInitialized = true;
     }
-
-    // Load stored growth plan on first Growth tab visit (client-side only)
     if (view === 'growth' && !window.__growthLoaded) {
       window.loadGrowthPlan && window.loadGrowthPlan();
       window.__growthLoaded = true;
+    }
+    if (view === 'agent' && !window.__agentLoaded) {
+      window._loadAgentData && window._loadAgentData();
     }
 
     // Handle section scrolling after view switch
@@ -74,6 +141,14 @@ export function getNavigationCode() {
       var queuedCrossTabContext = window.__crossTabContext;
       setTimeout(function() { _applyCrossTabContext(queuedCrossTabContext); }, 200);
       window.__crossTabContext = null;
+    }
+
+    // Keep URL hash in sync so links can deep-link reliably.
+    if (!window.__suppressHashSync) {
+      var nextHash = '#view-' + view;
+      if (window.location.hash !== nextHash) {
+        history.replaceState(null, '', nextHash);
+      }
     }
   };
 
@@ -267,7 +342,7 @@ export function getNavigationCode() {
   // ATTACH EVENT LISTENERS TO NAV TABS
   // ══════════════════════════════════════════════════════════════
 
-  document.addEventListener('DOMContentLoaded', function() {
+  function bindNavigationEvents() {
     const navButtons = document.querySelectorAll('.nav-tab');
     navButtons.forEach(function(button) {
       button.addEventListener('click', function(e) {
@@ -284,6 +359,22 @@ export function getNavigationCode() {
     setTimeout(function() {
       window.updateActionNotification && window.updateActionNotification();
     }, 100);
-  });
+
+    // Apply URL hash on first load (e.g. #view-action), falling back to Overview.
+    setTimeout(function() {
+      applyHashView();
+    }, 0);
+
+    // Keep view and hash bi-directionally in sync for browser navigation/share links.
+    window.addEventListener('hashchange', function() {
+      applyHashView();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindNavigationEvents, { once: true });
+  } else {
+    bindNavigationEvents();
+  }
 `;
 }

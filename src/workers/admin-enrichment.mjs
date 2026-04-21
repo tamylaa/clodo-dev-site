@@ -20,9 +20,13 @@
 import { isServiceBindingOrAdmin } from './middleware.mjs';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { PAGESPEED_API } from '../config/api-constants.mjs';
+import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
+import { repairUserScopedTokenFromLegacy } from '../oauth/user-token-repair.mjs';
+import { userSiteId } from './session.mjs';
+import { fetchGSCData } from './gsc-fetcher.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-enrichment' });
 
@@ -33,23 +37,39 @@ function _extractRecommendations(text) {
   }
   const recs = [];
   const lines = text.split('\n');
+  const pushRecommendation = (raw) => {
+    const cleaned = String(raw || '').replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+    if (cleaned.length <= 10 || cleaned.length >= 500) {
+      return;
+    }
+    const title = cleaned
+      .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
+      .replace(/\s*[-–—]\s*$/, '')
+      .trim();
+    recs.push({
+      id: `ai-rec-${recs.length + 1}`,
+      title: title.length > 120 ? title.slice(0, 117) + '…' : title,
+      explanation: cleaned,
+      priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
+      complexity: 'medium',
+      timeToImplement: '30-60 min',
+    });
+  };
+
   for (const line of lines) {
     const trimmed = line.trim();
     if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
-      const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
-      const title = cleaned
-        .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
-        .replace(/\s*[-–—]\s*$/, '')
-        .trim();
-      if (cleaned.length > 10 && cleaned.length < 500) {
-        recs.push({
-          id: `ai-rec-${recs.length + 1}`,
-          title: title.length > 120 ? title.slice(0, 117) + '…' : title,
-          explanation: cleaned,
-          priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
-          complexity: 'medium',
-          timeToImplement: '30-60 min',
-        });
+      pushRecommendation(trimmed);
+    }
+  }
+
+  if (recs.length === 0) {
+    const compact = text.replace(/\s+/g, ' ').trim();
+    const inlineMatches = compact.match(/\d+[.)]\s*[^]+?(?=(?:\s+\d+[.)]\s*)|$)/g) || [];
+    for (const chunk of inlineMatches) {
+      pushRecommendation(chunk);
+      if (recs.length >= 10) {
+        break;
       }
     }
   }
@@ -96,8 +116,9 @@ export async function handleAdminEnrich(c) {
   };
   const userKvPrefix = `user:${email}`;
 
-  // ── 1. AI Welcome Enrichment ────────────────────────────────────────────
+  // 1. AI Welcome Enrichment
   try {
+
     const { logPlatformApiUsage } = await import('../database/platform-api-tracker.mjs');
     const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
     const aiEngine = createAiEngineClient(env);
@@ -161,7 +182,7 @@ export async function handleAdminEnrich(c) {
     results.errors.push('AI: enrichment failed');
   }
 
-  // ── 2. PageSpeed Insights ──────────────────────────────────────────────
+  // 2. PageSpeed Insights
   try {
     if (!env.PAGESPEED_API_KEY) {
       results.pagespeed = { skipped: true, reason: 'PAGESPEED_API_KEY not set' };
@@ -234,4 +255,273 @@ export async function handleAdminEnrich(c) {
 
   const allOk = results.ai?.success && results.pagespeed?.success;
   return c.json(results, allOk ? 200 : 207);
+}
+
+function _isObject(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+function _arr(v) {
+  return Array.isArray(v) ? v : [];
+}
+
+function _count(v) {
+  return _arr(v).length;
+}
+
+function _normalizeGscSites(entries) {
+  return _arr(entries)
+    .filter((site) => site?.siteUrl && site.permissionLevel !== 'siteUnverifiedUser')
+    .map((site) => ({
+      siteUrl: site.siteUrl,
+      permissionLevel: site.permissionLevel || null,
+      domain: String(site.siteUrl).replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
+    }));
+}
+
+function _summarizeConsolidated(raw) {
+  const data = _isObject(raw?.data) ? raw.data : _isObject(raw) ? raw : null;
+  const summary = data?.summary || data?.gscSummary || null;
+  const gsc = data?.gsc || null;
+  return {
+    present: Boolean(raw),
+    dataPresent: Boolean(data),
+    summaryPresent: Boolean(summary),
+    queriesCount: _count(gsc?.queries || data?.queries || data?.topQueries),
+    pagesCount: _count(gsc?.pages || data?.pages || data?.topPages),
+    dailyTotalsCount: _count(gsc?.dailyTotals || data?.dailyTotals),
+    queryPagePairs: _count(gsc?.queryPageMap || data?.queryPageMap),
+    gscMeta: _isObject(gsc?._meta)
+      ? {
+        complete: gsc._meta.complete !== false,
+        missingDimensions: _arr(gsc._meta.missingDimensions),
+        fetchedAt: gsc._meta.fetchedAt || null,
+      }
+      : null,
+  };
+}
+
+function _buildVariantCoverage(availableSites, hintDomain = '') {
+  const normalizedHint = String(hintDomain || '').replace(/^www\./, '').toLowerCase();
+  const siteUrls = new Set(_arr(availableSites).map((s) => String(s.siteUrl || '').toLowerCase()));
+  const hasDomainProperty = siteUrls.has(`sc-domain:${normalizedHint}`);
+  const hasHttpsRoot = siteUrls.has(`https://${normalizedHint}/`) || siteUrls.has(`https://${normalizedHint}`);
+  const hasHttpsWww =
+    siteUrls.has(`https://www.${normalizedHint}/`) || siteUrls.has(`https://www.${normalizedHint}`);
+  const hasHttpRoot = siteUrls.has(`http://${normalizedHint}/`) || siteUrls.has(`http://${normalizedHint}`);
+  const hasHttpWww =
+    siteUrls.has(`http://www.${normalizedHint}/`) || siteUrls.has(`http://www.${normalizedHint}`);
+  return {
+    domain: normalizedHint || null,
+    hasDomainProperty,
+    hasHttpsRoot,
+    hasHttpsWww,
+    hasHttpRoot,
+    hasHttpWww,
+  };
+}
+
+export async function handleAdminMyDiagnostic(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  const env = c.env;
+  const tenant = c.get('tenant');
+  let body = null;
+  try {
+    body = await c.req.json();
+  } catch {
+    body = null;
+  }
+
+  const email = String(body?.email || '').trim();
+  if (!email || !email.includes('@')) {
+    return c.json({ error: 'email is required' }, 400);
+  }
+
+  const requestedSiteUrl = String(body?.siteUrl || '').trim() || null;
+  const forceRefresh = body?.forceRefresh === true || body?.forceRefresh === 'true';
+  const switchSite = body?.switchSite === true || body?.switchSite === 'true';
+  const daysRaw = parseInt(String(body?.days || '90'), 10);
+  const days = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 7), 365) : 90;
+
+  const userKvPrefix = `user:${email}`;
+  const consolidatedKey = `${userKvPrefix}:latest-consolidated`;
+  const selectedSiteKey = `${userKvPrefix}:selected-site`;
+  const availableSitesKey = `${userKvPrefix}:available-sites`;
+  const userTokenKey = `${userKvPrefix}:oauth:gsc:tokens`;
+  const legacyTokenKey = `${tenant?.siteId}:oauth:gsc:tokens`;
+
+  const selectedBefore = await env.KV_ANALYTICS.get(selectedSiteKey).catch(() => null);
+  const cachedAvailableSites = await env.KV_ANALYTICS.get(availableSitesKey, 'json').catch(() => null);
+  const userTokenRaw = await env.KV_ANALYTICS.get(userTokenKey).catch(() => null);
+  const legacyTokenRaw = await env.KV_ANALYTICS.get(legacyTokenKey).catch(() => null);
+  let userTokenShape = null;
+  if (userTokenRaw) {
+    try {
+      const parsed = JSON.parse(userTokenRaw);
+      const nestedTokens = parsed?.tokens;
+      userTokenShape = {
+        topLevelKeys: Object.keys(parsed || {}),
+        encryptedTokensType: typeof parsed?.encryptedTokens,
+        tokensType: typeof nestedTokens,
+        nestedTokenKeys:
+          nestedTokens && typeof nestedTokens === 'object' ? Object.keys(nestedTokens) : [],
+      };
+    } catch {
+      userTokenShape = {
+        parseError: true,
+        rawPrefix: String(userTokenRaw).slice(0, 32),
+      };
+    }
+  }
+
+  const userTenant = tenant?.withSiteId ? tenant.withSiteId(userSiteId(email)) : tenant;
+  const oauth = new OAuthIntegration(env, userTenant);
+  let accessToken = null;
+  let accessTokenError = null;
+  let repairAttempted = false;
+  let repairResult = { repaired: false, reason: 'not_attempted' };
+  try {
+    accessToken = await oauth.getAccessToken('gsc');
+  } catch (err) {
+    accessTokenError = err?.message || 'unknown_error';
+  }
+
+  if (!accessToken) {
+    repairAttempted = true;
+    repairResult = await repairUserScopedTokenFromLegacy(env, {
+      tenantSiteId: tenant?.siteId,
+      email,
+      provider: 'gsc',
+    }).catch(() => ({ repaired: false, reason: 'repair_failed' }));
+
+    if (repairResult.repaired) {
+      try {
+        accessToken = await oauth.getAccessToken('gsc');
+      } catch (retryErr) {
+        accessTokenError = retryErr?.message || accessTokenError || 'retry_failed';
+      }
+    }
+  }
+
+  const tokenStatus = await oauth.getStatus('gsc').catch(() => ({ connected: false }));
+
+  let availableSites = [];
+  let availableSitesSource = 'none';
+  if (accessToken) {
+    try {
+      const resp = await fetch(GSC_API.BASE_URL, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        availableSites = _normalizeGscSites(data?.siteEntry || []);
+        availableSitesSource = 'live-gsc';
+      }
+    } catch {
+      availableSites = [];
+    }
+  }
+
+  if (availableSites.length === 0 && Array.isArray(cachedAvailableSites)) {
+    availableSites = _normalizeGscSites(cachedAvailableSites);
+    if (availableSites.length > 0) {
+      availableSitesSource = 'cached-kv';
+    }
+  }
+
+  if (availableSites.length > 0) {
+    await env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(availableSites), {
+      expirationTtl: TTL.OAUTH_TOKEN,
+    }).catch(() => { });
+  }
+
+  let selectedResolved = requestedSiteUrl || selectedBefore || null;
+  if (!selectedResolved && availableSites.length === 1) {
+    selectedResolved = availableSites[0].siteUrl;
+  }
+
+  if (switchSite && selectedResolved) {
+    await env.KV_ANALYTICS.put(selectedSiteKey, selectedResolved, {
+      expirationTtl: TTL.OAUTH_TOKEN,
+    }).catch(() => { });
+  }
+
+  const beforeRaw = await env.KV_ANALYTICS.get(consolidatedKey, 'json').catch(() => null);
+  const beforeSummary = _summarizeConsolidated(beforeRaw);
+
+  let refreshTriggered = false;
+  let refreshError = null;
+  if (forceRefresh && accessToken && selectedResolved) {
+    try {
+      const consolidatedData = await fetchGSCData(selectedResolved, accessToken, days, env);
+      await env.KV_ANALYTICS.put(
+        consolidatedKey,
+        JSON.stringify({
+          data: consolidatedData,
+          cachedAt: Date.now(),
+          siteUrl: selectedResolved,
+          days,
+        }),
+        { expirationTtl: TTL.CONSOLIDATED_DATA }
+      );
+      refreshTriggered = true;
+    } catch (err) {
+      refreshError = err?.message || 'refresh failed';
+    }
+  }
+
+  const afterRaw = await env.KV_ANALYTICS.get(consolidatedKey, 'json').catch(() => null);
+  const afterSummary = _summarizeConsolidated(afterRaw);
+
+  const domainHint = (selectedResolved || selectedBefore || env.SITE_URL || '')
+    .replace(/^(sc-domain:|https?:\/\/)/, '')
+    .replace(/^www\./, '')
+    .replace(/\/$/, '');
+
+  return c.json({
+    email,
+    checkedAt: new Date().toISOString(),
+    auth: {
+      hasAccessToken: Boolean(accessToken),
+      accessTokenError,
+      tokenDiagnostics: {
+        userTokenKey,
+        userTokenPresent: Boolean(userTokenRaw),
+        userTokenShape,
+        legacyTokenKey,
+        legacyTokenPresent: Boolean(legacyTokenRaw),
+        repairAttempted,
+        repairResult,
+        tokenStatus,
+      },
+      authBypassSupported: false,
+    },
+    siteSelection: {
+      selectedBefore,
+      selectedResolved,
+      switched: Boolean(switchSite && selectedResolved),
+      availableSitesCount: availableSites.length,
+      availableSitesSource,
+      availableSites,
+      variantCoverage: _buildVariantCoverage(availableSites, domainHint),
+    },
+    refresh: {
+      requested: forceRefresh,
+      triggered: refreshTriggered,
+      days,
+      error: refreshError,
+    },
+    counters: {
+      before: beforeSummary,
+      after: afterSummary,
+      delta: {
+        queries: afterSummary.queriesCount - beforeSummary.queriesCount,
+        pages: afterSummary.pagesCount - beforeSummary.pagesCount,
+        dailyTotals: afterSummary.dailyTotalsCount - beforeSummary.dailyTotalsCount,
+      },
+    },
+  });
 }

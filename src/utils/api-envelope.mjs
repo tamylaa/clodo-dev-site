@@ -195,11 +195,18 @@ export function apiNotFound(message = 'Not found', request) {
 }
 
 /** 429 Rate Limited */
-export function apiRateLimited(retryAfter, request) {
-  return apiError(`Rate limited — try again in ${retryAfter} seconds`, 429, request, {
-    code: 'RATE_LIMITED',
-    retryAfter,
-  });
+export function apiRateLimited(retryAfter, request, options = {}) {
+  const retrySeconds = Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : 60;
+  return apiError(
+    options.message || `Rate limited — try again in ${retrySeconds} seconds`,
+    429,
+    request,
+    {
+      code: 'RATE_LIMITED',
+      retryAfter: retrySeconds,
+      upgradeUrl: options.upgradeUrl || '/my/billing',
+    }
+  );
 }
 
 /** 402 Payment Required */

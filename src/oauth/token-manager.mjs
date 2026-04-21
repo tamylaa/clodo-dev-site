@@ -147,7 +147,9 @@ export class TokenManager {
     const { autoRefresh = true, oauthConfig } = options;
 
     try {
-      const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
+      const rawTokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
+
+      const tokenData = await this._normalizeTokenData(rawTokenData);
 
       if (!tokenData) {
         throw new Error(`[TokenManager] No tokens found for ${this.siteId}/${this.provider}`);
@@ -175,10 +177,10 @@ export class TokenManager {
       /** @type {number} Raw threshold in ms before clamping */
       const rawThreshold = tokenData.expiresAt
         ? (tokenData.expiresAt -
-            (tokenData.connectedAt
-              ? Date.parse(tokenData.connectedAt)
-              : tokenData.expiresAt - TTL_MS.ONE_HOUR)) *
-          0.1
+          (tokenData.connectedAt
+            ? Date.parse(tokenData.connectedAt)
+            : tokenData.expiresAt - TTL_MS.ONE_HOUR)) *
+        0.1
         : TOKEN_DEFAULTS.RENEWAL_BUFFER_MS;
       const renewalThreshold = Math.min(Math.max(rawThreshold, 60000), 600000);
 
@@ -231,7 +233,8 @@ export class TokenManager {
    * @returns {Promise<{connected: boolean, userId: string, expiresAt: number, scope: string, connectedAt: string}>}
    */
   async getTokenStatus() {
-    const tokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
+    const rawTokenData = await this.env.KV_ANALYTICS.get(`${this.kvPrefix}:tokens`, 'json');
+    const tokenData = await this._normalizeTokenData(rawTokenData);
 
     if (!tokenData) {
       return { connected: false };
@@ -248,6 +251,8 @@ export class TokenManager {
       scope: tokenData.scope,
       connectedAt: tokenData.connectedAt,
       refreshFailures: tokenData.refreshFailures || 0,
+      lastRefreshError: tokenData.lastRefreshError || null,
+      lastRefreshErrorAt: tokenData.lastRefreshErrorAt || null,
     };
   }
 
@@ -437,6 +442,77 @@ export class TokenManager {
   async _getDecryptedTokens(tokenData) {
     const decryptedTokens = await this._decryptTokens(tokenData.encryptedTokens);
     return { decryptedTokens };
+  }
+
+  /**
+   * Normalize and repair legacy token storage formats.
+   *
+   * @private
+   */
+  async _normalizeTokenData(tokenData) {
+    if (!tokenData || typeof tokenData !== 'object') {
+      return tokenData;
+    }
+
+    // Current format already valid.
+    if (typeof tokenData.encryptedTokens === 'string') {
+      return tokenData;
+    }
+
+    // Legacy nested format: { tokens: { encryptedTokens, ... }, ... }
+    if (tokenData.tokens && typeof tokenData.tokens.encryptedTokens === 'string') {
+      const normalized = {
+        ...tokenData,
+        ...tokenData.tokens,
+      };
+      delete normalized.tokens;
+      await this.env.KV_ANALYTICS.put(`${this.kvPrefix}:tokens`, JSON.stringify(normalized), {
+        expirationTtl: TTL.OAUTH_TOKEN,
+      });
+      return normalized;
+    }
+
+    const legacyRefreshToken = tokenData.refreshToken || tokenData.refresh_token;
+    const legacyAccessToken = tokenData.accessToken || tokenData.access_token;
+
+    // Legacy plaintext format: { refreshToken, accessToken, ... } or snake_case variants.
+    if (legacyRefreshToken && legacyAccessToken) {
+      const connectedAt = tokenData.connectedAt || new Date().toISOString();
+      const expiresAt =
+        typeof tokenData.expiresAt === 'number' && Number.isFinite(tokenData.expiresAt)
+          ? tokenData.expiresAt
+          : typeof tokenData.expiry_date === 'number' && Number.isFinite(tokenData.expiry_date)
+            ? tokenData.expiry_date
+            : Date.now() + TTL_MS.ONE_HOUR;
+
+      const encryptedTokens = await this._encryptTokens({
+        refreshToken: legacyRefreshToken,
+        accessToken: legacyAccessToken,
+      });
+
+      const normalized = {
+        ...tokenData,
+        encryptedTokens,
+        expiresAt,
+        connectedAt,
+        refreshFailures: tokenData.refreshFailures || 0,
+        lastRefreshedAt: tokenData.lastRefreshedAt || Date.now(),
+      };
+
+      delete normalized.refreshToken;
+      delete normalized.accessToken;
+      delete normalized.refresh_token;
+      delete normalized.access_token;
+      delete normalized.expiry_date;
+      delete normalized.token_type;
+
+      await this.env.KV_ANALYTICS.put(`${this.kvPrefix}:tokens`, JSON.stringify(normalized), {
+        expirationTtl: TTL.OAUTH_TOKEN,
+      });
+      return normalized;
+    }
+
+    return tokenData;
   }
 
   /**

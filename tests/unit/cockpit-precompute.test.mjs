@@ -11,6 +11,7 @@ import {
   loadPrecomputed,
   isPrecomputedCompatible,
 } from '../../src/workers/cockpit-precompute.mjs';
+import { COCKPIT_CACHE } from '../../src/config/cockpit-cache-constants.mjs';
 
 // ── Mock computeCockpitData ──────────────────────────────────────────────────
 
@@ -208,6 +209,7 @@ describe('loadPrecomputed', () => {
   it('validates metadata compatibility for variant-aware reads', () => {
     const precomputed = {
       _precomputeMeta: {
+        schemaVersion: COCKPIT_CACHE.PRECOMPUTE_SCHEMA_VERSION,
         variantKey: 'v1|site=sc-domain:example.com|days=90',
         sourceExtractedAt: '2026-03-30T10:00:00.000Z',
       },

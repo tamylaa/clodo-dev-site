@@ -108,9 +108,7 @@ export function detectMigrationImpact(consolidatedData, options = {}) {
     impressions: _dailyImpressions(d),
     clickRecoveryPct: preAvgClicks > 0 ? Math.round((_dailyClicks(d) / preAvgClicks) * 100) : 0,
     impressionRecoveryPct:
-      preAvgImpressions > 0
-        ? Math.round((_dailyImpressions(d) / preAvgImpressions) * 100)
-        : 0,
+      preAvgImpressions > 0 ? Math.round((_dailyImpressions(d) / preAvgImpressions) * 100) : 0,
   }));
 
   // Latest recovery percentage

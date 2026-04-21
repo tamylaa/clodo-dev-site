@@ -145,13 +145,16 @@ export async function runDiscovery(env, options = {}) {
     // D1 has a 100-binding limit, so we chunk the pre-check.
     const existingDomains = new Set();
     const domainList = cappedProspects.map((p) => p.domain);
+    const siteId = options.siteId || null;
     for (let i = 0; i < domainList.length; i += 50) {
       const chunk = domainList.slice(i, i + 50);
       const placeholders = chunk.map(() => '?').join(',');
+      const siteFilter = siteId ? ' AND site_id = ?' : '';
+      const binds = siteId ? [...chunk, siteId] : chunk;
       const rows = await env.DB.prepare(
-        `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})`
+        `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})${siteFilter}`
       )
-        .bind(...chunk)
+        .bind(...binds)
         .all();
       for (const row of rows?.results || []) {
         existingDomains.add(row.domain);
@@ -166,7 +169,7 @@ export async function runDiscovery(env, options = {}) {
         continue;
       }
       try {
-        const stored = await _storeProspect(env, prospect);
+        const stored = await _storeProspect(env, prospect, siteId);
         if (stored) {
           result.totalStored++;
           result.sources[prospect.source].stored++;
@@ -875,15 +878,15 @@ export function _scoreProspect(prospect) {
  * @param {Prospect} prospect
  * @returns {Promise<boolean>}
  */
-async function _storeProspect(env, prospect) {
+async function _storeProspect(env, prospect, siteId = null) {
   const result = await env.DB.prepare(
     `
     INSERT OR IGNORE INTO lead_sources (
       source, source_id, domain, company_name, description,
       industry, employee_range, tech_stack, contact_email,
       contact_name, contact_title, linkedin_url, source_url,
-      score, status, discovery_batch, raw_data
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      score, status, discovery_batch, raw_data, site_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `
   )
     .bind(
@@ -903,7 +906,8 @@ async function _storeProspect(env, prospect) {
       prospect.score || 0,
       PROSPECT_STATUS.NEW,
       prospect.discovery_batch || null,
-      prospect.raw_data || null
+      prospect.raw_data || null,
+      siteId
     )
     .run();
 

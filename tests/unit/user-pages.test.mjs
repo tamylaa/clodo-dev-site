@@ -100,8 +100,8 @@ describe('serveSitePickerPage', () => {
   it('marks selected site when selectedSiteUrl is provided', async () => {
     const resp = serveSitePickerPage(makeRequest(), {}, sites, undefined, 'https://example.com/');
     const html = await resp.text();
-    expect(html).toContain('site-card-selected');
-    expect(html).toContain('site-active-pill');
+    expect(html).toContain('pf-row--current');
+    expect(html).toContain('pf-pill');
     expect(html).toContain('Current');
   });
 
@@ -115,9 +115,9 @@ describe('serveSitePickerPage', () => {
   it('handles empty sites array', async () => {
     const resp = serveSitePickerPage(makeRequest(), {}, []);
     const html = await resp.text();
-    expect(html).toContain('Select a Site');
-    // No <a class="site-card"> elements rendered (CSS class definition still present)
-    expect(html).not.toContain('<a href');
+    expect(html).toContain('0 sites');
+    // No site row cards rendered when empty
+    expect(html).not.toContain('class="pf-row');
   });
 });
 

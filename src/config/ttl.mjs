@@ -76,6 +76,12 @@ export const TTL = {
   OUTBOUND_THROTTLE: 3600, // 1 hour (hourly send counter)
   OUTBOUND_WARMUP: 86400 * 90, // 90 days (campaign warmup state)
   OUTBOUND_BOUNCE: 86400 * 30, // 30 days (domain bounce rate)
+
+  // ── Agent execution queue ─────────
+  EXECUTION_QUEUE_ITEM: 86400 * 30, // 30 days (individual queue item)
+  EXECUTION_INDEX: 86400 * 90, // 90 days (per-scope active index)
+  EXECUTION_LEDGER: 86400 * 365, // 1 year (measured outcomes ledger)
+  EXECUTION_RUN: 86400 * 14, // 14 days (orchestrator run metadata)
 };
 
 // ── Milliseconds (for Date arithmetic, setTimeout) ──────────────────────

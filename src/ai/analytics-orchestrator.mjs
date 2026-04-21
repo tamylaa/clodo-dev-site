@@ -605,7 +605,7 @@ export class AnalyticsOrchestrator {
         const merged = this.mergeIntentResults(consolidatedData, aiResult);
         await this._kvPut('latest-intent-analysis', JSON.stringify(merged), {
           expirationTtl: TTL.AI_RECOMMENDATIONS,
-        }).catch(() => {});
+        }).catch(() => { });
         return merged;
       }
 
@@ -615,12 +615,12 @@ export class AnalyticsOrchestrator {
 
       console.log(
         `[Orchestrator] âœ" Keyword intent classification: ${result.totalClassified} queries â€" ` +
-          `${result.distribution.transactional}T/${result.distribution.commercial}C/${result.distribution.informational}I/${result.distribution.navigational}N`
+        `${result.distribution.transactional}T/${result.distribution.commercial}C/${result.distribution.informational}I/${result.distribution.navigational}N`
       );
 
       await this._kvPut('latest-intent-analysis', JSON.stringify(result), {
         expirationTtl: TTL.AI_RECOMMENDATIONS,
-      }).catch(() => {});
+      }).catch(() => { });
       return result;
     } catch (error) {
       console.warn('[Orchestrator] Keyword intent classification failed:', error.message);
@@ -643,7 +643,7 @@ export class AnalyticsOrchestrator {
       );
       await this._kvPut('latest-serp-analysis', JSON.stringify(result), {
         expirationTtl: TTL.AI_RECOMMENDATIONS,
-      }).catch(() => {});
+      }).catch(() => { });
       return result;
     } catch (error) {
       console.warn('[Orchestrator] SERP analysis failed:', error.message);
@@ -805,7 +805,8 @@ export class AnalyticsOrchestrator {
       }
 
       // 1. Run any pending impact measurements (recommendations)
-      const measurements = await runScheduledMeasurements(consolidatedData, this.env);
+      const _siteId = this._getSiteUrl().replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const measurements = await runScheduledMeasurements(consolidatedData, this.env, _siteId);
       if (measurements.measured > 0) {
         console.log(
           `[Orchestrator] âœ“ Measured impact for ${measurements.measured} recommendations`
@@ -853,7 +854,27 @@ export class AnalyticsOrchestrator {
       await storeLearningMemory(quality.learningMemory, this.env);
       console.log('[Orchestrator] âœ“ Learning memory updated');
 
-      return { measurements, improvementMeasurements, patterns, quality, expiry };
+      // 3. Run agent execution orchestrator (insights -> queue -> execute)
+      let agentRun = null;
+      try {
+        const { runOrchestrator } = await import('../agent/orchestrator.mjs');
+        const scope = this.tenant?.siteId || this.scope || 'default';
+        agentRun = await runOrchestrator(this.env, {
+          scope,
+          siteUrl: this.tenant?.config?.siteUrl || '',
+          siteName: this.tenant?.config?.siteName || '',
+        });
+        if (agentRun.proposed > 0 || agentRun.executed > 0) {
+          console.log(
+            `[Orchestrator] Agent: ${agentRun.proposed} proposed, ` +
+            `${agentRun.executed} executed, ${agentRun.pendingApproval} pending`,
+          );
+        }
+      } catch (err) {
+        console.warn('[Orchestrator] Agent execution run failed (non-critical):', err.message);
+      }
+
+      return { measurements, improvementMeasurements, patterns, quality, expiry, agentRun };
     } catch (error) {
       console.warn('[Orchestrator] Feedback loop failed:', error.message);
       return null;

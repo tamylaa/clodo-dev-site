@@ -93,6 +93,18 @@ export function getAPICode() {
         if (myLabelEl) myLabelEl.textContent = 'Refreshing…';
       }
 
+      function navigateToMyRefreshUrl() {
+        try {
+          var current = new URL(window.location.href);
+          current.searchParams.set('refresh', '1');
+          current.searchParams.set('_loading', '1');
+          current.searchParams.set('_r', String(Date.now()));
+          window.location.href = current.toString();
+        } catch (_) {
+          location.reload();
+        }
+      }
+
       window.showToast('Refreshing your Search Console data…');
 
       fetch('/api/my/cockpit-data?refresh=1', { method: 'GET', credentials: 'same-origin' })
@@ -110,15 +122,15 @@ export function getAPICode() {
 
           if (resp.status === 202 || resp.body?.pending) {
             window.showToast('Refresh started. Data extraction is in progress…');
-            setTimeout(function() { location.reload(); }, 3000);
+            setTimeout(navigateToMyRefreshUrl, 2000);
             return;
           }
 
           if (myLabelEl) myLabelEl.textContent = 'Updated just now';
           if (myBtn) myBtn.classList.remove('refreshing');
           if (myBtn) myBtn.classList.add('refresh-done');
-          window.showToast('✓ Data refreshed! Reloading…');
-          setTimeout(function() { location.reload(); }, 1200);
+          window.showToast('✓ Data refreshed! Applying latest pipeline…');
+          setTimeout(navigateToMyRefreshUrl, 700);
         })
         .catch(function(err) {
           window.showToast('⚠️ Refresh failed: ' + err.message);

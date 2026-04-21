@@ -233,8 +233,12 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
     const homePage = auditPages.reduce((best, page) => {
       const pathA = _normPagePath(page.url || '');
       const pathB = _normPagePath(best?.url || '');
-      if (pathA === '/') return page;
-      if (pathB === '/') return best;
+      if (pathA === '/') {
+        return page;
+      }
+      if (pathB === '/') {
+        return best;
+      }
       return pathA.length < pathB.length ? page : best;
     }, auditPages[0]);
 
@@ -249,7 +253,8 @@ export function detectSearchAppearanceOpportunities(consolidatedData, options = 
       insights.push({
         type: 'search-appearance',
         severity: 'high',
-        title: 'Homepage missing Organization or WebSite schema — entity not declared for Google Knowledge Graph',
+        title:
+          'Homepage missing Organization or WebSite schema — entity not declared for Google Knowledge Graph',
         description:
           'The homepage has no Organization or WebSite JSON-LD schema. This is the minimum machine-readable ' +
           'entity declaration that Google requires to build a Knowledge Panel and that AI engines ' +

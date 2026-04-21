@@ -338,6 +338,7 @@ export function agentAuthMiddleware() {
  * @param {object} [options]
  * @param {number} [options.ttlDays]
  * @param {object} [options.metadata]
+ * @param {string} [options.siteId] — Tenant site ID for multi-tenant isolation
  * @returns {Promise<{key: string, keyId: string, expiresAt: number}>}
  */
 export async function generateAgentKey(userEmail, env, options = {}) {
@@ -358,12 +359,15 @@ export async function generateAgentKey(userEmail, env, options = {}) {
 
   if (d1WriteEnabled) {
     let rotatedFrom = null;
+    const siteId = options.siteId || null;
+    const siteFilter = siteId ? ' AND site_id = ?' : '';
 
-    const activeKey = await env.DB.prepare(
-      'SELECT id FROM agent_api_keys WHERE user_email = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1'
-    )
-      .bind(userEmail)
-      .first();
+    const activeKeyStmt = env.DB.prepare(
+      `SELECT id FROM agent_api_keys WHERE user_email = ? AND revoked_at IS NULL${siteFilter} ORDER BY created_at DESC LIMIT 1`
+    );
+    const activeKey = siteId
+      ? await activeKeyStmt.bind(userEmail, siteId).first()
+      : await activeKeyStmt.bind(userEmail).first();
 
     if (activeKey?.id) {
       rotatedFrom = activeKey.id;
@@ -374,7 +378,7 @@ export async function generateAgentKey(userEmail, env, options = {}) {
     // 2) Revoke previous active key only after insert succeeds.
     // This prevents lockout when rotate fails mid-flight.
     await env.DB.prepare(
-      'INSERT INTO agent_api_keys (id, user_email, key_hash, created_at, expires_at, last_used_at, revoked_at, rotated_from, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO agent_api_keys (id, user_email, key_hash, created_at, expires_at, last_used_at, revoked_at, rotated_from, metadata, site_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
       .bind(
         keyId,
@@ -385,7 +389,8 @@ export async function generateAgentKey(userEmail, env, options = {}) {
         null,
         null,
         rotatedFrom,
-        options.metadata ? JSON.stringify(options.metadata) : null
+        options.metadata ? JSON.stringify(options.metadata) : null,
+        siteId
       )
       .run();
 
@@ -399,7 +404,7 @@ export async function generateAgentKey(userEmail, env, options = {}) {
         await env.DB.prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
           .bind(now, keyId)
           .run()
-          .catch(() => {});
+          .catch(() => { });
         throw err;
       }
     }
@@ -417,7 +422,7 @@ export async function generateAgentKey(userEmail, env, options = {}) {
       if (oldKey) {
         await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
         // Clean up legacy key if it existed
-        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => {});
+        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => { });
       }
 
       // Store bi-directional mapping (hashed email in keys for PII safety)

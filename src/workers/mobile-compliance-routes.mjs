@@ -187,7 +187,7 @@ export async function handleMobileConfig(request, env) {
     }
 
     const tenantId = resolveTenant(request, env);
-    if (!tenantId) return err('tenantId required', 400);
+    if (!tenantId) {return err('tenantId required', 400);}
 
     const config = await loadConfig(env, tenantId);
     const mobile = config?.mobile || {};
@@ -228,7 +228,7 @@ export async function handleMobilePushPublicKey(request, env) {
     }
 
     const tenantId = resolveTenant(request, env);
-    if (!tenantId) return err('tenantId required', 400);
+    if (!tenantId) {return err('tenantId required', 400);}
 
     const config = await loadConfig(env, tenantId);
     const secretName = String(config?.mobile?.pushVapidPublicKey || '').trim();
@@ -308,7 +308,7 @@ export async function handleDataResidency(request, env) {
     }
 
     const tenantId = resolveTenant(request, env);
-    if (!tenantId) return err('tenantId required', 400);
+    if (!tenantId) {return err('tenantId required', 400);}
 
     const config = await loadConfig(env, tenantId);
     const compliance = config?.compliance || {};
@@ -365,7 +365,7 @@ export async function handleAuditExport(request, env) {
 
     const url = new URL(request.url);
     const tenantId = url.searchParams.get('tenantId') || env.DEFAULT_TENANT_ID || '';
-    if (!tenantId) return err('tenantId required', 400);
+    if (!tenantId) {return err('tenantId required', 400);}
 
     const config = await loadConfig(env, tenantId);
     const compliance = config?.compliance || {};
@@ -427,21 +427,21 @@ export async function handleDpaStatus(request, env) {
     }
 
     const tenantId = resolveTenant(request, env);
-    if (!tenantId) return err('tenantId required', 400);
+    if (!tenantId) {return err('tenantId required', 400);}
 
     const config = await loadConfig(env, tenantId);
     const compliance = config?.compliance || {};
 
     // Only expose URLs that are non-empty to avoid surfacing unconfigured vendor defaults
     const posture = {};
-    if (compliance.dpaUrl) posture.dpaUrl = compliance.dpaUrl;
-    if (compliance.dpaVersion) posture.dpaVersion = compliance.dpaVersion;
-    if (compliance.dpaAcceptedAt) posture.dpaAcceptedAt = compliance.dpaAcceptedAt;
-    if (compliance.privacyPolicyUrl) posture.privacyPolicyUrl = compliance.privacyPolicyUrl;
-    if (compliance.securityPostureUrl) posture.securityPostureUrl = compliance.securityPostureUrl;
-    if (compliance.penTestReportUrl) posture.penTestReportUrl = compliance.penTestReportUrl;
-    if (compliance.soc2ReportUrl) posture.soc2ReportUrl = compliance.soc2ReportUrl;
-    if (compliance.certificationNotes) posture.certificationNotes = compliance.certificationNotes;
+    if (compliance.dpaUrl) {posture.dpaUrl = compliance.dpaUrl;}
+    if (compliance.dpaVersion) {posture.dpaVersion = compliance.dpaVersion;}
+    if (compliance.dpaAcceptedAt) {posture.dpaAcceptedAt = compliance.dpaAcceptedAt;}
+    if (compliance.privacyPolicyUrl) {posture.privacyPolicyUrl = compliance.privacyPolicyUrl;}
+    if (compliance.securityPostureUrl) {posture.securityPostureUrl = compliance.securityPostureUrl;}
+    if (compliance.penTestReportUrl) {posture.penTestReportUrl = compliance.penTestReportUrl;}
+    if (compliance.soc2ReportUrl) {posture.soc2ReportUrl = compliance.soc2ReportUrl;}
+    if (compliance.certificationNotes) {posture.certificationNotes = compliance.certificationNotes;}
 
     return json({
         ok: true,

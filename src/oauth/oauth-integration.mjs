@@ -428,10 +428,10 @@ export function formatOAuthSuccessResponse(data, options = {}) {
             <script>
               function proceed() {
                 if (window.opener) {
-                  window.opener.postMessage({type: 'oauth-success', data: ${JSON.stringify(data).replace(/<\//g, '<\\/')}}, window.location.origin);
+                  window.opener.postMessage({type: 'oauth-success', data: JSON.parse('${escapeJsString(JSON.stringify(data))}')}, window.location.origin);
                   window.close();
                 } else {
-                  window.location.href = ${JSON.stringify(returnUrl)};
+                  window.location.href = '${escapeJsString(returnUrl)}';
                 }
               }
               setTimeout(proceed, 2000);
@@ -530,7 +530,7 @@ export function formatOAuthErrorResponse(error, options = {}) {
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-import { escapeHtml } from '../utils/sanitize.mjs';
+import { escapeHtml, escapeJsString } from '../utils/sanitize.mjs';
 
 export default {
   OAuthIntegration,

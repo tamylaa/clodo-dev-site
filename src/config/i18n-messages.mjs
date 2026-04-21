@@ -92,6 +92,24 @@ const EN_MESSAGES = Object.freeze({
   IMAGES_MISSING_ALT_TEXT: '{count} image(s) missing alt text',
   NO_PRODUCT_IMAGES: 'No product images',
   THIN_PRODUCT_DESCRIPTION: 'Thin product description (< 100 words)',
+
+  // Agent Execution Queue
+  QUEUE_ITEM_NOT_FOUND: 'Queue item not found',
+  QUEUE_ITEM_ID_REQUIRED: 'Queue item ID is required',
+  QUEUE_ITEM_APPROVED: 'Action approved',
+  QUEUE_ITEM_REJECTED: 'Action rejected',
+  QUEUE_ITEM_EXECUTED: 'Action executed successfully',
+  QUEUE_ITEM_ROLLED_BACK: 'Action rolled back',
+  QUEUE_ITEM_NOT_ACTIONABLE: 'Item is not in an actionable state',
+  QUEUE_ITEM_ALREADY_TERMINAL: 'Item has already reached a terminal state',
+  QUEUE_LIMIT_REACHED: 'Active queue limit reached ({limit} items)',
+  QUEUE_POLICY_DENIED: 'Automation policy denied: {reason}',
+  QUEUE_DEDUP_SKIPPED: 'Duplicate action skipped — same fix proposed within {days} days',
+
+  // MCP
+  MCP_TOOL_NOT_FOUND: 'Unknown MCP tool: {tool}',
+  MCP_INVALID_PARAMS: 'Invalid parameters for tool {tool}',
+  MCP_SITE_ID_REQUIRED: 'Site ID is required for this tool',
 });
 
 export const MESSAGE_CATALOG = Object.freeze({

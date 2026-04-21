@@ -158,7 +158,12 @@ export function createAppState(userContext = {}, analyticsData = {}) {
   const wmState = analyticsData.weeklyMissionState;
   const hasCompletedTasks =
     wmState?.completed?.length > 0 || wmState?.completionRecords?.length > 0;
-  const isFirstVisit = !hasCompletedTasks;
+  const hasRankedTasks = Array.isArray(analyticsData?.ranked)
+    && analyticsData.ranked.some((task) => {
+      const status = String(task?.status || '').toLowerCase();
+      return status === 'active' || status === 'in_progress' || status === 'completed';
+    });
+  const isFirstVisit = !(hasCompletedTasks || hasRankedTasks);
 
   // ── Section visibility derivation ─────────────────────────────────
   const subscriptionTier = userContext.subscriptionTier || 'free';
@@ -182,7 +187,7 @@ export function createAppState(userContext = {}, analyticsData = {}) {
     sections,
     subscriptionTier: userContext.subscriptionTier || 'free',
     isFirstVisit,
-    isReturning: hasCompletedTasks,
+    isReturning: hasCompletedTasks || hasRankedTasks,
     pipeline: userContext.pipeline || (isAdmin ? 'admin' : 'user-oauth'),
   };
 }

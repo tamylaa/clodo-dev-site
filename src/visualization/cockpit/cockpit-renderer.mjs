@@ -286,6 +286,10 @@ export function computeCockpitData(analyticsData = {}) {
     linkProspects = null,
     ownershipTrendline = null,
     outboundStats = null,
+    agentQueue = [],
+    agentLedger = [],
+    agentCumulativeImpact = null,
+    automationPolicy = null,
     branding: topBranding = {},
     tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
@@ -648,6 +652,10 @@ export function computeCockpitData(analyticsData = {}) {
     linkProspects: linkProspects || null,
     ownershipTrendline: ownershipTrendline || null,
     outboundStats: outboundStats || null,
+    agentQueue: agentQueue || [],
+    agentLedger: agentLedger || [],
+    agentCumulativeImpact: agentCumulativeImpact || null,
+    automationPolicy: automationPolicy || null,
     // Pass through appState if the caller attached it to analyticsData
     appState: analyticsData?.appState || null,
   };

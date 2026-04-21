@@ -288,6 +288,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const timestamp = new Date().toISOString();
   const eventId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
   const node = identity.node || 'visibility-analytics';
+  const tenantId = identity.tenantId || options.tenantId || '';
   const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
   const pqlDelta = PQL_WEIGHTS[eventType] || 0;
   const publicEventName = options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
@@ -320,16 +321,17 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   // When kvPersist is false, skip all KV writes (saves 3+ KV ops per event).
   // Used by outbound pipeline events where D1 is the source of truth.
   if (kvPersist && env?.KV_ANALYTICS) {
+    const kvPrefix = tenantId ? `${tenantId}:` : '';
     try {
       await Promise.all([
-        // Individual event (for replay/audit)
-        env.KV_ANALYTICS.put(`evt:${eventId}`, JSON.stringify(event), {
+        // Individual event (for replay/audit) — tenant-scoped
+        env.KV_ANALYTICS.put(`${kvPrefix}evt:${eventId}`, JSON.stringify(event), {
           expirationTtl: EVENT_JOURNAL_TTL,
         }),
         // Append to recent stream (for admin dashboard / polling consumers)
-        _appendToRecentStream(env, event),
+        _appendToRecentStream(env, event, tenantId),
         // Update lead profile with PQL accumulation
-        _updateLeadProfile(env, event),
+        _updateLeadProfile(env, event, tenantId),
       ]);
       persisted = true;
       metrics.persisted = 1;
@@ -341,7 +343,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     // ── 2. Attempt identity cross-reference ─────────────────────────
     if (kvPersist && identity.email && identity.shop) {
       try {
-        await linkIdentity(env, identity.email, identity.shop, node);
+        await linkIdentity(env, identity.email, identity.shop, node, tenantId);
         metrics.identity_linked = 1;
       } catch (e) {
         logger.warn('[EventBus] Identity linking failed:', e.message);
@@ -446,20 +448,21 @@ const IDENTITY_TTL = 365 * 24 * 3600; // 1 year
  * @param {string} shop — e.g. 'store.myshopify.com'
  * @param {string} source — which node established the link
  */
-export async function linkIdentity(env, email, shop, source = 'unknown') {
+export async function linkIdentity(env, email, shop, source = 'unknown', tenantId = '') {
   if (!env?.KV_ANALYTICS || !email || !shop) {
     return;
   }
 
+  const prefix = tenantId ? `${tenantId}:` : '';
   const now = new Date().toISOString();
 
-  // Shop → Email mapping
-  const shopKey = `identity:shop:${shop}`;
+  // Shop → Email mapping (tenant-scoped)
+  const shopKey = `${prefix}identity:shop:${shop}`;
   const shopPayload = await encryptObjectPII({ email, linkedAt: now, source }, env.ENCRYPTION_KEY);
   await env.KV_ANALYTICS.put(shopKey, JSON.stringify(shopPayload), { expirationTtl: IDENTITY_TTL });
 
-  // Email → Shops mapping (multiple shops possible)
-  const emailKey = await hashKVKey('identity:email', email);
+  // Email → Shops mapping (tenant-scoped, multiple shops possible)
+  const emailKey = await hashKVKey(`${prefix}identity:email`, email);
   let emailRecord;
   try {
     emailRecord = (await env.KV_ANALYTICS.get(emailKey, 'json')) || {};
@@ -483,16 +486,21 @@ export async function linkIdentity(env, email, shop, source = 'unknown') {
  * @param {string} shop
  * @returns {Promise<string|null>}
  */
-export async function resolveShopToEmail(env, shop) {
+export async function resolveShopToEmail(env, shop, tenantId = '') {
   if (!env?.KV_ANALYTICS || !shop) {
     return null;
   }
   try {
-    const record = await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json');
-    if (!record) {
+    const prefix = tenantId ? `${tenantId}:` : '';
+    const record = await env.KV_ANALYTICS.get(`${prefix}identity:shop:${shop}`, 'json');
+    // Backward compat: try unscoped key if tenant-scoped key not found
+    const effectiveRecord = record || (tenantId
+      ? await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json')
+      : null);
+    if (!effectiveRecord) {
       return null;
     }
-    const decrypted = await decryptObjectPII(record, env.ENCRYPTION_KEY);
+    const decrypted = await decryptObjectPII(effectiveRecord, env.ENCRYPTION_KEY);
     return decrypted?.email || null;
   } catch {
     return null;
@@ -505,13 +513,19 @@ export async function resolveShopToEmail(env, shop) {
  * @param {string} email
  * @returns {Promise<string[]>}
  */
-export async function resolveEmailToShops(env, email) {
+export async function resolveEmailToShops(env, email, tenantId = '') {
   if (!env?.KV_ANALYTICS || !email) {
     return [];
   }
   try {
-    const emailKey = await hashKVKey('identity:email', email);
-    const record = await env.KV_ANALYTICS.get(emailKey, 'json');
+    const prefix = tenantId ? `${tenantId}:` : '';
+    const emailKey = await hashKVKey(`${prefix}identity:email`, email);
+    let record = await env.KV_ANALYTICS.get(emailKey, 'json');
+    // Backward compat: try unscoped key if tenant-scoped key not found
+    if (!record && tenantId) {
+      const unscopedKey = await hashKVKey('identity:email', email);
+      record = await env.KV_ANALYTICS.get(unscopedKey, 'json');
+    }
     return record?.shops || [];
   } catch {
     return [];
@@ -527,29 +541,36 @@ export async function resolveEmailToShops(env, email) {
  * @param {object} identity — { email?, shop? }
  * @returns {Promise<object|null>} Lead profile or null
  */
-export async function getLeadProfile(env, identity) {
+export async function getLeadProfile(env, identity, tenantId = '') {
   if (!env?.KV_ANALYTICS) {
     return null;
   }
-  const key = await _leadKey(identity);
+  const key = await _leadKey(identity, tenantId);
   if (!key) {
     return null;
   }
   try {
-    return (await env.KV_ANALYTICS.get(key, 'json')) || _newLeadProfile(identity);
+    let profile = await env.KV_ANALYTICS.get(key, 'json');
+    // Backward compat: try unscoped key if tenant-scoped not found
+    if (!profile && tenantId) {
+      const unscopedKey = await _leadKey(identity, '');
+      profile = unscopedKey ? await env.KV_ANALYTICS.get(unscopedKey, 'json') : null;
+    }
+    return profile || _newLeadProfile(identity);
   } catch {
     return _newLeadProfile(identity);
   }
 }
 
-async function _leadKey(identity) {
+async function _leadKey(identity, tenantId = '') {
+  const prefix = tenantId ? `${tenantId}:` : '';
   // Prefer email-based key (more stable across nodes) — email is hashed for GDPR-safe KV keys
   if (identity?.email) {
     const hashed = await hashEmail(identity.email);
-    return `lead:email:${hashed}`;
+    return `${prefix}lead:email:${hashed}`;
   }
   if (identity?.shop) {
-    return `lead:shop:${identity.shop}`;
+    return `${prefix}lead:shop:${identity.shop}`;
   }
   return null;
 }
@@ -576,8 +597,8 @@ function _newLeadProfile(identity) {
  * Uses optimistic concurrency: if another writer bumped the version between
  * our read and write, we re-read and retry once.
  */
-async function _updateLeadProfile(env, event) {
-  const key = await _leadKey(event.identity);
+async function _updateLeadProfile(env, event, tenantId = '') {
+  const key = await _leadKey(event.identity, tenantId);
   if (!key || !env?.KV_ANALYTICS) {
     return;
   }
@@ -665,14 +686,15 @@ async function _updateLeadProfile(env, event) {
  * Event data stored as KV metadata (< 1KB per event) for efficient list() reads.
  * TTL-based auto-cleanup replaces manual array slicing.
  */
-async function _appendToRecentStream(env, event) {
+async function _appendToRecentStream(env, event, tenantId = '') {
   if (!env?.KV_ANALYTICS) {
     return;
   }
+  const prefix = tenantId ? `${tenantId}:` : '';
   const ts = new Date(event.timestamp).getTime();
   const paddedTs = String(ts).padStart(15, '0');
   const seq = String(++_eventSeq).padStart(6, '0');
-  const key = `platform:evt:${paddedTs}:${seq}:${event.id}`;
+  const key = `${prefix}platform:evt:${paddedTs}:${seq}:${event.id}`;
 
   const entry = {
     id: event.id,
@@ -712,13 +734,14 @@ export async function getEventJournal(env, options = {}) {
     return { events: [], cursor: null };
   }
 
-  const { limit = 50, afterId, source, plgStage } = options;
+  const { limit = 50, afterId, source, plgStage, tenantId = '' } = options;
+  const kvPrefix = tenantId ? `${tenantId}:platform:evt:` : 'platform:evt:';
 
   // List all event keys — KV list returns keys in lexicographic order,
   // and our zero-padded timestamp prefix ensures chronological ordering.
   let listResult;
   try {
-    listResult = await env.KV_ANALYTICS.list({ prefix: 'platform:evt:' });
+    listResult = await env.KV_ANALYTICS.list({ prefix: kvPrefix });
   } catch {
     /* silent: KV list failure */ return { events: [], cursor: null };
   }

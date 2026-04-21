@@ -5,9 +5,30 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-const EMAIL = process.env.EMAIL || process.argv[2];
+function getCliFlagValue(flagName) {
+  const args = process.argv.slice(2);
+  const exact = `--${flagName}`;
+  const withEqualsPrefix = `--${flagName}=`;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === exact) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(withEqualsPrefix)) {
+      return arg.slice(withEqualsPrefix.length);
+    }
+  }
+  return undefined;
+}
+
+const EMAIL = process.env.EMAIL || getCliFlagValue('email') || process.argv[2];
 if (!EMAIL) {
   console.error('Usage: EMAIL=you@example.com node scripts/inject-test-user.mjs');
+  console.error('  or:  node scripts/inject-test-user.mjs --email you@example.com');
+  process.exit(1);
+}
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(EMAIL)) {
+  console.error(`Invalid email: "${EMAIL}"`);
   process.exit(1);
 }
 
@@ -27,6 +48,16 @@ function safeJson(v) {
 function kvPut(nsId, key, value, remote) {
   const tmpFile = path.resolve(os.tmpdir(), `kv-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
   fs.writeFileSync(tmpFile, JSON.stringify(value));
+  try {
+    run(`npx wrangler kv key put --namespace-id ${nsId} "${key}" --path "${tmpFile}"${remote}`);
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch { }
+  }
+}
+
+function kvPutRaw(nsId, key, value, remote) {
+  const tmpFile = path.resolve(os.tmpdir(), `kv-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+  fs.writeFileSync(tmpFile, String(value), 'utf8');
   try {
     run(`npx wrangler kv key put --namespace-id ${nsId} "${key}" --path "${tmpFile}"${remote}`);
   } finally {
@@ -64,7 +95,7 @@ function parseWranglerToml() {
   // Always write to remote KV (production)
   const remote = ' --remote';
 
-  const sessionId = crypto.randomUUID();
+  let sessionId = crypto.randomUUID();
   const now = Date.now();
   const sessionVal = { email: EMAIL, connectedAt: now };
   const tokensVal = {
@@ -158,7 +189,7 @@ function parseWranglerToml() {
   };
 
   try {
-    // Put session in runtime session namespace first.
+    // Put a bootstrap session in runtime session namespace first (fallback).
     kvPut(sessionsNsId, `session:${sessionId}`, sessionVal, remote);
     // Keep legacy copy in analytics namespace for compatibility tools.
     if (analyticsNsId !== sessionsNsId) {
@@ -167,6 +198,14 @@ function parseWranglerToml() {
 
     // Put tokens
     kvPut(analyticsNsId, `user:${EMAIL}:oauth:gsc:tokens`, tokensVal, remote);
+
+    // Create remember-me token so runtime /my/quick-login can mint the session
+    // using the worker's own session creation logic.
+    const rememberId = crypto.randomUUID();
+    kvPutRaw(sessionsNsId, `remember:${rememberId}`, EMAIL, remote);
+    if (analyticsNsId !== sessionsNsId) {
+      kvPutRaw(analyticsNsId, `remember:${rememberId}`, EMAIL, remote);
+    }
 
     // Put prospect object
     kvPut(analyticsNsId, `prospect:${EMAIL}`, prospectVal, remote);
@@ -195,6 +234,19 @@ function parseWranglerToml() {
     // Write cached consolidated data so /my renders charts via cache fast-path
     // (bypasses OAuth token validation — tokens are encrypted and can't be faked)
     kvPut(analyticsNsId, `user:${EMAIL}:latest-consolidated`, consolidatedCacheVal, remote);
+    kvPutRaw(analyticsNsId, `user:${EMAIL}:selected-site`, SITE_URL, remote);
+    kvPut(
+      analyticsNsId,
+      `user:${EMAIL}:available-sites`,
+      [
+        {
+          siteUrl: SITE_URL,
+          domain: SITE_URL.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/$/, ''),
+          permissionLevel: 'siteOwner',
+        },
+      ],
+      remote
+    );
     console.log('✓ Cached consolidated data injected (90 days of dailyTotals)');
 
     // Optionally insert a platform_api_usage row into D1 if requested
@@ -209,6 +261,35 @@ function parseWranglerToml() {
       run(`npx wrangler d1 execute ${dbName} --file ${tmp} --remote`);
       fs.unlinkSync(tmp);
       console.log('Inserted platform_api_usage row for', EMAIL);
+    }
+
+    // Prefer runtime-issued session id (authoritative).
+    try {
+      const quickResp = await fetch('https://visibility.clodo.dev/my/quick-login', {
+        method: 'POST',
+        headers: {
+          Cookie: `__remember=${rememberId}`,
+          Accept: 'application/json',
+        },
+      });
+      const quickSetCookies =
+        typeof quickResp.headers.getSetCookie === 'function'
+          ? quickResp.headers.getSetCookie()
+          : [quickResp.headers.get('set-cookie')].filter(Boolean);
+      const quickSetCookie = quickSetCookies.join('; ');
+      const runtimeMatch = quickSetCookie.match(/__session=([0-9a-f-]{36})/i);
+      if (!quickResp.ok) {
+        console.warn('⚠ Runtime quick-login failed with status', quickResp.status);
+      } else if (runtimeMatch) {
+        sessionId = runtimeMatch[1];
+        console.log('✓ Runtime quick-login minted session id:', sessionId);
+      } else {
+        console.log(
+          '✓ Runtime quick-login succeeded (Set-Cookie not readable in this Node runtime); using injected session id'
+        );
+      }
+    } catch (e) {
+      console.warn('⚠ Runtime quick-login check failed; using injected session id:', e.message);
     }
 
     console.log('\nInjection complete. Test session id:', sessionId);

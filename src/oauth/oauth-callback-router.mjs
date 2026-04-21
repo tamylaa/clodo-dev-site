@@ -255,15 +255,23 @@ export async function handleOAuthCallback(request, env, tenant) {
     // ground truth and the funnel dashboard shows accurate conversion rates.
     if (extractedEmail && storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
       try {
+        const siteId = tenant?.siteId;
+        const siteFilter = siteId ? ' AND site_id = ?' : '';
+        const bindLead = siteId
+          ? [extractedEmail, siteId]
+          : [extractedEmail];
+        const bindAudit = siteId
+          ? [extractedEmail, siteId]
+          : [extractedEmail];
         await Promise.all([
           env.DB?.prepare(
             `UPDATE lead_sources SET status = 'converted', updated_at = datetime('now')
-             WHERE contact_email = ? AND status != 'converted'`
-          ).bind(extractedEmail).run(),
+             WHERE contact_email = ? AND status != 'converted'${siteFilter}`
+          ).bind(...bindLead).run(),
           env.DB?.prepare(
             `UPDATE audit_leads SET status = 'converted', converted_at = datetime('now'),
-             updated_at = datetime('now') WHERE email = ? AND status != 'converted'`
-          ).bind(extractedEmail).run(),
+             updated_at = datetime('now') WHERE email = ? AND status != 'converted'${siteFilter}`
+          ).bind(...bindAudit).run(),
         ]);
         console.log(`[OAuth] ✓ D1 lead records marked converted for ${extractedEmail}`);
       } catch (dbErr) {
@@ -408,11 +416,11 @@ export async function handleOAuthCallback(request, env, tenant) {
             </div>
             <script>
               function closeOrRedirect() {
-                var returnUrl = ${JSON.stringify(storedState.returnUrl || '/')};
+                var returnUrl = '${escapeJsString(storedState.returnUrl || '/')}';
                 if (window.opener) {
                   window.opener.postMessage({ 
                     type: 'oauth-success', 
-                    provider: ${JSON.stringify(provider)},
+                    provider: '${escapeJsString(provider)}',
                     returnUrl: returnUrl
                   }, window.location.origin);
                   window.close();
@@ -552,7 +560,7 @@ function extractEmailFromToken(idToken) {
   }
 }
 
-import { escapeHtml } from '../utils/sanitize.mjs';
+import { escapeHtml, escapeJsString } from '../utils/sanitize.mjs';
 
 // ─── Response Helpers ───────────────────────────────────────────────────────
 

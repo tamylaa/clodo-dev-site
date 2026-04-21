@@ -129,11 +129,11 @@ describe('GSC — Batched sequential query execution', () => {
 
     await extractGoogleSearchConsole(GSC_ENV);
 
-    // Should have 9 GSC query calls (1 per dimension combo)
-    expect(batchBoundaries.length).toBe(9);
+    // Should have 10 GSC query calls (9 dimension combos + 1 image search)
+    expect(batchBoundaries.length).toBe(10);
 
-    // With 3 sequential batches (3+4+2), max concurrent should be 4 (batch 2)
-    // If all 9 ran in parallel, maxConcurrency would be 9
+    // With 4 sequential batches (3+4+2+1), max concurrent should be 4 (batch 2)
+    // If all 10 ran in parallel, maxConcurrency would be 10
     expect(maxConcurrency).toBeLessThanOrEqual(4);
     expect(maxConcurrency).toBeGreaterThanOrEqual(2); // at least some parallelism
   });

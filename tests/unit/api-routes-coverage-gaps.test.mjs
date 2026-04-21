@@ -95,10 +95,18 @@ describe('handleActionRoutes — uncovered branches', () => {
 
     mockTracker = {
       getActiveRecommendations: vi.fn(async () => []),
-      trackRecommendationViewed: vi.fn(async () => {}),
-      trackActionTaken: vi.fn(async () => {}),
-      markActionCompleted: vi.fn(async () => {}),
-      updateRecommendationStatus: vi.fn(async () => {}),
+      trackRecommendationViewed: vi.fn(async () => { }),
+      trackActionTaken: vi.fn(async () => { }),
+      trackActionCompleted: vi.fn(async () => { }),
+      attachContract: vi.fn(async (id, contractDef, scope) => ({
+        id: `contract-${id}`,
+        kpi: contractDef.kpi,
+        targetDelta: contractDef.targetDelta,
+        windowDays: contractDef.windowDays,
+        validationDueAt: '2026-05-01T00:00:00.000Z',
+      })),
+      markActionCompleted: vi.fn(async () => { }),
+      updateRecommendationStatus: vi.fn(async () => { }),
       getImpactStatistics: vi.fn(async () => ({ totalActions: 5, completedActions: 3 })),
     }
 
@@ -107,7 +115,7 @@ describe('handleActionRoutes — uncovered branches', () => {
     }))
 
     vi.doMock('../../src/feedback/impact-tracker.mjs', () => ({
-      captureGranularBaseline: vi.fn(async () => {}),
+      captureGranularBaseline: vi.fn(async () => { }),
       getEffectivenessSummary: vi.fn(async () => ({ overall: {} })),
     }))
 
@@ -197,7 +205,7 @@ describe('handleActionRoutes — uncovered branches', () => {
     vi.doMock('../../src/ai/action-tracker.mjs', () => ({
       createActionTracker: vi.fn(() => ({
         ...mockTracker,
-        markActionCompleted: vi.fn(async () => {}),
+        markActionCompleted: vi.fn(async () => { }),
       }))
     }))
 
@@ -245,6 +253,69 @@ describe('handleActionRoutes — uncovered branches', () => {
     expect(mockTracker.updateRecommendationStatus).toHaveBeenCalledWith('rec-402', expect.objectContaining({
       reason: 'not_relevant'
     }))
+  })
+
+  it('POST /api/actions/apply/:id — marks completed and schedules verification contract', async () => {
+    const env = makeEnv({
+      'latest-consolidated': JSON.stringify({
+        summary: { totalImpressions: 1200, totalClicks: 60, avgCTR: 0.05, avgPosition: 18.2 }
+      })
+    })
+
+    const req = makeRequest('/api/actions/apply/rec-450', {
+      method: 'POST',
+      body: {
+        shopId: 'store-1',
+        field: 'meta_description',
+        previousValue: 'old',
+        newValue: 'new',
+      }
+    })
+
+    const res = await handleActionRoutes(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+
+    expect(mockTracker.trackActionTaken).toHaveBeenCalledWith('rec-450', expect.objectContaining({
+      type: 'auto_apply'
+    }))
+    expect(mockTracker.trackActionCompleted).toHaveBeenCalledWith('rec-450', expect.objectContaining({
+      source: 'auto_apply'
+    }))
+    expect(mockTracker.attachContract).toHaveBeenCalledWith(
+      'rec-450',
+      expect.objectContaining({ kpi: 'ctr', category: 'content_optimization' }),
+      'store-1'
+    )
+    expect(body.verificationScheduled).toBe(true)
+    expect(body.contract).toEqual(expect.objectContaining({
+      id: 'contract-rec-450',
+      kpi: 'ctr',
+      windowDays: 14,
+    }))
+  })
+
+  it('POST /api/actions/apply/:id — succeeds even if contract scheduling fails', async () => {
+    mockTracker.attachContract = vi.fn(async () => {
+      throw new Error('contract write failed')
+    })
+
+    const env = makeEnv()
+    const req = makeRequest('/api/actions/apply/rec-451', {
+      method: 'POST',
+      body: {
+        shopId: 'store-2',
+        field: 'schema_markup',
+        previousValue: '{}',
+        newValue: '{"@context":"https://schema.org"}',
+      }
+    })
+
+    const res = await handleActionRoutes(req, env)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.verificationScheduled).toBe(false)
+    expect(body.contract).toBeNull()
   })
 
   // ── Branch 5: GET /api/actions/impact (L301–307) ──
@@ -331,7 +402,7 @@ describe('handleFeedbackRoutes — uncovered branches', () => {
     const body = await res.json()
     expect(body.success).toBe(true)
     expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
-      'dismissed-checkins:checkin-abc',
+      'dismissed-checkins:default:checkin-abc',
       'true',
       expect.objectContaining({ expirationTtl: expect.any(Number) })
     )
@@ -377,14 +448,14 @@ describe('handleFeedbackRoutes — uncovered branches', () => {
 
     // Verify KV write
     expect(env.KV_ANALYTICS.put).toHaveBeenCalledWith(
-      'checkin-learning:checkin-xyz',
+      'checkin-learning:default:checkin-xyz',
       expect.any(String),
       undefined
     )
 
     // Verify stored shape
     const storedValue = JSON.parse(env.KV_ANALYTICS.put.mock.calls.find(
-      c => c[0] === 'checkin-learning:checkin-xyz'
+      c => c[0] === 'checkin-learning:default:checkin-xyz'
     )[1])
     expect(storedValue.type).toBe('apply-to-similar')
     expect(storedValue.recommendation.title).toBe('Optimize images')

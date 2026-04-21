@@ -1,8 +1,9 @@
 import { FeatureFlagManager } from '@tamyla/clodo-framework';
 
 export class AnalyticsFeatureFlags {
-  constructor(env) {
+  constructor(env, { tenantId } = {}) {
     this.env = env;
+    this.tenantId = tenantId || '';
     this.featureManager = new FeatureFlagManager({
       storage: env.KV_FEATURE_FLAGS || env.KV_ANALYTICS,
       defaultFlags: this.getDefaultFlags(),
@@ -199,7 +200,8 @@ export class AnalyticsFeatureFlags {
 
   // Analytics for A/B testing
   async trackFeatureUsage(featureName, userId, metadata = {}) {
-    const usageKey = `feature-usage:${featureName}:${userId}`;
+    const prefix = this.tenantId ? `${this.tenantId}:` : '';
+    const usageKey = `${prefix}feature-usage:${featureName}:${userId}`;
     const usage = await this.env.KV_ANALYTICS.get(usageKey);
 
     let usageData;
@@ -241,6 +243,6 @@ export class AnalyticsFeatureFlags {
   }
 }
 
-export function createAnalyticsFeatureFlags(env) {
-  return new AnalyticsFeatureFlags(env);
+export function createAnalyticsFeatureFlags(env, { tenantId } = {}) {
+  return new AnalyticsFeatureFlags(env, { tenantId });
 }

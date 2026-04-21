@@ -41,7 +41,6 @@ export function getKeyboardCode() {
     if (e.key === '1') window.switchView('pulse');
     if (e.key === '2') window.switchView('action');
     if (e.key === '3') window.switchView('explore');
-    if (e.key === '4') window.switchView('ai');
     if (e.key === 'Escape') {
       var noteModal = document.getElementById('note-modal');
       var actionFlow = document.getElementById('action-flow');

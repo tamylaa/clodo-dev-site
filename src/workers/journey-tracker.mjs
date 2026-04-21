@@ -175,7 +175,7 @@ export const JOURNEY_EVENTS = {
  * @returns {Promise<void>}
  */
 export async function insertJourneyEvent(env, payload) {
-  if (!env?.DB) return;
+  if (!env?.DB) {return;}
   try {
     await env.DB.prepare(
       `INSERT INTO journey_events (id, visitor_id, email, event, token, domain, created_at)

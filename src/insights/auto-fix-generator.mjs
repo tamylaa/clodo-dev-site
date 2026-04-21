@@ -20,11 +20,11 @@
 
 /** Well-known authority profile URL templates */
 const AUTHORITY_TEMPLATES = {
-    wikipedia: 'https://en.wikipedia.org/wiki/{slug}',
-    wikidata: 'https://www.wikidata.org/wiki/{qid}',
-    linkedin: 'https://www.linkedin.com/company/{slug}',
-    twitter: 'https://twitter.com/{handle}',
-    github: 'https://github.com/{slug}',
+  wikipedia: 'https://en.wikipedia.org/wiki/{slug}',
+  wikidata: 'https://www.wikidata.org/wiki/{qid}',
+  linkedin: 'https://www.linkedin.com/company/{slug}',
+  twitter: 'https://twitter.com/{handle}',
+  github: 'https://github.com/{slug}',
 };
 
 /**
@@ -38,25 +38,27 @@ const AUTHORITY_TEMPLATES = {
  * @returns {Object} JSON-LD object (not stringified)
  */
 function _buildOrganizationSchema({ name, url, sameAs = [], description, logoUrl }) {
-    const schema = {
-        '@context': 'https://schema.org',
-        '@type': 'Organization',
-        name: name || '<!-- INSERT ORGANISATION NAME -->',
-        url: url || '<!-- INSERT SITE URL -->',
-    };
-    if (description) schema.description = description;
-    if (logoUrl) {
-        schema.logo = { '@type': 'ImageObject', url: logoUrl };
-    }
-    schema.sameAs =
-        sameAs.length > 0
-            ? sameAs
-            : [
-                '<!-- https://en.wikipedia.org/wiki/YOUR_ORG -->',
-                '<!-- https://www.wikidata.org/wiki/QXXXXXXX -->',
-                '<!-- https://www.linkedin.com/company/YOUR_ORG -->',
-            ];
-    return schema;
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: name || '<!-- INSERT ORGANISATION NAME -->',
+    url: url || '<!-- INSERT SITE URL -->',
+  };
+  if (description) {
+    schema.description = description;
+  }
+  if (logoUrl) {
+    schema.logo = { '@type': 'ImageObject', url: logoUrl };
+  }
+  schema.sameAs =
+    sameAs.length > 0
+      ? sameAs
+      : [
+          '<!-- https://en.wikipedia.org/wiki/YOUR_ORG -->',
+          '<!-- https://www.wikidata.org/wiki/QXXXXXXX -->',
+          '<!-- https://www.linkedin.com/company/YOUR_ORG -->',
+        ];
+  return schema;
 }
 
 /**
@@ -66,14 +68,16 @@ function _buildOrganizationSchema({ name, url, sameAs = [], description, logoUrl
  * @returns {string[]}
  */
 function _mergeSameAs(sameAsSets) {
-    const seen = new Map();
-    for (const set of sameAsSets) {
-        for (const url of set) {
-            const norm = url.toLowerCase().replace(/\/$/, '');
-            if (!seen.has(norm)) seen.set(norm, url);
-        }
+  const seen = new Map();
+  for (const set of sameAsSets) {
+    for (const url of set) {
+      const norm = url.toLowerCase().replace(/\/$/, '');
+      if (!seen.has(norm)) {
+        seen.set(norm, url);
+      }
     }
-    return [...seen.values()];
+  }
+  return [...seen.values()];
 }
 
 /**
@@ -82,15 +86,15 @@ function _mergeSameAs(sameAsSets) {
  * @returns {Object}
  */
 function _buildFAQSchema(faqs) {
-    return {
-        '@context': 'https://schema.org',
-        '@type': 'FAQPage',
-        mainEntity: faqs.map((f) => ({
-            '@type': 'Question',
-            name: f.question,
-            acceptedAnswer: { '@type': 'Answer', text: f.answer },
-        })),
-    };
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.question,
+      acceptedAnswer: { '@type': 'Answer', text: f.answer },
+    })),
+  };
 }
 
 /**
@@ -99,14 +103,14 @@ function _buildFAQSchema(faqs) {
  * @returns {Array<{priority, task, estimatedSavingsMs, fix}>}
  */
 function _buildPagespeedChecklist(insightData) {
-    const causes = insightData?.topCauses || [];
-    return causes.map((c, i) => ({
-        priority: i + 1,
-        rootCause: c.rootCause,
-        fix: c.fix,
-        estimatedSavingsMs: c.estimatedSavingsMs || 0,
-        affectedPages: (c.pages || []).slice(0, 3),
-    }));
+  const causes = insightData?.topCauses || [];
+  return causes.map((c, i) => ({
+    priority: i + 1,
+    rootCause: c.rootCause,
+    fix: c.fix,
+    estimatedSavingsMs: c.estimatedSavingsMs || 0,
+    affectedPages: (c.pages || []).slice(0, 3),
+  }));
 }
 
 /**
@@ -115,28 +119,28 @@ function _buildPagespeedChecklist(insightData) {
  * @returns {Object}
  */
 function _buildVernacularBrief(insightData) {
-    const topQueries = [
-        ...(insightData?.topVernacular || []),
-        ...(insightData?.topTransliterated || []),
-    ].slice(0, 10);
+  const topQueries = [
+    ...(insightData?.topVernacular || []),
+    ...(insightData?.topTransliterated || []),
+  ].slice(0, 10);
 
-    return {
-        totalImpressions: insightData?.totalImpressions || 0,
-        recommendedPages: topQueries.map((q) => ({
-            targetQuery: q.query,
-            impressions: q.impressions,
-            suggestedSlug: `/${q.query
-                .toLowerCase()
-                .replace(/[^\w\s-]/g, '')
-                .trim()
-                .replace(/\s+/g, '-')
-                .slice(0, 60)}`,
-            sections: ['Introduction', 'Key points', 'FAQ', 'CTA'],
-        })),
-        hreflangNote:
-            'If serving distinct language variants, add <link rel="alternate" hreflang="LANG" href="URL"> ' +
-            'in <head> and ensure XML sitemap includes all language variants.',
-    };
+  return {
+    totalImpressions: insightData?.totalImpressions || 0,
+    recommendedPages: topQueries.map((q) => ({
+      targetQuery: q.query,
+      impressions: q.impressions,
+      suggestedSlug: `/${q.query
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-')
+        .slice(0, 60)}`,
+      sections: ['Introduction', 'Key points', 'FAQ', 'CTA'],
+    })),
+    hreflangNote:
+      'If serving distinct language variants, add <link rel="alternate" hreflang="LANG" href="URL"> ' +
+      'in <head> and ensure XML sitemap includes all language variants.',
+  };
 }
 
 /**
@@ -147,111 +151,113 @@ function _buildVernacularBrief(insightData) {
  * @returns {{ action: string, jsonLd?: Object, checklist?: Array, brief?: Object, warning?: string } | null}
  */
 export function generateAutoFix(insight, context = {}) {
-    const { agentAction, data } = insight;
-    if (!agentAction) return null;
+  const { agentAction, data } = insight;
+  if (!agentAction) {
+    return null;
+  }
 
-    const orgName = context.orgName || data?.entities?.[0]?.name || null;
-    const siteUrl = context.siteUrl || null;
+  const orgName = context.orgName || data?.entities?.[0]?.name || null;
+  const siteUrl = context.siteUrl || null;
 
-    // ── generate_schema:Organization ──────────────────────────────────
-    if (agentAction === 'generate_schema:Organization') {
-        return {
-            action: agentAction,
-            schemaType: 'Organization',
-            jsonLd: _buildOrganizationSchema({
-                name: orgName,
-                url: siteUrl,
-                logoUrl: context.logoUrl || null,
-            }),
-        };
+  // ── generate_schema:Organization ──────────────────────────────────
+  if (agentAction === 'generate_schema:Organization') {
+    return {
+      action: agentAction,
+      schemaType: 'Organization',
+      jsonLd: _buildOrganizationSchema({
+        name: orgName,
+        url: siteUrl,
+        logoUrl: context.logoUrl || null,
+      }),
+    };
+  }
+
+  // ── generate_schema:sameAs ─────────────────────────────────────────
+  if (agentAction === 'generate_schema:sameAs') {
+    return {
+      action: agentAction,
+      schemaType: 'Organization',
+      patch: {
+        field: 'sameAs',
+        value: [
+          '<!-- https://en.wikipedia.org/wiki/YOUR_ORG -->',
+          '<!-- https://www.wikidata.org/wiki/QXXXXXXX -->',
+          '<!-- https://www.linkedin.com/company/YOUR_ORG -->',
+          '<!-- https://twitter.com/YOUR_HANDLE -->',
+        ],
+        instruction:
+          'Add this sameAs array to every Organization/Person schema block on your site. ' +
+          'Replace placeholder URLs with your actual verified profile URLs.',
+      },
+      authorityTemplates: AUTHORITY_TEMPLATES,
+    };
+  }
+
+  // ── normalize_entity_sameas ────────────────────────────────────────
+  if (agentAction === 'normalize_entity_sameas') {
+    const examples = data?.examples || [];
+    const mergedVariants = [];
+    for (const ex of examples) {
+      // We don't have the raw sameAs sets here, but we can signal the merge action
+      mergedVariants.push({
+        entityName: ex.name,
+        entityType: ex.type,
+        note: `Found ${ex.variantCount} different sameAs variants across ${ex.pages?.length || '?'} pages — standardise to one canonical set.`,
+      });
     }
+    return {
+      action: agentAction,
+      instruction:
+        'Ensure every page that declares this entity uses the same sameAs array. ' +
+        'Define a single canonical list in your CMS or a shared JSON-LD include file.',
+      entities: mergedVariants,
+    };
+  }
 
-    // ── generate_schema:sameAs ─────────────────────────────────────────
-    if (agentAction === 'generate_schema:sameAs') {
-        return {
-            action: agentAction,
-            schemaType: 'Organization',
-            patch: {
-                field: 'sameAs',
-                value: [
-                    '<!-- https://en.wikipedia.org/wiki/YOUR_ORG -->',
-                    '<!-- https://www.wikidata.org/wiki/QXXXXXXX -->',
-                    '<!-- https://www.linkedin.com/company/YOUR_ORG -->',
-                    '<!-- https://twitter.com/YOUR_HANDLE -->',
-                ],
-                instruction:
-                    'Add this sameAs array to every Organization/Person schema block on your site. ' +
-                    'Replace placeholder URLs with your actual verified profile URLs.',
-            },
-            authorityTemplates: AUTHORITY_TEMPLATES,
-        };
-    }
+  // ── generate_schema:FAQPage ────────────────────────────────────────
+  if (agentAction === 'generate_schema:FAQPage') {
+    const faqs = data?.questions || [
+      { question: '<!-- INSERT QUESTION 1 -->', answer: '<!-- INSERT ANSWER 1 -->' },
+      { question: '<!-- INSERT QUESTION 2 -->', answer: '<!-- INSERT ANSWER 2 -->' },
+    ];
+    return {
+      action: agentAction,
+      schemaType: 'FAQPage',
+      jsonLd: _buildFAQSchema(faqs),
+    };
+  }
 
-    // ── normalize_entity_sameas ────────────────────────────────────────
-    if (agentAction === 'normalize_entity_sameas') {
-        const examples = data?.examples || [];
-        const mergedVariants = [];
-        for (const ex of examples) {
-            // We don't have the raw sameAs sets here, but we can signal the merge action
-            mergedVariants.push({
-                entityName: ex.name,
-                entityType: ex.type,
-                note: `Found ${ex.variantCount} different sameAs variants across ${ex.pages?.length || '?'} pages — standardise to one canonical set.`,
-            });
-        }
-        return {
-            action: agentAction,
-            instruction:
-                'Ensure every page that declares this entity uses the same sameAs array. ' +
-                'Define a single canonical list in your CMS or a shared JSON-LD include file.',
-            entities: mergedVariants,
-        };
-    }
+  // ── audit_structured_data_consistency ────────────────────────────
+  if (agentAction === 'audit_structured_data_consistency') {
+    return {
+      action: agentAction,
+      contradictions: (data?.examples || []).map((ex) => ({
+        schemaType: ex.schemaType,
+        field: ex.field,
+        variants: ex.variants,
+        recommendation: `Standardise "${ex.field}" to a single value across all ${ex.schemaType} schema blocks.`,
+      })),
+    };
+  }
 
-    // ── generate_schema:FAQPage ────────────────────────────────────────
-    if (agentAction === 'generate_schema:FAQPage') {
-        const faqs = data?.questions || [
-            { question: '<!-- INSERT QUESTION 1 -->', answer: '<!-- INSERT ANSWER 1 -->' },
-            { question: '<!-- INSERT QUESTION 2 -->', answer: '<!-- INSERT ANSWER 2 -->' },
-        ];
-        return {
-            action: agentAction,
-            schemaType: 'FAQPage',
-            jsonLd: _buildFAQSchema(faqs),
-        };
-    }
+  // ── run_pagespeed_fix_sprint ───────────────────────────────────────
+  if (agentAction === 'run_pagespeed_fix_sprint') {
+    return {
+      action: agentAction,
+      checklist: _buildPagespeedChecklist(data),
+    };
+  }
 
-    // ── audit_structured_data_consistency ────────────────────────────
-    if (agentAction === 'audit_structured_data_consistency') {
-        return {
-            action: agentAction,
-            contradictions: (data?.examples || []).map((ex) => ({
-                schemaType: ex.schemaType,
-                field: ex.field,
-                variants: ex.variants,
-                recommendation: `Standardise "${ex.field}" to a single value across all ${ex.schemaType} schema blocks.`,
-            })),
-        };
-    }
+  // ── generate_vernacular_content_brief ─────────────────────────────
+  if (agentAction === 'generate_vernacular_content_brief') {
+    return {
+      action: agentAction,
+      brief: _buildVernacularBrief(data),
+    };
+  }
 
-    // ── run_pagespeed_fix_sprint ───────────────────────────────────────
-    if (agentAction === 'run_pagespeed_fix_sprint') {
-        return {
-            action: agentAction,
-            checklist: _buildPagespeedChecklist(data),
-        };
-    }
-
-    // ── generate_vernacular_content_brief ─────────────────────────────
-    if (agentAction === 'generate_vernacular_content_brief') {
-        return {
-            action: agentAction,
-            brief: _buildVernacularBrief(data),
-        };
-    }
-
-    // Unknown agentAction — pass through for future handlers
-    return { action: agentAction, warning: 'No auto-fix generator registered for this action.' };
+  // Unknown agentAction — pass through for future handlers
+  return { action: agentAction, warning: 'No auto-fix generator registered for this action.' };
 }
 
 /**
@@ -261,10 +267,12 @@ export function generateAutoFix(insight, context = {}) {
  * @returns {Array<{ insight: InsightResult, fix: Object }>}
  */
 export function generateAllAutoFixes(agentActionable, context = {}) {
-    const results = [];
-    for (const insight of agentActionable) {
-        const fix = generateAutoFix(insight, context);
-        if (fix) results.push({ insightType: insight.type, agentAction: insight.agentAction, fix });
+  const results = [];
+  for (const insight of agentActionable) {
+    const fix = generateAutoFix(insight, context);
+    if (fix) {
+      results.push({ insightType: insight.type, agentAction: insight.agentAction, fix });
     }
-    return results;
+  }
+  return results;
 }

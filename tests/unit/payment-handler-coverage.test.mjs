@@ -988,7 +988,8 @@ describe('checkSubscriptionStatus', () => {
 
   it('should return expired when expiresAt is in the past', async () => {
     const env = makeEnv();
-    const pastDate = new Date(Date.now() - 86400000);
+    // Must exceed 7-day grace period to enter expired branch
+    const pastDate = new Date(Date.now() - 86400000 * 8);
     mockD1GetSubscription.mockResolvedValueOnce({
       plan: 'base',
       status: 'active',
@@ -1005,7 +1006,8 @@ describe('checkSubscriptionStatus', () => {
 
   it('should emit user.churned once for expired subscription', async () => {
     const env = makeEnv();
-    const pastDate = new Date(Date.now() - 86400000);
+    // Must exceed 7-day grace period to trigger churn emission
+    const pastDate = new Date(Date.now() - 86400000 * 8);
     mockD1GetSubscription.mockResolvedValueOnce({
       plan: 'base',
       status: 'active',
@@ -2293,7 +2295,8 @@ describe('Edge cases & error boundaries', () => {
 
   it('checkSubscriptionStatus should handle churn emission failure', async () => {
     const env = makeEnv();
-    const pastDate = new Date(Date.now() - 86400000);
+    // Must exceed 7-day grace period to enter expired branch
+    const pastDate = new Date(Date.now() - 86400000 * 8);
     mockD1GetSubscription.mockResolvedValueOnce({
       plan: 'base', status: 'active',
       expires_at: Math.floor(pastDate.getTime() / 1000),

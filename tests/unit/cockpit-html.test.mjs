@@ -100,12 +100,11 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('</html>')
   })
 
-  it('should include all 4 navigation tabs', () => {
+  it('should include all 3 navigation tabs', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('data-view="pulse"')
     expect(html).toContain('data-view="action"')
     expect(html).toContain('data-view="explore"')
-    expect(html).toContain('data-view="ai"')
   })
 
   it('shows settings quick action in mobile footer when authenticated', () => {
@@ -120,10 +119,9 @@ describe('buildCockpitHTML', () => {
 
   it('renders clearer mobile footer tab subtitles', () => {
     const html = buildCockpitHTML(makeMinimalData())
-    expect(html).toContain('<span class="nav-subtitle">Overview</span>')
-    expect(html).toContain('<span class="nav-subtitle">Do next</span>')
-    expect(html).toContain('<span class="nav-subtitle">Insights</span>')
-    expect(html).toContain('<span class="nav-subtitle">Ask anything</span>')
+    expect(html).toContain('<span class="nav-subtitle">Health &amp; KPIs</span>')
+    expect(html).toContain('<span class="nav-subtitle">Fix &amp; approve</span>')
+    expect(html).toContain('<span class="nav-subtitle">Analyze</span>')
   })
 
   it('should include all 4 view sections', () => {
@@ -686,6 +684,6 @@ describe('streamCockpitHTML', () => {
     expect(html).toContain('href="/my/settings"')
     expect(html).toContain('Settings</span>')
     expect(html).toContain('Account</span>')
-    expect(html).toContain('<span class="nav-subtitle">Overview</span>')
+    expect(html).toContain('<span class="nav-subtitle">Health &amp; KPIs</span>')
   })
 })
