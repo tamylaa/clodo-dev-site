@@ -196,14 +196,14 @@ function extractGSCSummary(gsc) {
   const lowPerformingPages = (gsc.pages || [])
     .filter((p) => p.ctr < 0.02 && p.impressions > 50)
     .sort((a, b) => b.impressions - a.impressions)
-    .map((p) => ({ page: p.page, impressions: p.impressions, ctr: p.ctr, position: p.position }));
+    .map((p) => ({ page: p.page, clicks: p.clicks, impressions: p.impressions, ctr: p.ctr, position: p.position }));
 
   const queries = gsc.queries || [];
   const highImpLowCtr = queries
     .filter((q) => q.impressions > 100 && q.ctr < 0.03)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 20)
-    .map((q) => ({ query: q.query, impressions: q.impressions, ctr: q.ctr, position: q.position }));
+    .map((q) => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, ctr: q.ctr, position: q.position }));
 
   const strikingDistance = queries
     .filter((q) => q.position >= 4 && q.position <= 15 && q.impressions > 50)

@@ -94,6 +94,90 @@ function validateBody(raw, schema, locale = 'en') {
   return { data: result.data };
 }
 
+function buildBaselineMetricsFromConsolidated(consolidated = {}) {
+  const summary = consolidated?.summary || {};
+  const ctrRaw =
+    summary.avgCTR != null
+      ? Number(summary.avgCTR)
+      : summary.avgCtr != null
+        ? Number(summary.avgCtr)
+        : 0;
+
+  return {
+    impressions: Number(summary.totalImpressions || 0),
+    clicks: Number(summary.totalClicks || 0),
+    ctr: Number.isFinite(ctrRaw) ? ctrRaw : 0,
+    position: Number(summary.avgPosition || 0),
+  };
+}
+
+function inferContractForAppliedField(field, baselineMetrics = {}, contractHint = null) {
+  const safeField = String(field || '').toLowerCase();
+
+  if (contractHint && typeof contractHint === 'object') {
+    const hintKpi = String(contractHint.kpi || '').toLowerCase();
+    const allowedKpis = new Set(['impressions', 'clicks', 'ctr', 'position']);
+    const allowedWindows = new Set([7, 14, 28]);
+
+    return {
+      hypothesis:
+        String(contractHint.hypothesis || '').trim() ||
+        `Applying ${field} should improve ${hintKpi || 'ctr'} within the validation window`,
+      kpi: allowedKpis.has(hintKpi) ? hintKpi : 'ctr',
+      targetDelta: Number.isFinite(Number(contractHint.targetDelta))
+        ? Number(contractHint.targetDelta)
+        : 0.005,
+      windowDays: allowedWindows.has(Number(contractHint.windowDays))
+        ? Number(contractHint.windowDays)
+        : 14,
+      category: String(contractHint.category || 'general'),
+      baselineMetrics,
+    };
+  }
+
+  if (/schema|json-ld|structured/.test(safeField) && baselineMetrics.impressions > 0) {
+    return {
+      hypothesis: `Applying ${field} should increase search visibility impressions over 14 days`,
+      kpi: 'impressions',
+      targetDelta: 0.05,
+      windowDays: 14,
+      category: 'technical_seo',
+      baselineMetrics,
+    };
+  }
+
+  if (/title|description|meta|heading|copy|content/.test(safeField)) {
+    return {
+      hypothesis: `Applying ${field} should improve click-through rate over 14 days`,
+      kpi: 'ctr',
+      targetDelta: 0.005,
+      windowDays: 14,
+      category: 'content_optimization',
+      baselineMetrics,
+    };
+  }
+
+  if (/canonical|index|sitemap|link/.test(safeField) && baselineMetrics.position > 0) {
+    return {
+      hypothesis: `Applying ${field} should improve average ranking position over 14 days`,
+      kpi: 'position',
+      targetDelta: 0.5,
+      windowDays: 14,
+      category: 'technical_seo',
+      baselineMetrics,
+    };
+  }
+
+  return {
+    hypothesis: `Applying ${field} should improve click-through rate over 14 days`,
+    kpi: 'ctr',
+    targetDelta: 0.003,
+    windowDays: 14,
+    category: 'general',
+    baselineMetrics,
+  };
+}
+
 function jsonResp(data, status = 200) {
   return _sharedJsonResp(data, status);
 }
@@ -410,7 +494,8 @@ export async function handleActionRoutes(request, env, tenant = null) {
         const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
         const consolidatedData = (await _kvGet('latest-consolidated', 'json')) || {};
         const rec = { id: recId, ...body };
-        await captureGranularBaseline(rec, consolidatedData, env);
+        const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        await captureGranularBaseline(rec, consolidatedData, env, _siteId);
       } catch (err) {
         log.warn('[Phase 5] Granular baseline capture failed (non-critical):', err);
       }
@@ -443,6 +528,7 @@ export async function handleActionRoutes(request, env, tenant = null) {
       if (error) {
         return error;
       }
+      let contract = null;
       const rollbackId = await snapshotBeforeApply(env.KV_ANALYTICS, {
         recommendationId: recId,
         shopId: body.shopId,
@@ -455,7 +541,50 @@ export async function handleActionRoutes(request, env, tenant = null) {
         type: 'auto_apply',
         description: `Auto-applied: ${body.field}`,
       });
-      return new Response(JSON.stringify({ success: true, rollbackId }), {
+
+      // Mark auto-apply as completed so site owners get an immediate
+      // done state, then schedule measurable verification via a contract.
+      if (typeof actionTracker.trackActionCompleted === 'function') {
+        await actionTracker.trackActionCompleted(recId, {
+          notes: `Auto-applied: ${body.field}`,
+          source: 'auto_apply',
+          rollbackId,
+        });
+      }
+
+      if (typeof actionTracker.attachContract === 'function') {
+        try {
+          const consolidated =
+            (await _kvGet('latest-consolidated', 'json')) ||
+            (await env.KV_HISTORY?.get('consolidated:latest', 'json')) ||
+            null;
+          const baselineMetrics = buildBaselineMetricsFromConsolidated(consolidated || {});
+          const contractDef = inferContractForAppliedField(
+            body.field,
+            baselineMetrics,
+            body.metadata?.contract
+          );
+          const scope = body.metadata?.siteId || body.shopId || 'default-site';
+          contract = await actionTracker.attachContract(recId, contractDef, scope);
+        } catch (contractErr) {
+          log.warn('[ActionRoutes] Contract scheduling failed (non-critical):', contractErr);
+        }
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        rollbackId,
+        verificationScheduled: Boolean(contract),
+        contract: contract
+          ? {
+            id: contract.id,
+            kpi: contract.kpi,
+            targetDelta: contract.targetDelta,
+            windowDays: contract.windowDays,
+            dueAt: contract.validationDueAt,
+          }
+          : null,
+      }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }
@@ -542,7 +671,8 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'GET' && path.startsWith('/api/feedback/impact/')) {
       const recId = path.split('/api/feedback/impact/')[1];
       const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-      const impact = await getRecommendationImpact(recId, env);
+      const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const impact = await getRecommendationImpact(recId, env, _siteId);
       return new Response(JSON.stringify({ success: true, impact }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -598,7 +728,8 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
-      const dismissedKey = `dismissed-checkins:${checkInId}`;
+      const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const dismissedKey = `dismissed-checkins:${_siteId}:${checkInId}`;
       await _kvPut(dismissedKey, 'true', { expirationTtl: TTL.DISMISSED_ITEMS });
 
       return new Response(JSON.stringify({ success: true }), {
@@ -616,7 +747,8 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
-      const learningKey = `checkin-learning:${checkInId}`;
+      const _siteId2 = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const learningKey = `checkin-learning:${_siteId2}:${checkInId}`;
       await _kvPut(
         learningKey,
         JSON.stringify({
@@ -1298,6 +1430,9 @@ export async function handleAIRoutes(request, env, tenant = null) {
             category: r.category,
             priority: r.priority,
             status: r.status,
+            description: r.description || '',
+            specificChange: r.specificChange || '',
+            evidence: r.evidence || '',
           })),
           contentPages: (shopCtx.pages || []).slice(0, 10).map((p) => ({
             url: p.url,
@@ -1335,6 +1470,8 @@ export async function handleAIRoutes(request, env, tenant = null) {
             page: p.page,
             clicks: p.clicks,
             impressions: p.impressions,
+            ctr: p.ctr,
+            position: p.position,
           })),
           anomalies: anomalies?.anomalies?.slice(0, 5) || [],
           recommendations: (aiResult?.recommendations || []).slice(0, 10).map((r) => ({
@@ -1342,6 +1479,11 @@ export async function handleAIRoutes(request, env, tenant = null) {
             category: r.category,
             priority: r.priority,
             status: r.status,
+            description: r.description || '',
+            specificChange: r.specificChange || '',
+            evidence: r.evidence || '',
+            affectedPages: r.affectedPages || [],
+            affectedKeywords: r.affectedKeywords || [],
           })),
           contentPages: (contentAudit?.pages || []).slice(0, 5).map((p) => ({
             url: p.url,

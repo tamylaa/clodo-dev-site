@@ -28,6 +28,9 @@ vitest.config.mjs
 test-results/
 test-results.json
 tr2.json
+tests/visual/output/
+tests/visual/reports/
+tests/visual/snapshots/
 
 # E2E generated artifacts (credentials + reports)
 **/storageState.json
@@ -40,6 +43,10 @@ product-hunt-smoke.*.json
 .vitest-run.json
 vitest-*.txt
 vitest-*.xml
+full-vitest-latest.txt
+lint-output*.txt
+test-run-output.txt
+vtest-run-2.txt
 
 # IDE
 .vscode/
@@ -65,9 +72,18 @@ temp/
 *.backup
 scripts/.proxy-pid
 tmp-admin-pricing-inline.js
+tmp-cockpit-productbees.html
 issues
 WhatsApp Image *.jpeg
 visibility engine product hunt audit session 1.pdf
+cockpit-live.html
+cockpit-output.html
+cockpit-test-output.txt
+cron-status.json
+insights-raw.json
+lint-insights.json
+_kv_all_keys.txt
+_kv_all_keys_full.txt
 
 # OS
 .DS_Store

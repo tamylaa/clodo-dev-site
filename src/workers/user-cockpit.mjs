@@ -47,7 +47,17 @@ import { buildShareMetadataMap } from '../sharing/share-metadata.mjs';
 import { checkRateLimit } from './middleware.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { repairUserScopedTokenFromLegacy } from '../oauth/user-token-repair.mjs';
+import {
+  mirrorConsolidatedDataToTenant,
+  resolveTenantContextForSiteUrl,
+  scheduleTenantAnalysisSync,
+} from '../tenancy/site-tenant-resolution.mjs';
 import { normalizeContentAuditForRead } from './content-audit-compat.mjs';
+import {
+  extractRecommendations,
+  hasListLikeRecommendations,
+} from './cockpit-ai-normalization.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
@@ -58,6 +68,17 @@ function _isCacheStale(cachedResult) {
   if (!cachedResult?.timestamp) {
     return true;
   }
+
+  // Recovery path: if cached AI text includes list-like recommendations but
+  // structured recommendations are empty, trigger re-enrichment immediately.
+  const recCount = Array.isArray(cachedResult?.recommendations)
+    ? cachedResult.recommendations.length
+    : 0;
+  const responseText = String(cachedResult?.response || '');
+  if (recCount === 0 && hasListLikeRecommendations(responseText)) {
+    return true;
+  }
+
   const age = Date.now() - new Date(cachedResult.timestamp).getTime();
   return age > TTL_MS.SIX_HOURS;
 }
@@ -99,6 +120,8 @@ function _buildAnalysisContext(consolidatedData) {
       page: p.page,
       clicks: p.clicks,
       impressions: p.impressions,
+      ctr: Math.round((p.ctr || 0) * 10000) / 100,
+      position: Math.round((p.position || 0) * 10) / 10,
     })),
     trend:
       dailyTotals.length > 1
@@ -127,40 +150,6 @@ function _extractHeadline(text) {
       .slice(0, 200);
   }
   return null;
-}
-
-/** Extract recommendation bullet points from AI response text.
- *  Returns objects compatible with ranking-engine expectations:
- *  { id, title, explanation, priority, complexity, timeToImplement }
- */
-function _extractRecommendations(text) {
-  if (!text) {
-    return [];
-  }
-  const recs = [];
-  const lines = text.split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^[\d]+[.)]\s|^[-*•]\s/.test(trimmed)) {
-      const cleaned = trimmed.replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
-      // Strip leading markdown bold markers: **text** → text
-      const title = cleaned
-        .replace(/^\*\*(.+?)\*\*\s*[-–—:]?\s*/, '$1 — ')
-        .replace(/\s*[-–—]\s*$/, '')
-        .trim();
-      if (cleaned.length > 10 && cleaned.length < 500) {
-        recs.push({
-          id: `ai-rec-${recs.length + 1}`,
-          title: title.length > 120 ? title.slice(0, 117) + '…' : title,
-          explanation: cleaned,
-          priority: recs.length < 1 ? 'critical' : recs.length < 3 ? 'high' : 'medium',
-          complexity: 'medium',
-          timeToImplement: '30-60 min',
-        });
-      }
-    }
-  }
-  return recs.slice(0, 10);
 }
 
 // ─── Main Handler ────────────────────────────────────────────────────────────
@@ -283,6 +272,31 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
+    const initialTokenError =
+      tokenResult.status === 'rejected' ? tokenResult.reason?.message || 'unknown' : null;
+    if (!accessToken) {
+      const repair = await repairUserScopedTokenFromLegacy(env, {
+        tenantSiteId: tenant?.siteId,
+        email: sessionUser.email,
+        provider: 'gsc',
+      }).catch(() => ({ repaired: false, reason: 'repair_failed' }));
+      if (repair.repaired) {
+        try {
+          accessToken = await oauth.getAccessToken('gsc');
+          logger.info(
+            `[UserCockpit] Repaired user-scoped OAuth token from legacy key for ${sessionUser.email}`
+          );
+        } catch (repairReadErr) {
+          logger.warn(
+            `[UserCockpit] Token repair copy succeeded but read still failed for ${sessionUser.email}: ${repairReadErr?.message || 'unknown'}`
+          );
+        }
+      } else if (initialTokenError) {
+        logger.warn(
+          `[UserCockpit] Access token unavailable for ${sessionUser.email}: ${initialTokenError} (${repair.reason})`
+        );
+      }
+    }
     let userSettings = {};
     if (settingsResult.status === 'fulfilled' && settingsResult.value) {
       userSettings = settingsResult.value;
@@ -447,6 +461,26 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           domain: site.siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
           permissionLevel: site.permissionLevel || null,
         }));
+    };
+
+    const _normalizeDomain = (value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^(sc-domain:|https?:\/\/)/, '')
+        .replace(/\/$/, '')
+        .replace(/^www\./, '');
+
+    const _findEquivalentSite = (sites, requested) => {
+      const requestedDomain = _normalizeDomain(requested);
+      if (!requestedDomain) {
+        return null;
+      }
+      return (
+        sites.find((site) => _normalizeDomain(site.siteUrl) === requestedDomain) ||
+        sites.find((site) => _normalizeDomain(site.domain) === requestedDomain) ||
+        null
+      );
     };
 
     /**
@@ -637,29 +671,34 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           }
           if (statusCode === 404) {
             let recoveredFromFallback = false;
-            if (!hasExplicitSiteSelection) {
-              const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
-              if (sitesResp.ok) {
-                const sitesData = await sitesResp.json();
-                const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
-                if (sites.length > 0) {
-                  availableSites = sites;
-                  env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
-                    expirationTtl: TTL.OAUTH_TOKEN,
-                  }).catch(() => { }); /* silent: cache write is non-critical */
-                }
-                if (sites.length === 1) {
-                  siteUrl = sites[0].siteUrl;
+            const sitesResp = await _fetchGoogleWithRetry(GSC_API.BASE_URL);
+            if (sitesResp.ok) {
+              const sitesData = await sitesResp.json();
+              const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
+              if (sites.length > 0) {
+                availableSites = sites;
+                env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
+                  expirationTtl: TTL.OAUTH_TOKEN,
+                }).catch(() => { }); /* silent: cache write is non-critical */
+              }
+
+              if (hasExplicitSiteSelection) {
+                const equivalentSite = _findEquivalentSite(sites, siteUrl);
+                if (equivalentSite?.siteUrl) {
+                  siteUrl = equivalentSite.siteUrl;
                   recoveredFromFallback = true;
-                } else if (sites.length > 1) {
-                  return serveSitePickerPage(
-                    request,
-                    env,
-                    sites,
-                    brand,
-                    persistedSelectedSite || ''
-                  );
                 }
+              } else if (sites.length === 1) {
+                siteUrl = sites[0].siteUrl;
+                recoveredFromFallback = true;
+              } else if (sites.length > 1) {
+                return serveSitePickerPage(
+                  request,
+                  env,
+                  sites,
+                  brand,
+                  persistedSelectedSite || ''
+                );
               }
             }
             if (recoveredFromFallback) {
@@ -687,6 +726,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         logger.warn('[UserCockpit] Failed to persist selected site:', selectedSiteErr.message);
       }
     }
+
+    const analyticsTenant = await resolveTenantContextForSiteUrl(env, siteUrl, tenant);
 
     // ── 3. Check cache before fetching fresh data ─────────────────
     if (!consolidatedData && !forceRefresh) {
@@ -988,6 +1029,33 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     } // end cache-miss block (steps 3b–5)
 
+    if (consolidatedData && siteUrl && analyticsTenant) {
+      try {
+        await mirrorConsolidatedDataToTenant(env, analyticsTenant, consolidatedData, {
+          siteUrl,
+          days,
+          source: 'user-cockpit',
+        });
+      } catch (tenantMirrorErr) {
+        logger.warn('[UserCockpit] Tenant mirror failed (non-fatal):', tenantMirrorErr.message);
+      }
+
+      if (ctx?.waitUntil) {
+        try {
+          await scheduleTenantAnalysisSync(ctx, env, analyticsTenant, {
+            siteUrl,
+            days,
+            source: 'user-cockpit-analysis-sync',
+          });
+        } catch (tenantAnalysisErr) {
+          logger.warn(
+            '[UserCockpit] Tenant analysis sync failed (non-fatal):',
+            tenantAnalysisErr.message
+          );
+        }
+      }
+    }
+
     const status = hasGsc ? await oauth.getStatus('gsc') : null;
     const userEmail = status?.userId || sessionUser.email || 'User';
     siteUrl = siteUrl || env.SITE_URL || 'unknown';
@@ -1049,9 +1117,13 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       weeklyMissionState = null;
     let ownershipTrendline = null;
     let outboundStats = null;
+    let agentQueue = [];
+    let agentLedger = [];
+    let agentCumulativeImpact = null;
+    let automationPolicy = null;
     const platformRecommendationBatches = [];
 
-    if (tenant) {
+    if (analyticsTenant) {
       // ── Site-scoping guard ──────────────────────────────────────────
       // Platform fallback data is produced by the admin cron for SITE_URL.
       // Only use it if the user's selected site matches the admin site,
@@ -1062,15 +1134,15 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       const siteMatches =
         !adminSite || siteDomain === adminSite || siteDomain.endsWith('.' + adminSite);
 
-      const _tkvGet = tenant.kvGet
-        ? (k, t) => tenant.kvGet(k, t)
-        : (k, t) => env.KV_ANALYTICS.get(k, t);
-      const _tHistGet = tenant.historyGet
-        ? (k, t) => tenant.historyGet(k, t)
-        : (k, t) => env.KV_HISTORY?.get(k, t);
-      const _tHistList = tenant.historyList
-        ? (o) => tenant.historyList(o)
-        : (o) => env.KV_HISTORY?.list(o);
+      const _tkvGet = analyticsTenant.kvGet
+        ? (k, t) => analyticsTenant.kvGet(k, t)
+        : siteMatches ? (k, t) => env.KV_ANALYTICS.get(k, t) : () => Promise.resolve(null);
+      const _tHistGet = analyticsTenant.historyGet
+        ? (k, t) => analyticsTenant.historyGet(k, t)
+        : siteMatches ? (k, t) => env.KV_HISTORY?.get(k, t) : () => Promise.resolve(null);
+      const _tHistList = analyticsTenant.historyList
+        ? (o) => analyticsTenant.historyList(o)
+        : siteMatches ? (o) => env.KV_HISTORY?.list(o) : () => Promise.resolve({ keys: [] });
 
       if (!siteMatches) {
         logger.warn(
@@ -1175,10 +1247,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       try {
         const { getEffectivenessSummary, generateCheckIns } =
           await import('../feedback/impact-tracker.mjs');
-        impactData = await getEffectivenessSummary(env, { days: 90 });
+        impactData = await getEffectivenessSummary(env, { days: 90 }, siteDomain);
         // Generate check-in notifications server-side where env (KV) is available.
         // cockpit-renderer.mjs cannot access KV, so check-ins must be pre-generated here.
-        const checkIns = await generateCheckIns(env);
+        const checkIns = await generateCheckIns(env, siteDomain);
         if (checkIns?.length) {
           impactData = { ...impactData, checkIns };
         }
@@ -1191,6 +1263,34 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         const { createActionContractEngine } = await import('../ai/action-contract.mjs');
         const contractEngine = createActionContractEngine(env);
         outcomeScores = await contractEngine.getOutcomeScores(siteDomain || 'default-site');
+      } catch {
+        /* non-critical */
+      }
+
+      // ── Load Agent execution queue data for Agent tab ───────────────
+      try {
+        const { listActive, getLedger, computeCumulativeImpact } = await import(
+          '../agent/execution-queue.mjs'
+        );
+        const agentScope = siteDomain || userEmail;
+        const [active, ledger] = await Promise.all([
+          listActive(env.KV_ANALYTICS, agentScope),
+          getLedger(env.KV_ANALYTICS, agentScope),
+        ]);
+        agentQueue = active || [];
+        agentLedger = ledger || [];
+        agentCumulativeImpact = computeCumulativeImpact(agentLedger);
+      } catch {
+        /* non-critical — Agent tab will show empty states */
+      }
+      try {
+        if (env.DB) {
+          const { getAutomationPolicy } = await import('../platform/automation-policy.mjs');
+          automationPolicy = await getAutomationPolicy(env, {
+            siteId: siteDomain || userEmail,
+            createIfMissing: false,
+          });
+        }
       } catch {
         /* non-critical */
       }
@@ -1233,8 +1333,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           const { loadOwnershipRollupsFromR2 } =
             await import('../insights/answer-surface-trendline.mjs');
           ownershipTrendline = await loadOwnershipRollupsFromR2(env.R2_ANALYTICS, {
-            tenantId: tenant.siteId,
-            siteId: tenant.siteId,
+            tenantId: analyticsTenant.siteId,
+            siteId: analyticsTenant.siteId,
           });
         } catch (e) {
           logger.warn('[UserCockpit] Ownership trendline load failed (non-fatal):', e.message);
@@ -1273,7 +1373,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
                 source: aiResponse.source || 'platform',
                 model: aiResponse.model || 'platform-ai',
                 summary: _extractHeadline(aiResponse.response),
-                recommendations: _extractRecommendations(aiResponse.response),
+                recommendations: extractRecommendations(aiResponse.response),
               };
               await env.KV_ANALYTICS.put(
                 `${userKvPrefix}:latest-ai-result`,
@@ -1429,9 +1529,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let linkProspects = null;
     try {
       // Try loading cached insights first (written by scheduled handler)
+      // Always use tenant-scoped reads — never fall back to unscoped KV
       const cachedInsights = tenant?.kvGet
         ? await tenant.kvGet('latest-insights-engine', 'json')
-        : await env.KV_ANALYTICS.get('latest-insights-engine', 'json');
+        : null;
 
       if (cachedInsights) {
         insightsEngine = cachedInsights;
@@ -1465,10 +1566,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         logger.info(`[UserCockpit] Skipped insights engine — no consolidated data`);
       }
 
-      // Link prospects
+      // Link prospects — tenant-scoped only, no unscoped fallback
       const cachedProspects = tenant?.kvGet
         ? await tenant.kvGet('latest-link-prospects', 'json')
-        : await env.KV_ANALYTICS.get('latest-link-prospects', 'json');
+        : null;
 
       if (cachedProspects) {
         linkProspects = cachedProspects;
@@ -1512,6 +1613,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ownershipTrendline,
       outboundStats,
       outcomeScores,
+      agentQueue,
+      agentLedger,
+      agentCumulativeImpact,
+      automationPolicy,
       branding: {
         ...brand,
       },

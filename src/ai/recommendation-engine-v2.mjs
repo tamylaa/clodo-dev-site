@@ -24,6 +24,20 @@ const REC_DEFAULTS = Object.freeze({
 /** Ordered list of valid priority labels (highest to lowest). */
 const VALID_PRIORITIES = Object.freeze(['critical', 'high', 'medium', 'low']);
 
+/**
+ * All fields explicitly handled by validateRecommendations().
+ * Used to filter out these from the catch-all spread so we don't duplicate
+ * already-normalized values. Any unknown field passes through automatically.
+ */
+const VALIDATED_REC_FIELDS = new Set([
+  'id', 'priority', 'category', 'title', 'description',
+  'affectedPages', 'affectedKeywords', 'currentMetrics',
+  'specificChange', 'implementation_steps', 'expected_outcome',
+  'explanation', 'keywordIntent', 'businessValueScore',
+  'projectedImpact', 'evidence', 'complexity', 'timeToImplement',
+  'examples', 'recommendations',
+]);
+
 /** Numeric weight per priority level, used for sort ordering. */
 const PRIORITY_ORDER = Object.freeze({ critical: 3, high: 2, medium: 1, low: 0 });
 
@@ -37,6 +51,8 @@ const RISKY_CATEGORIES = Object.freeze([
   'schema_markup',
   'content_depth',
   'image_seo',
+  'ai_crawl_compliance',
+  'hreflang',
 ]);
 
 // ── Public API ──────────────────────────────────────────────────────────
@@ -256,13 +272,22 @@ function validateRecommendations(recs) {
     affectedKeywords: ensureArray(rec.affectedKeywords || rec.context?.affectedQueries),
     currentMetrics: rec.currentMetrics || rec.context?.currentMetrics || {},
     specificChange: rec.specificChange || rec.recommendations?.[0]?.action || '',
+    implementation_steps: rec.implementation_steps || null,
+    expected_outcome: rec.expected_outcome || null,
+    explanation: rec.explanation || '',
+    keywordIntent: rec.keywordIntent || null,
+    businessValueScore: rec.businessValueScore ?? null,
     projectedImpact: rec.projectedImpact || null,
     evidence: rec.evidence || '',
     complexity: rec.complexity || REC_DEFAULTS.COMPLEXITY,
     timeToImplement: rec.timeToImplement || REC_DEFAULTS.TIME_TO_IMPLEMENT,
-    // Preserve any extra fields from the LLM
+    // Preserve any extra fields from the LLM not in the explicit list above
+    // This acts as a safety valve: any new field the AI returns survives validation
     ...(rec.examples ? { examples: rec.examples } : {}),
     ...(rec.recommendations ? { subRecommendations: rec.recommendations } : {}),
+    ...Object.fromEntries(
+      Object.entries(rec).filter(([k]) => !VALIDATED_REC_FIELDS.has(k))
+    ),
   }));
 }
 
