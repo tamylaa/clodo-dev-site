@@ -27,6 +27,7 @@ import {
   defaultDataSources,
   defaultEnrichment,
   defaultSections,
+  defaultSectionReasons,
 } from './app-state.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -158,8 +159,9 @@ export function createAppState(userContext = {}, analyticsData = {}) {
   const wmState = analyticsData.weeklyMissionState;
   const hasCompletedTasks =
     wmState?.completed?.length > 0 || wmState?.completionRecords?.length > 0;
-  const hasRankedTasks = Array.isArray(analyticsData?.ranked)
-    && analyticsData.ranked.some((task) => {
+  const hasRankedTasks =
+    Array.isArray(analyticsData?.ranked) &&
+    analyticsData.ranked.some((task) => {
       const status = String(task?.status || '').toLowerCase();
       return status === 'active' || status === 'in_progress' || status === 'completed';
     });
@@ -167,7 +169,7 @@ export function createAppState(userContext = {}, analyticsData = {}) {
 
   // ── Section visibility derivation ─────────────────────────────────
   const subscriptionTier = userContext.subscriptionTier || 'free';
-  const sections = deriveSections(
+  const { sections, sectionReasons } = deriveSections(
     dataSources,
     enrichment,
     analyticsData,
@@ -185,6 +187,7 @@ export function createAppState(userContext = {}, analyticsData = {}) {
     dataSources,
     enrichment,
     sections,
+    sectionReasons,
     subscriptionTier: userContext.subscriptionTier || 'free',
     isFirstVisit,
     isReturning: hasCompletedTasks || hasRankedTasks,
@@ -205,12 +208,36 @@ export function createAppState(userContext = {}, analyticsData = {}) {
  */
 function deriveDataSources(data, overrides = {}) {
   const c = data.consolidatedData || {};
+
+  // Phase C14: prefer the authoritative `metadata.sourceHealth[]` (status:
+  // 'ok' | 'skipped' | 'failed') when the consolidator stamped it. This lets
+  // a source that was skipped-with-reason (e.g. Bing 'quota-exceeded') flow
+  // through to the cockpit as "not connected" rather than being treated as
+  // connected just because an empty shape exists. Falls back to the legacy
+  // truthiness checks when `sourceHealth` is absent (older cached payloads).
+  const healthMap = Object.create(null);
+  const sourceHealth = Array.isArray(c.metadata?.sourceHealth) ? c.metadata.sourceHealth : null;
+  if (sourceHealth) {
+    for (const entry of sourceHealth) {
+      if (entry && typeof entry === 'object' && entry.source) {
+        healthMap[entry.source] = entry.status === 'ok';
+      }
+    }
+  }
+  const healthBacked = (source, legacyTruthy) =>
+    sourceHealth && Object.prototype.hasOwnProperty.call(healthMap, source)
+      ? healthMap[source]
+      : Boolean(legacyTruthy);
+
   return {
     ...defaultDataSources(),
-    gsc: Boolean(c.gsc || c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0),
-    bing: Boolean(c.bing),
-    cloudflare: Boolean(c.cloudflare),
-    shopify: Boolean(c.shopify),
+    gsc: healthBacked(
+      'gsc',
+      c.gsc || c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0
+    ),
+    bing: healthBacked('bing', c.bing),
+    cloudflare: healthBacked('cloudflare', c.cloudflare),
+    shopify: healthBacked('shopify', c.shopify),
     ai: Boolean(data.aiEngineStatus?.available || data.aiResult),
     pageSpeed: Boolean(data.pageSpeed),
     backlinks: Boolean(data.backlinks),
@@ -258,13 +285,18 @@ function deriveEnrichmentStatus(data) {
  * content depth) show 'locked' for free-tier users — 'render'/'empty'
  * only for 'pro' or 'enterprise' tiers. `isAdmin` bypasses gating.
  *
+ * Emits a parallel `sectionReasons` map (Phase A observability) so the
+ * debug overlay and telemetry can explain why each section got its state
+ * without re-deriving the logic. Reason codes follow `SECTION_REASON`
+ * in `visualization/cockpit/utils/render-telemetry.mjs`.
+ *
  * @param {import('./app-state.mjs').DataSourceStatus} sources
  * @param {import('./app-state.mjs').EnrichmentStatus} enrichment
  * @param {import('./analytics-data.mjs').AnalyticsData} data
  * @param {boolean} isAdmin
  * @param {string} subscriptionTier — 'free' | 'pro' | 'enterprise'
  * @param {boolean} isFirstVisit
- * @returns {import('./app-state.mjs').SectionStates}
+ * @returns {{sections: import('./app-state.mjs').SectionStates, sectionReasons: Record<string,string>}}
  */
 function deriveSections(
   sources,
@@ -278,100 +310,179 @@ function deriveSections(
   const c = data.consolidatedData || {};
   const isPaid = isAdmin || subscriptionTier === 'pro' || subscriptionTier === 'enterprise';
 
-  // Helper: 'render' if condition, 'empty' if source available but no data, 'hidden' otherwise
-  const gscSection = (hasData) => (hasGSC ? (hasData ? 'render' : 'empty') : 'hidden');
-  const enrichedSection = (moduleStatus, hasData) => {
+  const sections = {};
+  const reasons = {};
+  const setSection = (name, state, reason) => {
+    sections[name] = state;
+    reasons[name] = reason;
+  };
+
+  // Helper: 'render' if hasData, 'empty' otherwise. After Phase B the
+  // "GSC not connected" case no longer returns 'hidden' — we always show
+  // an empty-state card so the user can see what the panel will contain
+  // and a CTA to connect. Only admin-only panels remain truly hidden.
+  // Returns [state, reason] tuple.
+  const gscDecision = (hasData) => {
+    if (!hasGSC) {
+      return ['empty', 'gsc-not-connected'];
+    }
+    return hasData ? ['render', 'rendered'] : ['empty', 'data-missing'];
+  };
+  const enrichedDecision = (moduleStatus, hasData) => {
     if (moduleStatus === 'complete' && hasData) {
-      return 'render';
+      return ['render', 'rendered'];
+    }
+    if (moduleStatus === 'failed') {
+      return ['empty', 'enrichment-failed'];
     }
     if (hasGSC) {
-      return 'empty';
-    } // source available, enrichment hasn't run
-    return 'hidden';
+      return ['empty', 'enrichment-idle'];
+    }
+    return ['empty', 'gsc-not-connected'];
   };
   // On a true first visit, show setup guidance before showing paywalls on premium sections.
-  const premiumSection = (normalState) => {
+  // After Phase B the inner decisions never return 'hidden' for non-admin-only
+  // sections, so `state === 'hidden'` is no longer reachable here — the branch
+  // is retained defensively for forward compatibility.
+  const premiumDecision = ([state, reason]) => {
     if (isPaid) {
-      return normalState;
+      return [state, reason];
     }
-    if (normalState === 'hidden') {
-      return 'hidden';
+    if (state === 'hidden') {
+      return [state, reason];
     }
-    return isFirstVisit ? 'empty' : 'locked';
+    if (isFirstVisit) {
+      return ['empty', 'first-visit-paywall-hidden'];
+    }
+    return ['locked', 'plan-locked'];
   };
 
-  return {
-    // ── Pulse tab ─────────────────────────────────────────────────
-    pulseKPIs: gscSection(c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0),
-    pulseHealthScore: gscSection(true), // health score can always compute from GSC
-    pulseTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
-    pulseWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
-    pulseAlertBanner: enrichedSection(
-      enrichment.anomalies,
-      Boolean(data.anomalyResults?.anomalies?.length)
-    ),
-    pulsePriorities: gscSection(true), // priorities derive from insights
-    pulseQuickWins: gscSection(true),
-    pulseWeeklyMission: gscSection(true), // always show (empty state = first-week welcome)
-    pulseImpactCheckIns: enrichedSection(
+  // ── Pulse tab ─────────────────────────────────────────────────
+  setSection(
+    'pulseKPIs',
+    ...gscDecision(c.summary?.totalClicks > 0 || c.summary?.totalImpressions > 0)
+  );
+  setSection('pulseHealthScore', ...gscDecision(true));
+  setSection('pulseTrafficTrend', ...gscDecision(Boolean(c.gsc?.dailyTotals?.length)));
+  setSection(
+    'pulseAlertBanner',
+    ...enrichedDecision(enrichment.anomalies, Boolean(data.anomalyResults?.anomalies?.length))
+  );
+  setSection('pulsePriorities', ...gscDecision(true));
+  setSection('pulseQuickWins', ...gscDecision(true));
+  // pulseWeeklyMission intentionally always renders for GSC users — the
+  // panel itself handles the empty-mission shell with a welcome/setup CTA
+  // so the user always has a clear starting point for the week.
+  setSection('pulseWeeklyMission', ...gscDecision(true));
+  setSection(
+    'pulseImpactCheckIns',
+    ...enrichedDecision(
       data.impactData ? 'complete' : 'idle',
       Boolean(data.impactData?.measurements?.length || data.impactData?.checkIns?.length)
-    ),
-    pulseSiteHealth: hasGSC || sources.pageSpeed ? 'render' : 'hidden',
+    )
+  );
+  if (hasGSC || sources.pageSpeed) {
+    setSection('pulseSiteHealth', 'render', 'rendered');
+  } else {
+    setSection('pulseSiteHealth', 'empty', 'gsc-not-connected');
+  }
 
-    // ── Explore tab ───────────────────────────────────────────────
-    exploreStatsBar: gscSection(true),
-    exploreTrafficTrend: gscSection(Boolean(c.gsc?.dailyTotals?.length)),
-    exploreWoW: gscSection(Boolean(c.gsc?.dailyTotals?.length >= 14)),
-    exploreKeywordTable: gscSection(Boolean(c.gsc?.queries?.length)),
-    exploreKeywordOpportunityMap: enrichedSection(
-      enrichment.opportunities,
-      Boolean(data.opportunities)
-    ),
-    exploreKeywordSparklines: enrichedSection(
-      enrichment.trends,
-      Boolean(data.trends || c.gsc?.querySparklines)
-    ),
-    exploreTopicClusters: gscSection(Boolean(c.gsc?.queries?.length >= 5)),
-    explorePagePerformance: enrichedSection(enrichment.opportunities, Boolean(data.opportunities)),
-    exploreDeviceBreakdown: gscSection(Boolean(c.deviceBreakdown)),
-    exploreGeoReach: gscSection(Boolean(c.geoBreakdown || c.gsc)),
-    exploreIndexing: enrichedSection(enrichment.indexing, Boolean(data.indexingResults)),
-    exploreCompetitorLeaderboard: enrichedSection(
-      enrichment.serpAnalysis,
-      Boolean(data.serpAnalysis)
-    ),
-    exploreIntentDistribution: enrichedSection(
-      enrichment.intentAnalysis,
-      Boolean(data.intentAnalysis)
-    ),
-    exploreDomainAuthority: sources.backlinks ? 'render' : hasGSC ? 'empty' : 'hidden',
-    exploreHealthDiagnostic: gscSection(true),
+  // ── Explore tab ───────────────────────────────────────────────
+  setSection('exploreStatsBar', ...gscDecision(true));
+  setSection('exploreTrafficTrend', ...gscDecision(Boolean(c.gsc?.dailyTotals?.length)));
+  setSection('exploreKeywordTable', ...gscDecision(Boolean(c.gsc?.queries?.length)));
+  setSection(
+    'exploreKeywordOpportunityMap',
+    ...enrichedDecision(enrichment.opportunities, Boolean(data.opportunities))
+  );
+  setSection(
+    'exploreKeywordSparklines',
+    ...enrichedDecision(enrichment.trends, Boolean(data.trends || c.gsc?.querySparklines))
+  );
+  setSection('exploreTopicClusters', ...gscDecision(Boolean(c.gsc?.queries?.length >= 5)));
+  setSection(
+    'explorePagePerformance',
+    ...enrichedDecision(enrichment.opportunities, Boolean(data.opportunities))
+  );
+  setSection('exploreDeviceBreakdown', ...gscDecision(Boolean(c.deviceBreakdown)));
+  setSection('exploreGeoReach', ...gscDecision(Boolean(c.geoBreakdown || c.gsc)));
+  setSection(
+    'exploreIndexing',
+    ...enrichedDecision(enrichment.indexing, Boolean(data.indexingResults))
+  );
+  setSection(
+    'exploreCompetitorLeaderboard',
+    ...enrichedDecision(enrichment.serpAnalysis, Boolean(data.serpAnalysis))
+  );
+  setSection(
+    'exploreIntentDistribution',
+    ...enrichedDecision(enrichment.intentAnalysis, Boolean(data.intentAnalysis))
+  );
+  if (sources.backlinks) {
+    setSection('exploreDomainAuthority', 'render', 'rendered');
+  } else if (hasGSC) {
+    setSection('exploreDomainAuthority', 'empty', 'data-missing');
+  } else {
+    setSection('exploreDomainAuthority', 'empty', 'gsc-not-connected');
+  }
+  setSection('exploreHealthDiagnostic', ...gscDecision(true));
 
-    // ── Action tab ────────────────────────────────────────────────
-    actionPriorities: gscSection(true), // insights always compute from GSC
-    actionQuickWins: gscSection(true),
-    actionContentToCreate: enrichedSection(
-      enrichment.contentBriefs,
-      Boolean(data.contentBriefs?.briefs?.length)
-    ),
-    actionProgress: gscSection(true),
+  // ── Action tab ────────────────────────────────────────────────
+  setSection('actionPriorities', ...gscDecision(true));
+  setSection('actionQuickWins', ...gscDecision(true));
+  setSection(
+    'actionContentToCreate',
+    ...enrichedDecision(enrichment.contentBriefs, Boolean(data.contentBriefs?.briefs?.length))
+  );
+  setSection('actionProgress', ...gscDecision(true));
 
-    // ── AI tab ────────────────────────────────────────────────────
-    aiEngine: sources.ai ? 'render' : 'empty',
-    aiContentRewrites: premiumSection(
-      enrichedSection(enrichment.contentRewrites, Boolean(data.contentRewrites?.rewrites?.length))
-    ),
-    aiForecasts: premiumSection(enrichedSection(enrichment.predictions, Boolean(data.predictions))),
-    aiContentDepth: premiumSection(sources.contentAudit ? 'render' : hasGSC ? 'empty' : 'hidden'),
-    aiSchemaGenerator: premiumSection(
-      sources.contentAudit ? 'render' : hasGSC ? 'empty' : 'hidden'
-    ),
+  // ── AI tab ────────────────────────────────────────────────────
+  if (sources.ai) {
+    setSection('aiEngine', 'render', 'rendered');
+  } else {
+    setSection('aiEngine', 'empty', 'enrichment-idle');
+  }
+  setSection(
+    'aiContentRewrites',
+    ...premiumDecision(
+      enrichedDecision(enrichment.contentRewrites, Boolean(data.contentRewrites?.rewrites?.length))
+    )
+  );
+  setSection(
+    'aiForecasts',
+    ...premiumDecision(enrichedDecision(enrichment.predictions, Boolean(data.predictions)))
+  );
+  setSection(
+    'aiContentDepth',
+    ...premiumDecision(
+      sources.contentAudit
+        ? ['render', 'rendered']
+        : hasGSC
+          ? ['empty', 'data-missing']
+          : ['empty', 'gsc-not-connected']
+    )
+  );
+  setSection(
+    'aiSchemaGenerator',
+    ...premiumDecision(
+      sources.contentAudit
+        ? ['render', 'rendered']
+        : hasGSC
+          ? ['empty', 'data-missing']
+          : ['empty', 'gsc-not-connected']
+    )
+  );
 
-    // ── Admin-only sections ───────────────────────────────────────
-    adminDiagnostics: isAdmin ? 'render' : 'hidden',
-    adminTenantOverview: isAdmin ? 'render' : 'hidden',
-  };
+  // ── Admin-only sections ───────────────────────────────────────
+  if (isAdmin) {
+    setSection('adminDiagnostics', 'render', 'rendered');
+    setSection('adminTenantOverview', 'render', 'rendered');
+  } else {
+    setSection('adminDiagnostics', 'hidden', 'admin-only');
+    setSection('adminTenantOverview', 'hidden', 'admin-only');
+  }
+
+  return { sections, sectionReasons: reasons };
 }
 
 // ═══════════════════════════════════════════════════════════════════

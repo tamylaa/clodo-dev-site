@@ -582,9 +582,9 @@ export function corsHeaders(request) {
   // Allow the request's own origin (same-origin) and known origins
   const allowed =
     origin &&
-      (_CORS_ALLOWED_ORIGINS.has(origin) ||
-        origin === workerOrigin ||
-        origin === 'http://localhost:8787')
+    (_CORS_ALLOWED_ORIGINS.has(origin) ||
+      origin === workerOrigin ||
+      origin === 'http://localhost:8787')
       ? origin
       : workerOrigin || PLATFORM_DEFAULTS.appUrlFallback;
   return {

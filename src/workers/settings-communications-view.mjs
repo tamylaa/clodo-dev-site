@@ -3,50 +3,50 @@
  */
 
 import {
-    IN_APP_MESSAGE_STYLE_VALUES,
-    PUSH_PROVIDER_VALUES,
-    TOOLTIP_TONE_VALUES,
-    WEBHOOK_EVENT_NAME_MODE_VALUES,
+  IN_APP_MESSAGE_STYLE_VALUES,
+  PUSH_PROVIDER_VALUES,
+  TOOLTIP_TONE_VALUES,
+  WEBHOOK_EVENT_NAME_MODE_VALUES,
 } from '../config/communications.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
 function formatStatusLabel(value, fallback = 'Unconfigured') {
-    const normalized = String(value || fallback)
-        .replace(/_/g, ' ')
-        .trim();
-    if (!normalized) {
-        return fallback;
-    }
-    return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+  const normalized = String(value || fallback)
+    .replace(/_/g, ' ')
+    .trim();
+  if (!normalized) {
+    return fallback;
+  }
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 export function renderCommunicationsSection({
-    brandProductName = 'Client Brand',
-    communicationsModel = {
-        coverage: { fullyTemplated: false, configuredTemplateCount: 0, totalTemplateCount: 4 },
-        email: { senderDisplayName: '' },
-        inApp: { bannerStyle: 'brand' },
-        webhooks: { sampleEventName: 'partner.event' },
-        push: { enabled: false, provider: 'none' },
-    },
-    instanceCommunications = {
-        email: { templates: { onboarding: {}, passwordReset: {}, billing: {}, alerts: {} } },
-        inApp: {},
-        webhooks: {},
-        push: {},
-    },
-    canManageInstanceBranding = false,
-    communicationsRiskNotice = '',
-    communicationsNextStepItems = '',
+  brandProductName = 'Client Brand',
+  communicationsModel = {
+    coverage: { fullyTemplated: false, configuredTemplateCount: 0, totalTemplateCount: 4 },
+    email: { senderDisplayName: '' },
+    inApp: { bannerStyle: 'brand' },
+    webhooks: { sampleEventName: 'partner.event' },
+    push: { enabled: false, provider: 'none' },
+  },
+  instanceCommunications = {
+    email: { templates: { onboarding: {}, passwordReset: {}, billing: {}, alerts: {} } },
+    inApp: {},
+    webhooks: {},
+    push: {},
+  },
+  canManageInstanceBranding = false,
+  communicationsRiskNotice = '',
+  communicationsNextStepItems = '',
 } = {}) {
-    const templates = instanceCommunications.email?.templates || {
-        onboarding: {},
-        passwordReset: {},
-        billing: {},
-        alerts: {},
-    };
+  const templates = instanceCommunications.email?.templates || {
+    onboarding: {},
+    passwordReset: {},
+    billing: {},
+    alerts: {},
+  };
 
-    return `
+  return `
     <div class="section" id="communications-section">
       <div class="section-header">
         <span class="section-title">📣 Communications &amp; Notifications Control</span>

@@ -178,4 +178,136 @@ describe('buildAgentView', () => {
         expect(html).toContain('<style>');
         expect(html).toContain('.agent-card');
     });
+
+    // ── Operating Mode control (D3) ─────────────────────────────────────
+    describe('operating mode section', () => {
+        it('renders the operating mode section heading', () => {
+            const html = buildAgentView(makeData());
+            expect(html).toContain('Operating Mode');
+        });
+
+        it('shows placeholder when no operating mode in meta', () => {
+            const html = buildAgentView(makeData());
+            // placeholder uses the canonical .empty-state-card pattern (D8 unification)
+            expect(html).toContain('agent-op-mode-empty');
+            expect(html).toContain('empty-state-card');
+            expect(html).toContain('role="status"');
+        });
+
+        it('renders active mode badge, label, and confidence threshold when meta has operatingMode', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'survival',
+                        operatingModeLabel: 'Survival',
+                        operatingModeSource: 'subscription-tier',
+                        operatingModeRationale: 'Mode mapped from subscription tier.',
+                    },
+                })
+            );
+            expect(html).toContain('agent-op-mode');
+            expect(html).toContain('op-mode-badge');
+            expect(html).toContain('Survival');
+            // Survival mode minConfidence = 55
+            expect(html).toContain('55%');
+            // source label copy
+            expect(html).toContain('Derived from your plan');
+        });
+
+        it('renders the comparison table with all four modes and their thresholds', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'growth',
+                        operatingModeLabel: 'Growth',
+                        operatingModeSource: 'subscription-tier',
+                    },
+                })
+            );
+            expect(html).toContain('op-mode-table');
+            expect(html).toContain('Essential');
+            expect(html).toContain('Survival');
+            expect(html).toContain('Sustenance');
+            expect(html).toContain('Growth');
+            expect(html).toContain('60%');
+            expect(html).toContain('55%');
+            expect(html).toContain('45%');
+            expect(html).toContain('35%');
+        });
+
+        it('highlights the active mode row', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'sustenance',
+                        operatingModeLabel: 'Sustenance',
+                        operatingModeSource: 'subscription-tier',
+                    },
+                })
+            );
+            expect(html).toContain('op-mode-row--active');
+            expect(html).toContain('op-mode-active-pill');
+        });
+
+        it('exposes an upgrade/settings link and change hint', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'essential',
+                        operatingModeLabel: 'Essential',
+                        operatingModeSource: 'subscription-tier',
+                    },
+                })
+            );
+            expect(html).toContain('op-mode-settings-link');
+            expect(html).toContain('href="/my/settings"');
+            expect(html).toContain('Manage plan');
+        });
+
+        it('handles unknown operating mode value by falling back to placeholder', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'bogus-mode',
+                    },
+                })
+            );
+            expect(html).toContain('agent-op-mode-empty');
+            expect(html).toContain('empty-state-card');
+        });
+
+        it('is accessibly marked up: group + labelling + active row + row headers', () => {
+            const html = buildAgentView(
+                makeData({
+                    meta: {
+                        productName: 'Visibility Engine',
+                        operatingMode: 'survival',
+                        operatingModeLabel: 'Survival',
+                        operatingModeSource: 'subscription-tier',
+                    },
+                })
+            );
+            // Group wrapper labelled by the mode heading
+            expect(html).toContain('role="group"');
+            expect(html).toContain('aria-labelledby="op-mode-heading"');
+            expect(html).toContain('id="op-mode-heading"');
+            // Table labelled by its own heading
+            expect(html).toContain('aria-labelledby="op-mode-compare-title"');
+            expect(html).toContain('id="op-mode-compare-title"');
+            // Active row gets aria-current + descriptive label
+            expect(html).toContain('aria-current="true"');
+            expect(html).toContain('Active mode: Survival');
+            // Mode name cell is a row header
+            expect(html).toContain('<th scope="row" class="op-mode-cell op-mode-cell--name">');
+            // Decorative active pill is hidden from AT
+            expect(html).toContain('op-mode-active-pill" aria-hidden="true"');
+            // Settings link has aria-label for context
+            expect(html).toContain('aria-label="Manage subscription plan to change operating mode"');
+        });
+    });
 });

@@ -62,22 +62,22 @@ export async function handleHealthCheck(request, env) {
       checks.push({ name: 'ai_engine', status: 'unhealthy', error: error.message });
     }
 
-    const allHealthy = checks.every(
-      (check) => check.status === 'healthy' || check.status === 'not_configured'
-    );
+    const hasUnhealthy = checks.some((check) => check.status === 'unhealthy');
+    const hasDegraded = checks.some((check) => check.status === 'degraded');
+    const overallStatus = hasUnhealthy ? 'unhealthy' : hasDegraded ? 'degraded' : 'healthy';
 
     const response = {
-      status: allHealthy ? 'healthy' : 'unhealthy',
+      status: overallStatus,
       service: 'visibility-analytics',
       version: '2.0.0',
       timestamp: new Date().toISOString(),
       checks,
     };
 
-    logger.info('Health check completed', { healthy: allHealthy });
+    logger.info('Health check completed', { status: overallStatus });
 
     return new Response(JSON.stringify(response), {
-      status: allHealthy ? 200 : 503,
+      status: hasUnhealthy ? 503 : 200,
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {

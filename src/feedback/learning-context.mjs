@@ -117,7 +117,7 @@ export function buildAdaptiveSystemRules(learningMemory) {
   if (best && best.successRate >= 60) {
     rules.push(
       `HISTORICAL LEARNING: "${formatCategory(best.category)}" recommendations have shown ` +
-        `${best.successRate}% success rate. Prioritize this type when evidence supports it.`
+      `${best.successRate}% success rate. Prioritize this type when evidence supports it.`
     );
   }
 
@@ -126,7 +126,7 @@ export function buildAdaptiveSystemRules(learningMemory) {
   if (worst && worst.successRate < 30 && worst.sampleSize >= 3) {
     rules.push(
       `CAUTION: "${formatCategory(worst.category)}" recommendations have only shown ` +
-        `${worst.successRate}% success rate. Only recommend if evidence is very strong.`
+      `${worst.successRate}% success rate. Only recommend if evidence is very strong.`
     );
   }
 
@@ -134,7 +134,7 @@ export function buildAdaptiveSystemRules(learningMemory) {
   if (learningMemory.actionabilityScore != null && learningMemory.actionabilityScore < 40) {
     rules.push(
       'NOTE: Past recommendations had low action rate. Make recommendations more specific ' +
-        'and actionable with exact changes. Prefer quick wins (< 1 hour) over large projects.'
+      'and actionable with exact changes. Prefer quick wins (< 1 hour) over large projects.'
     );
   }
 
@@ -145,7 +145,7 @@ export function buildAdaptiveSystemRules(learningMemory) {
   if (miscalibrated.length > 0) {
     rules.push(
       `CALIBRATION: Previously, "${miscalibrated[0].priority}" priority items had lower success than expected. ` +
-        'Be more conservative when assigning this priority level.'
+      'Be more conservative when assigning this priority level.'
     );
   }
 
@@ -155,6 +155,12 @@ export function buildAdaptiveSystemRules(learningMemory) {
 /**
  * Enrich the data object that gets passed to the prompt builder
  * with learning context data.
+ *
+ * Phase C10: for first-run users (no prior KV memory), callers may pass
+ * a placeholder `{ totalRecommendationsAnalyzed: 0, firstRun: true }` so
+ * the prompt builder's "first analysis cycle" branch fires deterministically
+ * instead of silently omitting the section. `null`/`undefined` inputs are
+ * still no-ops for legacy callers.
  *
  * @param {Object} enrichedData - The data object going to buildStructuredPrompt
  * @param {Object} learningMemory - From loadLearningMemory()

@@ -753,11 +753,17 @@ export class PredictiveAnalyticsService {
       } else if (imp.current > 0 && ctr.current >= 0.03) {
         theOneThing =
           'Your fundamentals are solid. Focus on expanding content around your strongest keywords to grow impressions further.';
-        taskLink = { text: '\u2192 Explore keyword opportunities', onclick: "switchView('explore');" };
+        taskLink = {
+          text: '\u2192 Explore keyword opportunities',
+          onclick: "switchView('explore');",
+        };
       } else {
         theOneThing =
           'Connect more data sources to unlock specific, actionable recommendations tailored to your site.';
-        taskLink = { text: '\u2192 Setup data sources', onclick: "window.location.href='/my/settings';" };
+        taskLink = {
+          text: '\u2192 Setup data sources',
+          onclick: "window.location.href='/my/settings';",
+        };
       }
 
       aiForecasts.theOneThing = theOneThing;

@@ -59,13 +59,17 @@ function pathSignalTable(path) {
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Pos</th><th>Actual CTR</th><th>Expected CTR</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
-    ${signals.map((s) => `<tr>
+    ${signals
+      .map(
+        (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.position}</td>
       <td class="gr-ctr-actual">${s.actualCTR}%</td>
       <td class="gr-ctr-expected">${s.expectedCTR}%</td>
       <td class="gr-uplift-cell">+${s.estimatedClickUplift || 0}</td>
-    </tr>`).join('')}
+    </tr>`
+      )
+      .join('')}
   </tbody>
 </table>`;
   }
@@ -75,13 +79,17 @@ function pathSignalTable(path) {
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Now</th><th>Target</th><th>Impressions</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
-    ${signals.map((s) => `<tr>
+    ${signals
+      .map(
+        (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.currentPosition}</td>
       <td class="gr-target-pos">pos ${s.targetPosition}</td>
       <td>${fmt(s.impressions)}</td>
       <td class="gr-uplift-cell">+${s.estimatedClickUplift || 0}</td>
-    </tr>`).join('')}
+    </tr>`
+      )
+      .join('')}
   </tbody>
 </table>`;
   }
@@ -91,12 +99,16 @@ function pathSignalTable(path) {
 <table class="gr-signal-table">
   <thead><tr><th>Query</th><th>Position</th><th>Impressions/28d</th><th>Action</th></tr></thead>
   <tbody>
-    ${signals.map((s) => `<tr>
+    ${signals
+      .map(
+        (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.position}</td>
       <td>${fmt(s.impressions)}</td>
       <td class="gr-action-type">${s.type === 'refresh' ? 'Refresh page' : 'New page'}</td>
-    </tr>`).join('')}
+    </tr>`
+      )
+      .join('')}
   </tbody>
 </table>`;
   }
@@ -145,13 +157,17 @@ function buildPathCard(path, index) {
     </div>
   </div>
 
-  ${signalTable ? `
+  ${
+    signalTable
+      ? `
   <button class="gr-toggle-signals btn-ghost-sm" onclick="grToggleSignals('${esc(tableId)}')" aria-expanded="false" aria-controls="${esc(tableId)}">
     Show signal data ▾
   </button>
   <div class="gr-signal-table-wrap" id="${esc(tableId)}" hidden>
     ${signalTable}
-  </div>` : ''}
+  </div>`
+      : ''
+  }
 </div>`;
 }
 
@@ -163,15 +179,18 @@ function buildHistorySparkline(history) {
   const max = Math.max(...vals, 1);
   const w = 200;
   const h = 50;
-  const pts = vals.map((v, i) => {
-    const x = (i / (vals.length - 1)) * w;
-    const y = h - (v / max) * h;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+  const pts = vals
+    .map((v, i) => {
+      const x = (i / (vals.length - 1)) * w;
+      const y = h - (v / max) * h;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
 
   const latest = snapshots[snapshots.length - 1];
   const earliest = snapshots[0];
-  const trendDir = (latest.dailyImpressions || 0) >= (earliest.dailyImpressions || 0) ? 'up' : 'down';
+  const trendDir =
+    (latest.dailyImpressions || 0) >= (earliest.dailyImpressions || 0) ? 'up' : 'down';
 
   return `
 <div class="gr-history-section">

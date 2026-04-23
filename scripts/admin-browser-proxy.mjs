@@ -30,8 +30,21 @@
  *   ...any path works — it's a full transparent proxy
  *
  * Environment:
- *   ADMIN_TOKEN    — Required. The Bearer token for admin access.
- *   MARKETING_URL  — Optional. Override marketing worker URL.
+ *   ADMIN_TOKEN              — Required. Bearer token for the analytics worker.
+ *   ADMIN_TOKEN_ROLLOVER     — Optional. Comma-separated rotation tokens for analytics.
+ *   MARKETING_ADMIN_TOKEN    — Optional. Distinct bearer for the marketing worker.
+ *                              Falls back to ADMIN_TOKEN (which may 401 if marketing
+ *                              uses its own secret).
+ *   MARKETING_ADMIN_TOKEN_ROLLOVER — Optional rotation for marketing.
+ *   SHOPIFY_ADMIN_TOKEN      — Optional. Distinct bearer for the shopify worker.
+ *                              Falls back to ADMIN_TOKEN.
+ *   SHOPIFY_ADMIN_TOKEN_ROLLOVER   — Optional rotation for shopify.
+ *   MARKETING_URL            — Optional. Override marketing worker URL.
+ *   SHOPIFY_URL              — Optional. Override shopify worker URL.
+ *
+ * CLI flags (equivalents):
+ *   --token, --marketing-token, --shopify-token,
+ *   --target, --marketing-target, --shopify-target, --port, --no-open
  */
 
 import http from 'node:http';
@@ -99,8 +112,36 @@ const TOKEN_CANDIDATES = parseTokenCandidates(
   process.env.ADMIN_TOKEN_ROLLOVER,
   loadDevVar('ADMIN_TOKEN_ROLLOVER')
 );
+const MARKETING_DEDICATED_TOKENS = parseTokenCandidates(
+  process.env.MARKETING_ADMIN_TOKEN,
+  param('marketing-token'),
+  loadDevVar('MARKETING_ADMIN_TOKEN'),
+  process.env.MARKETING_ADMIN_TOKEN_ROLLOVER,
+  loadDevVar('MARKETING_ADMIN_TOKEN_ROLLOVER')
+);
+const MARKETING_TOKEN_CANDIDATES = parseTokenCandidates(
+  ...MARKETING_DEDICATED_TOKENS,
+  ...TOKEN_CANDIDATES
+);
+const SHOPIFY_DEDICATED_TOKENS = parseTokenCandidates(
+  process.env.SHOPIFY_ADMIN_TOKEN,
+  param('shopify-token'),
+  loadDevVar('SHOPIFY_ADMIN_TOKEN'),
+  process.env.SHOPIFY_ADMIN_TOKEN_ROLLOVER,
+  loadDevVar('SHOPIFY_ADMIN_TOKEN_ROLLOVER')
+);
+const SHOPIFY_TOKEN_CANDIDATES = parseTokenCandidates(
+  ...SHOPIFY_DEDICATED_TOKENS,
+  ...TOKEN_CANDIDATES
+);
 const TOKEN = TOKEN_CANDIDATES[0] || null;
 const NO_OPEN = flag('no-open');
+
+// Track which targets have dedicated (non-fallback) tokens so we can emit
+// a clear one-time hint on first 401 instead of silently returning the
+// exhausted-candidate response.
+const DEDICATED_TOKENS_BY_ORIGIN = new Map();
+const UNAUTH_HINTED_ORIGINS = new Set();
 
 // ── Colors ───────────────────────────────────────────────────────────────
 const c = {
@@ -120,11 +161,45 @@ if (!TOKEN) {
   process.exit(1);
 }
 
+function _resolveTokenSetForOrigin(targetOrigin) {
+  const marketingOrigin = new URL(MARKETING_TARGET).origin;
+  const shopifyOrigin = new URL(SHOPIFY_TARGET).origin;
+  if (targetOrigin === marketingOrigin) {
+    return {
+      label: 'marketing',
+      envVar: 'MARKETING_ADMIN_TOKEN',
+      flagName: '--marketing-token',
+      candidates: MARKETING_TOKEN_CANDIDATES,
+      hasDedicated: MARKETING_DEDICATED_TOKENS.length > 0,
+    };
+  }
+  if (targetOrigin === shopifyOrigin) {
+    return {
+      label: 'shopify',
+      envVar: 'SHOPIFY_ADMIN_TOKEN',
+      flagName: '--shopify-token',
+      candidates: SHOPIFY_TOKEN_CANDIDATES,
+      hasDedicated: SHOPIFY_DEDICATED_TOKENS.length > 0,
+    };
+  }
+  return {
+    label: 'analytics',
+    envVar: 'ADMIN_TOKEN',
+    flagName: '--token',
+    candidates: TOKEN_CANDIDATES,
+    hasDedicated: true,
+  };
+}
+
 async function fetchWithAdminToken(targetUrl, options) {
+  const parsed = new URL(targetUrl);
+  const targetOrigin = parsed.origin;
+  const tokenSet = _resolveTokenSetForOrigin(targetOrigin);
+  const tokenCandidates = tokenSet.candidates;
   let lastResponse = null;
 
-  for (let i = 0; i < TOKEN_CANDIDATES.length; i++) {
-    const token = TOKEN_CANDIDATES[i];
+  for (let i = 0; i < tokenCandidates.length; i++) {
+    const token = tokenCandidates[i];
     const response = await fetch(targetUrl, {
       ...options,
       headers: {
@@ -135,12 +210,26 @@ async function fetchWithAdminToken(targetUrl, options) {
 
     if (response.status !== 401 && response.status !== 403) {
       if (i > 0) {
-        console.log(c.yellow(`  ↺ Auth fallback succeeded with rollover token for ${new URL(targetUrl).pathname}`));
+        const note = (tokenSet.label !== 'analytics' && !tokenSet.hasDedicated)
+          ? ` (using analytics fallback token — set ${tokenSet.envVar} for clarity)`
+          : ' (primary token stale — rollover accepted)';
+        console.log(c.yellow(`  ↺ Auth fallback succeeded for ${tokenSet.label}${parsed.pathname}${note}`));
       }
       return response;
     }
 
     lastResponse = response;
+  }
+
+  // All candidates exhausted — emit one-time hint per target so operators
+  // can see exactly which env var/flag they need to set.
+  if (lastResponse && (lastResponse.status === 401 || lastResponse.status === 403)
+    && !UNAUTH_HINTED_ORIGINS.has(targetOrigin)) {
+    UNAUTH_HINTED_ORIGINS.add(targetOrigin);
+    const hint = tokenSet.hasDedicated
+      ? `token in ${tokenSet.envVar} (and rollover if rotating) does not match live ${tokenSet.label} worker`
+      : `no dedicated token for ${tokenSet.label} worker — set ${tokenSet.envVar} in config/.dev.vars or pass ${tokenSet.flagName} <value>`;
+    console.log(c.red(`  ⚠ ${tokenSet.label} auth exhausted — ${hint}`));
   }
 
   return lastResponse;
@@ -671,7 +760,18 @@ server.listen(PORT, () => {
   console.log(c.bold(`\n  ⚡ Admin Browser Proxy`));
   console.log(c.dim(`  Analytics: ${TARGET}`));
   console.log(c.dim(`  Marketing: ${MARKETING_TARGET}`));
-  console.log(c.dim(`  Token:     ***${TOKEN.slice(-4)}`));
+  console.log(c.dim(`  Shopify:   ${SHOPIFY_TARGET}`));
+  console.log(c.dim(`  Token:     ***${TOKEN.slice(-4)} (${TOKEN_CANDIDATES.length} candidate${TOKEN_CANDIDATES.length === 1 ? '' : 's'})`));
+  if (MARKETING_DEDICATED_TOKENS.length > 0) {
+    console.log(c.dim(`  Mkt Token: ***${MARKETING_DEDICATED_TOKENS[0].slice(-4)} (${MARKETING_DEDICATED_TOKENS.length} candidate${MARKETING_DEDICATED_TOKENS.length === 1 ? '' : 's'})`));
+  } else {
+    console.log(c.yellow(`  Mkt Token: (none) — will fall back to ADMIN_TOKEN; set MARKETING_ADMIN_TOKEN if the marketing worker uses a distinct secret`));
+  }
+  if (SHOPIFY_DEDICATED_TOKENS.length > 0) {
+    console.log(c.dim(`  Shp Token: ***${SHOPIFY_DEDICATED_TOKENS[0].slice(-4)} (${SHOPIFY_DEDICATED_TOKENS.length} candidate${SHOPIFY_DEDICATED_TOKENS.length === 1 ? '' : 's'})`));
+  } else {
+    console.log(c.yellow(`  Shp Token: (none) — will fall back to ADMIN_TOKEN; set SHOPIFY_ADMIN_TOKEN if the shopify worker uses a distinct secret`));
+  }
   console.log(c.dim(`  Proxy:     http://localhost:${PORT}`));
   console.log();
   console.log(`  ${c.green('Open in browser:')}  ${c.cyan(`http://localhost:${PORT}/__proxy`)}`);

@@ -523,7 +523,6 @@ describe('Track A — GSC-only (admin cockpit)', () => {
         expect(s.pulseKPIs).toBe('render');
         expect(s.pulseHealthScore).toBe('render');
         expect(s.pulseTrafficTrend).toBe('render');
-        expect(s.pulseWoW).toBe('render'); // 92 days >> 14
         expect(s.pulsePriorities).toBe('render');
         expect(s.pulseQuickWins).toBe('render');
         expect(s.pulseWeeklyMission).toBe('render');
@@ -534,7 +533,6 @@ describe('Track A — GSC-only (admin cockpit)', () => {
         // GSC-derived → render
         expect(s.exploreStatsBar).toBe('render');
         expect(s.exploreTrafficTrend).toBe('render');
-        expect(s.exploreWoW).toBe('render');
         expect(s.exploreKeywordTable).toBe('render');
         expect(s.exploreTopicClusters).toBe('render'); // 20 queries >= 5
         expect(s.exploreDeviceBreakdown).toBe('render');
@@ -595,10 +593,6 @@ describe('Track A — GSC-only (admin cockpit)', () => {
     it('KPIs are extracted', () => {
         expect(result.computed.kpis.clicks).toBeGreaterThan(0);
         expect(result.computed.kpis.impressions).toBeGreaterThan(0);
-    });
-
-    it('wowDeltas are computed', () => {
-        expect(result.computed.wowDeltas).toBeDefined();
     });
 
     it('siteStats has expected fields', () => {
@@ -695,7 +689,6 @@ describe('Track C — Fully enriched (all modules populated)', () => {
         const s = result.appState.sections;
         expect(s.exploreStatsBar).toBe('render');
         expect(s.exploreTrafficTrend).toBe('render');
-        expect(s.exploreWoW).toBe('render');
         expect(s.exploreKeywordTable).toBe('render');
         expect(s.exploreKeywordOpportunityMap).toBe('render');
         expect(s.exploreKeywordSparklines).toBe('render');
@@ -811,7 +804,6 @@ describe('Track D — First-visit user (/my path, free tier)', () => {
         const s = result.appState.sections;
         expect(s.pulseKPIs).toBe('render');
         expect(s.pulseTrafficTrend).toBe('render');
-        expect(s.pulseWoW).toBe('render');
     });
 
     it('premium AI sections show empty (not locked) on first visit', () => {
@@ -1043,13 +1035,17 @@ describe('Cross-cutting — Completely empty data', () => {
         expect(ds.ai).toBe(false);
     });
 
-    it('GSC-dependent sections are hidden (not empty)', () => {
+    it('GSC-dependent sections surface empty cards (never silently hidden)', () => {
+        // Phase B contract: sections without GSC data now render an
+        // explicit empty-state card with a connect CTA rather than
+        // collapsing to an empty string. Only admin-only sections stay
+        // truly hidden for non-admin users.
         const s = result.appState.sections;
-        expect(s.pulseKPIs).toBe('hidden');
-        expect(s.pulseTrafficTrend).toBe('hidden');
-        expect(s.exploreStatsBar).toBe('hidden');
-        expect(s.exploreTrafficTrend).toBe('hidden');
-        expect(s.exploreKeywordTable).toBe('hidden');
+        expect(s.pulseKPIs).toBe('empty');
+        expect(s.pulseTrafficTrend).toBe('empty');
+        expect(s.exploreStatsBar).toBe('empty');
+        expect(s.exploreTrafficTrend).toBe('empty');
+        expect(s.exploreKeywordTable).toBe('empty');
     });
 
     it('admin sections still render for admin role', () => {

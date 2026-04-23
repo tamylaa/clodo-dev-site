@@ -1,16 +1,23 @@
 /**
  * Cockpit Full List Module
- * Toggle and filter full opportunities list
+ * Filter and search functionality for recommendations list
+ * Note: This module is being migrated to mission-tabs.mjs pattern.
+ * The toggleFullList function is deprecated as of mission-tabs implementation.
  */
 
 export function getFullListCode() {
   return `
   // ══════════════════════════════════════════════════════════════
-  // FULL LIST TOGGLE
+  // RECOMMENDATIONS LIST FILTERING
+  // Used by both legacy full-list view and new mission-tabs "All" view
   // ══════════════════════════════════════════════════════════════
 
+  // DEPRECATED: Old expand/collapse pattern - use mission tabs instead
+  // Kept for backward compatibility during transition period
   window.toggleFullList = function() {
+    console.warn('[DEPRECATED] toggleFullList is deprecated. Use mission tabs instead.');
     const container = document.getElementById('full-list-container');
+    if (!container) return; // No-op if container doesn't exist
     const btn = document.querySelector('.expand-btn');
     const count = document.querySelectorAll('.fl-row').length - 3;
     const label = (count > 0 ? count : '') + ' more opportunities';
@@ -23,7 +30,7 @@ export function getFullListCode() {
     }
   };
 
-  // Filter functionality for full list
+  // Filter functionality for recommendations list (used by All Recommendations tab)
   window.filterOpportunities = function(filter) {
     const rows = document.querySelectorAll('.fl-row');
     const tabs = document.querySelectorAll('.filter-tab');

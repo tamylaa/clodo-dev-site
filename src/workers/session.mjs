@@ -29,9 +29,15 @@ const REMEMBER_TTL = TTL.REMEMBER_ME; // 90 days
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'session' });
 
 function formatSameSite(value = 'lax') {
-  const normalized = String(value || 'lax').trim().toLowerCase();
-  if (normalized === 'strict') {return 'Strict';}
-  if (normalized === 'none') {return 'None';}
+  const normalized = String(value || 'lax')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'strict') {
+    return 'Strict';
+  }
+  if (normalized === 'none') {
+    return 'None';
+  }
   return 'Lax';
 }
 
@@ -170,9 +176,9 @@ export async function createSession(env, email, request, options = {}) {
   const authClaims =
     options?.authClaims && typeof options.authClaims === 'object'
       ? {
-        subject: String(options.authClaims.subject || '').slice(0, 200),
-        issuer: String(options.authClaims.issuer || '').slice(0, 200),
-      }
+          subject: String(options.authClaims.subject || '').slice(0, 200),
+          issuer: String(options.authClaims.issuer || '').slice(0, 200),
+        }
       : null;
 
   // Prepare session data object
@@ -296,7 +302,9 @@ export async function createRememberCookie(env, email, request, options = {}) {
   const rememberId = crypto.randomUUID();
   const kv = env.KV_SESSIONS || env.KV_ANALYTICS;
 
-  await kv.put(`remember:${rememberId}`, await encryptPII(email, env.ENCRYPTION_KEY), { expirationTtl: REMEMBER_TTL });
+  await kv.put(`remember:${rememberId}`, await encryptPII(email, env.ENCRYPTION_KEY), {
+    expirationTtl: REMEMBER_TTL,
+  });
 
   await writeAuthAuditEvent(env, options?.siteId, {
     action: 'remember_cookie_issued',

@@ -290,11 +290,7 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
-      const quotaError = await _enforceTenantMutationQuota(
-        env,
-        siteId,
-        'tenant:update:isolation'
-      );
+      const quotaError = await _enforceTenantMutationQuota(env, siteId, 'tenant:update:isolation');
       if (quotaError) {
         return quotaError;
       }
@@ -448,7 +444,12 @@ export async function handleTenantRoutes(request, env) {
       if (quotaError) {
         return quotaError;
       }
-      return await _updateTenantBillingPriceBook(request, env, siteId, _tenantControlPlaneHelpers());
+      return await _updateTenantBillingPriceBook(
+        request,
+        env,
+        siteId,
+        _tenantControlPlaneHelpers()
+      );
     }
 
     const billingInvoiceExportsMatch = path.match(
@@ -487,7 +488,12 @@ export async function handleTenantRoutes(request, env) {
       if (quotaError) {
         return quotaError;
       }
-      return await _createTenantBillingInvoiceExport(request, env, siteId, _tenantControlPlaneHelpers());
+      return await _createTenantBillingInvoiceExport(
+        request,
+        env,
+        siteId,
+        _tenantControlPlaneHelpers()
+      );
     }
 
     const billingInvoiceExportDetailMatch = path.match(
@@ -505,7 +511,12 @@ export async function handleTenantRoutes(request, env) {
       if (authError) {
         return authError;
       }
-      return await _getTenantBillingInvoiceExport(env, siteId, exportId, _tenantControlPlaneHelpers());
+      return await _getTenantBillingInvoiceExport(
+        env,
+        siteId,
+        exportId,
+        _tenantControlPlaneHelpers()
+      );
     }
 
     const billingInvoiceExportDownloadMatch = path.match(
@@ -820,8 +831,6 @@ async function _deleteTenant(env, siteId) {
   });
 }
 
-
-
 async function _exportTenantAuthEvents(env, siteId, searchParams = new URLSearchParams()) {
   const exists = await _tenantExists(env, siteId);
   if (!exists) {
@@ -1062,8 +1071,12 @@ async function _resolveTenantPermissionContext(request, env, siteId) {
   const ownerRole = authIdentity.roleDefinitions.find((role) => role.id === 'tenant_owner');
   const sessionRoleIds = Array.isArray(sessionUser?.roleIds)
     ? sessionUser.roleIds
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter(Boolean)
+        .map((value) =>
+          String(value || '')
+            .trim()
+            .toLowerCase()
+        )
+        .filter(Boolean)
     : [];
 
   if (sessionRoleIds.length > 0) {

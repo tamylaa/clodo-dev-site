@@ -75,7 +75,14 @@ const COMPONENT_STYLES = `
 /**
  * Build a setup status banner showing connected/missing data sources.
  */
-export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources, brand = PLATFORM_DEFAULTS, communicationsConfig = {}) {
+export function buildSetupStatusBanner(
+  workerUrl,
+  siteUrl,
+  userEmail,
+  sources,
+  brand = PLATFORM_DEFAULTS,
+  communicationsConfig = {}
+) {
   const communications = resolveCommunications(communicationsConfig, brand);
   const inApp = communications.inApp;
   const messagePolicy = resolveInAppMessagePolicy(communications);
@@ -132,12 +139,15 @@ export function buildSetupStatusBanner(workerUrl, siteUrl, userEmail, sources, b
   const ringSize = 40;
   const r = 16;
   const strokeColor = pct >= 50 ? 'var(--accent,#3b82f6)' : 'var(--warning,#f59e0b)';
-  const titleText = inApp.setupBannerTitle || t('setup.banner.title', { connected: connectedCount, total: totalCount });
+  const titleText =
+    inApp.setupBannerTitle ||
+    t('setup.banner.title', { connected: connectedCount, total: totalCount });
   const dismissLabel = inApp.dismissLabel || t('common.dismiss');
   const secondaryLabel = inApp.supportCtaLabel || t('setup.banner.aiCredits');
-  const bannerStyle = inApp.bannerStyle === IN_APP_MESSAGE_STYLE.MINIMAL
-    ? 'background:var(--bg-card,#111827);border-bottom:1px solid var(--border,#334155);'
-    : '';
+  const bannerStyle =
+    inApp.bannerStyle === IN_APP_MESSAGE_STYLE.MINIMAL
+      ? 'background:var(--bg-card,#111827);border-bottom:1px solid var(--border,#334155);'
+      : '';
   const bannerBody = inApp.setupBannerBody
     ? `<div style="font-size:0.78rem;color:var(--text-muted,#94a3b8);margin-top:0.3rem;">${escapeHtml(inApp.setupBannerBody)}</div>`
     : `<div class="setup-banner-pills">${pillsHtml}</div>`;
@@ -365,7 +375,9 @@ export function buildFirstRunBanner(headline, productName, communicationsConfig 
   }
   const safeHeadline = escapeHtml(headline || 'Your first insight is loading…');
   const safeName = escapeHtml(productName);
-  const welcomeTitle = escapeHtml(communications.inApp.welcomeHeadline || `Welcome to ${productName}!`);
+  const welcomeTitle = escapeHtml(
+    communications.inApp.welcomeHeadline || `Welcome to ${productName}!`
+  );
   const dismissLabel = escapeHtml(communications.inApp.dismissLabel || 'Got it');
   return `
 <div id="first-run-banner" style="

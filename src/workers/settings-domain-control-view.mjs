@@ -3,32 +3,32 @@
  */
 
 import {
-    DOMAIN_CONTROL_STATUS_VALUES,
-    EMAIL_AUTH_STATUS_VALUES,
+  DOMAIN_CONTROL_STATUS_VALUES,
+  EMAIL_AUTH_STATUS_VALUES,
 } from '@internal/cloudflare-wl-platform/domain';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
 function formatStatusLabel(value, fallback = 'Unconfigured') {
-    const normalized = String(value || fallback)
-        .replace(/_/g, ' ')
-        .trim();
-    if (!normalized) {
-        return fallback;
-    }
-    return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+  const normalized = String(value || fallback)
+    .replace(/_/g, ' ')
+    .trim();
+  if (!normalized) {
+    return fallback;
+  }
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 export function renderDomainControlSection({
-    domainControlReady = false,
-    domainControlSummary = 'Not configured yet',
-    helpCenterSummary = 'Not configured yet',
-    instanceDomainControl = {},
-    canManageInstanceBranding = false,
-    vendorLeakNotice = '',
-    nextStepItems = '',
-    dnsPreviewRecords = '',
+  domainControlReady = false,
+  domainControlSummary = 'Not configured yet',
+  helpCenterSummary = 'Not configured yet',
+  instanceDomainControl = {},
+  canManageInstanceBranding = false,
+  vendorLeakNotice = '',
+  nextStepItems = '',
+  dnsPreviewRecords = '',
 } = {}) {
-    return `
+  return `
     <!-- Domain & Delivery Control Section -->
     <div class="section" id="domain-control-section">
       <div class="section-header">
@@ -44,13 +44,14 @@ export function renderDomainControlSection({
       <div class="data-note" id="domain-control-hint">
         ${canManageInstanceBranding ? 'These controls are saved at the instance level and are meant for the deployment/domain owner. Publish them alongside instance branding when you are ready to move traffic onto the branded host.' : 'Only instance owners/admins can edit domain-control settings. The current deployment values are shown here for visibility.'}
       </div>
-      ${canManageInstanceBranding
-            ? `<div style="display:flex;gap:0.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0.9rem 0 0.4rem;">
+      ${
+        canManageInstanceBranding
+          ? `<div style="display:flex;gap:0.75rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0.9rem 0 0.4rem;">
         <div class="hint" style="margin:0;max-width:520px;">Run a live reconcile against configured deployment secrets such as <code>CLOUDFLARE_API_TOKEN</code>, <code>CLOUDFLARE_ZONE_ID</code>, and your email-provider API key to auto-refresh the status fields.</div>
         <button class="btn btn-outline" type="button" id="domain-reconcile-btn" onclick="runDomainAutomationCheck()">🛰️ Run automated readiness check</button>
       </div>`
-            : ''
-        }
+          : ''
+      }
       ${vendorLeakNotice}
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem;">

@@ -338,7 +338,6 @@ describe('User pipeline — OAuth + GSC fetch scenario', () => {
     expect(appState.sections.pulseKPIs).toBe('render');
     expect(appState.sections.pulseHealthScore).toBe('render');
     expect(appState.sections.pulseTrafficTrend).toBe('render');
-    expect(appState.sections.pulseWoW).toBe('render');
     expect(appState.sections.pulseWeeklyMission).toBe('render');
 
     // Enrichment-dependent sections should be 'empty' (GSC connected but no enrichment)
@@ -453,7 +452,6 @@ describe('Admin pipeline — full cron scenario', () => {
     expect(appState.sections.pulseKPIs).toBe('render');
     expect(appState.sections.pulseHealthScore).toBe('render');
     expect(appState.sections.pulseTrafficTrend).toBe('render');
-    expect(appState.sections.pulseWoW).toBe('render');
     expect(appState.sections.pulseAlertBanner).toBe('render');
     expect(appState.sections.exploreKeywordTable).toBe('render');
     expect(appState.sections.exploreKeywordOpportunityMap).toBe('render');
@@ -486,7 +484,9 @@ describe('Edge cases — contract resilience', () => {
     const { analyticsData, appState } = buildContracts({}, {});
     expect(analyticsData.consolidatedData.summary.totalClicks).toBe(0);
     expect(appState.userRole).toBe('viewer');
-    expect(appState.sections.pulseKPIs).toBe('hidden');
+    // Phase B: no-GSC state now surfaces as 'empty' with a connect CTA,
+    // never silently 'hidden'. Only admin-only sections remain hidden.
+    expect(appState.sections.pulseKPIs).toBe('empty');
   });
 
   it('should handle undefined raw data', () => {
@@ -592,45 +592,47 @@ describe('Edge cases — contract resilience', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Section derivation — visibility matrix', () => {
-  it('everything hidden when no data connected', () => {
+  it('no data connected → all non-admin sections surface empty (Phase B: no silent hides)', () => {
     const { appState } = buildContracts({}, {});
     const sections = appState.sections;
 
-    // All pulse sections hidden
-    expect(sections.pulseKPIs).toBe('hidden');
-    expect(sections.pulseHealthScore).toBe('hidden');
-    expect(sections.pulseTrafficTrend).toBe('hidden');
-    expect(sections.pulseWoW).toBe('hidden');
-    expect(sections.pulseAlertBanner).toBe('hidden');
-    expect(sections.pulsePriorities).toBe('hidden');
-    expect(sections.pulseQuickWins).toBe('hidden');
-    expect(sections.pulseWeeklyMission).toBe('hidden');
+    // Phase B contract: user-facing panels are 'empty' (not 'hidden') when
+    // GSC is missing — the empty-state card renders a connect CTA so the
+    // user always has a visible next action.
+    expect(sections.pulseKPIs).toBe('empty');
+    expect(sections.pulseHealthScore).toBe('empty');
+    expect(sections.pulseTrafficTrend).toBe('empty');
+    expect(sections.pulseAlertBanner).toBe('empty');
+    expect(sections.pulsePriorities).toBe('empty');
+    expect(sections.pulseQuickWins).toBe('empty');
+    expect(sections.pulseWeeklyMission).toBe('empty');
 
-    // All explore sections hidden
-    expect(sections.exploreStatsBar).toBe('hidden');
-    expect(sections.exploreTrafficTrend).toBe('hidden');
-    expect(sections.exploreWoW).toBe('hidden');
-    expect(sections.exploreKeywordTable).toBe('hidden');
-    expect(sections.exploreKeywordOpportunityMap).toBe('hidden');
-    expect(sections.exploreKeywordSparklines).toBe('hidden');
-    expect(sections.exploreTopicClusters).toBe('hidden');
-    expect(sections.explorePagePerformance).toBe('hidden');
-    expect(sections.exploreDeviceBreakdown).toBe('hidden');
-    expect(sections.exploreGeoReach).toBe('hidden');
-    expect(sections.exploreIndexing).toBe('hidden');
-    expect(sections.exploreCompetitorLeaderboard).toBe('hidden');
-    expect(sections.exploreIntentDistribution).toBe('hidden');
-    expect(sections.exploreDomainAuthority).toBe('hidden');
-    expect(sections.exploreHealthDiagnostic).toBe('hidden');
+    expect(sections.exploreStatsBar).toBe('empty');
+    expect(sections.exploreTrafficTrend).toBe('empty');
+    expect(sections.exploreKeywordTable).toBe('empty');
+    expect(sections.exploreKeywordOpportunityMap).toBe('empty');
+    expect(sections.exploreKeywordSparklines).toBe('empty');
+    expect(sections.exploreTopicClusters).toBe('empty');
+    expect(sections.explorePagePerformance).toBe('empty');
+    expect(sections.exploreDeviceBreakdown).toBe('empty');
+    expect(sections.exploreGeoReach).toBe('empty');
+    expect(sections.exploreIndexing).toBe('empty');
+    expect(sections.exploreCompetitorLeaderboard).toBe('empty');
+    expect(sections.exploreIntentDistribution).toBe('empty');
+    expect(sections.exploreDomainAuthority).toBe('empty');
+    expect(sections.exploreHealthDiagnostic).toBe('empty');
 
-    // Action sections hidden
-    expect(sections.actionPriorities).toBe('hidden');
-    expect(sections.actionQuickWins).toBe('hidden');
-    expect(sections.actionContentToCreate).toBe('hidden');
-    expect(sections.actionProgress).toBe('hidden');
+    expect(sections.actionPriorities).toBe('empty');
+    expect(sections.actionQuickWins).toBe('empty');
+    expect(sections.actionContentToCreate).toBe('empty');
+    expect(sections.actionProgress).toBe('empty');
 
     // AI sections
     expect(sections.aiEngine).toBe('empty'); // AI always shows empty (discovery)
+
+    // Admin-only sections still hidden for non-admin viewers.
+    expect(sections.adminDiagnostics).toBe('hidden');
+    expect(sections.adminTenantOverview).toBe('hidden');
   });
 
   it('GSC connected + no enrichments → sections render or empty', () => {
@@ -650,7 +652,6 @@ describe('Section derivation — visibility matrix', () => {
     expect(s.pulseKPIs).toBe('render');
     expect(s.pulseHealthScore).toBe('render');
     expect(s.pulseTrafficTrend).toBe('render');
-    expect(s.pulseWoW).toBe('render');
     expect(s.exploreStatsBar).toBe('render');
     expect(s.exploreKeywordTable).toBe('render');
 
@@ -687,7 +688,7 @@ describe('Section derivation — visibility matrix', () => {
 
     // Neither
     const { appState: s3 } = buildContracts({}, {});
-    expect(s3.sections.pulseSiteHealth).toBe('hidden');
+    expect(s3.sections.pulseSiteHealth).toBe('empty');
   });
 
   it('anomaly results trigger alert banner', () => {

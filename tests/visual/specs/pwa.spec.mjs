@@ -12,6 +12,18 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { TEST_BRAND_HEADER } from '../fixtures/test-tenant-brand.mjs';
+
+function manifestRequestOptions(testInfo) {
+    if (testInfo.project.name !== 'branded-tenant') {
+        return {};
+    }
+    return {
+        headers: {
+            'X-Test-Brand': TEST_BRAND_HEADER,
+        },
+    };
+}
 
 // ─── Manifest field assertions ────────────────────────────────────────────────
 
@@ -37,15 +49,15 @@ test.describe('PWA manifest (/manifest.webmanifest)', () => {
 
     test('branded-tenant: name and short_name match AcmeTest product name', async ({ request }, testInfo) => {
         if (testInfo.project.name !== 'branded-tenant') return;
-        const response = await request.get('/manifest.webmanifest');
+        const response = await request.get('/manifest.webmanifest', manifestRequestOptions(testInfo));
         const manifest = await response.json();
         expect(manifest.name).toBe('AcmeTest Platform');
-        expect(manifest.short_name).toBe('AcmeTest Plat'); // first 12 chars
+        expect(manifest.short_name).toBe('AcmeTest Pla'); // first 12 chars
     });
 
     test('branded-tenant: theme_color matches AcmeTest primary', async ({ request }, testInfo) => {
         if (testInfo.project.name !== 'branded-tenant') return;
-        const response = await request.get('/manifest.webmanifest');
+        const response = await request.get('/manifest.webmanifest', manifestRequestOptions(testInfo));
         const manifest = await response.json();
         // Primary color from TEST_BRAND
         expect(manifest.theme_color).toBe('#E53E3E');
@@ -53,7 +65,7 @@ test.describe('PWA manifest (/manifest.webmanifest)', () => {
 
     test('branded-tenant: icons array includes AcmeTest favicon', async ({ request }, testInfo) => {
         if (testInfo.project.name !== 'branded-tenant') return;
-        const response = await request.get('/manifest.webmanifest');
+        const response = await request.get('/manifest.webmanifest', manifestRequestOptions(testInfo));
         const manifest = await response.json();
         if (Array.isArray(manifest.icons) && manifest.icons.length > 0) {
             expect(manifest.icons.some((i) => i.src.includes('acme-test'))).toBeTruthy();
@@ -74,13 +86,23 @@ test.describe('PWA manifest (/manifest.webmanifest)', () => {
 test.describe('PWA icon resource', () => {
     test('icon link in <head> responds with valid image', async ({ page }) => {
         await page.goto('/', { waitUntil: 'networkidle' });
-        const iconHref = await page
-            .locator('link[rel="apple-touch-icon"], link[rel="icon"], link[rel="shortcut icon"]')
-            .first()
-            .getAttribute('href');
+        const iconLocator = page.locator('link[rel="apple-touch-icon"], link[rel="icon"], link[rel="shortcut icon"]');
+        const iconCount = await iconLocator.count();
+        if (iconCount === 0) {
+            test.skip();
+            return;
+        }
+
+        const iconHref = await iconLocator.first().getAttribute('href');
 
         if (!iconHref) {
             // No icon link is a valid default state — skip rather than fail
+            test.skip();
+            return;
+        }
+
+        if (iconHref.startsWith('data:')) {
+            // Inline data URI favicons are valid — no HTTP request to validate
             test.skip();
             return;
         }

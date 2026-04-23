@@ -90,35 +90,35 @@ export async function runContentRewrites(ctx, consolidatedData) {
       // AI Engine should return rewrites in same order as pages sent
       const normalizedRewrites = Array.isArray(rawRewrites)
         ? rawRewrites.map((rw, idx) => {
-          const originalPage = pages[idx]; // Get page by same index
+            const originalPage = pages[idx]; // Get page by same index
 
-          return {
-            ...rw,
-            // ALWAYS use original page title/description (most reliable)
-            originalTitle:
-              originalPage?.title || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
-            currentTitle:
-              originalPage?.title || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
-            originalDescription:
-              originalPage?.description ||
-              _rwStr(rw.originalDescription) ||
-              _rwStr(rw.currentDescription) ||
-              '',
-            currentDescription:
-              originalPage?.description ||
-              _rwStr(rw.currentDescription) ||
-              _rwStr(rw.originalDescription) ||
-              '',
-            title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
-            description:
-              _rwStr(rw.description) ||
-              _rwStr(rw.suggestedDescription) ||
-              _rwStr(rw.suggestedMeta) ||
-              '',
-            reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
-            url: rw.url || originalPage?.url || '',
-          };
-        })
+            return {
+              ...rw,
+              // ALWAYS use original page title/description (most reliable)
+              originalTitle:
+                originalPage?.title || _rwStr(rw.originalTitle) || _rwStr(rw.currentTitle) || '',
+              currentTitle:
+                originalPage?.title || _rwStr(rw.currentTitle) || _rwStr(rw.originalTitle) || '',
+              originalDescription:
+                originalPage?.description ||
+                _rwStr(rw.originalDescription) ||
+                _rwStr(rw.currentDescription) ||
+                '',
+              currentDescription:
+                originalPage?.description ||
+                _rwStr(rw.currentDescription) ||
+                _rwStr(rw.originalDescription) ||
+                '',
+              title: _rwStr(rw.title) || _rwStr(rw.suggested) || _rwStr(rw.rewrite),
+              description:
+                _rwStr(rw.description) ||
+                _rwStr(rw.suggestedDescription) ||
+                _rwStr(rw.suggestedMeta) ||
+                '',
+              reasoning: _rwStr(rw.reasoning) || _rwStr(rw.reason) || '',
+              url: rw.url || originalPage?.url || '',
+            };
+          })
         : [];
 
       // Store pages reference for fallback
@@ -359,7 +359,7 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
                     count: changes.gained.length,
                   },
                   { email: null, node: 'visibility-analytics' }
-                ).catch(() => { }); /* silent */
+                ).catch(() => {}); /* silent */
               }
               if (changes.lost.length > 0) {
                 emitPlatformEvent(
@@ -371,7 +371,7 @@ export async function runBacklinkAnalysis(ctx, consolidatedData) {
                     count: changes.lost.length,
                   },
                   { email: null, node: 'visibility-analytics' }
-                ).catch(() => { }); /* silent */
+                ).catch(() => {}); /* silent */
               }
             } catch {
               /* marketing event non-critical */

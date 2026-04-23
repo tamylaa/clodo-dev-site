@@ -57,7 +57,9 @@ function _extractRecommendations(text) {
   }
   const recs = [];
   const pushRecommendation = (raw) => {
-    const cleaned = String(raw || '').replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+    const cleaned = String(raw || '')
+      .replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '')
+      .trim();
     if (cleaned.length <= 10 || cleaned.length >= 500) {
       return;
     }
@@ -267,7 +269,7 @@ async function handleOAuthInitiate(request, env, tenant) {
     }
 
     logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_STARTED, { detail: provider }).catch(
-      () => { }
+      () => {}
     ); /* silent: telemetry */
 
     // If the request is a direct browser navigation (Accept: text/html),
@@ -326,7 +328,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     if (error) {
       // User denied access or Google returned an error
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, { detail: error }).catch(
-        () => { }
+        () => {}
       ); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
@@ -373,7 +375,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
     if (!result.success) {
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, {
         detail: result.error || 'exchange_failed',
-      }).catch(() => { }); /* silent: telemetry */
+      }).catch(() => {}); /* silent: telemetry */
       try {
         const auditLogger = new OAuthAuditLogger(env, tenant.siteId);
         await auditLogger.log({
@@ -427,7 +429,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
       );
       logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.OAUTH_FAILED, {
         detail: 'email_extraction_failed',
-      }).catch(() => { }); /* silent: telemetry */
+      }).catch(() => {}); /* silent: telemetry */
       const errorResp = formatOAuthErrorResponse(
         {
           code: 'email_extraction_failed',
@@ -491,7 +493,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               detail: result.provider || 'gsc',
             })
           )
-          .catch(() => { }); /* silent: telemetry chain */
+          .catch(() => {}); /* silent: telemetry chain */
         // Emit user.signup event to marketing worker (with share attribution if applicable)
         try {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -506,7 +508,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
             provider: result.provider || 'google',
             referrer: request.headers.get('Referer') || '',
             shareAttribution: shareToken || null,
-          }).catch(() => { }); /* silent: marketing event bus */
+          }).catch(() => {}); /* silent: marketing event bus */
 
           // If signup was attributed to a share link, emit share.converted
           if (shareToken) {
@@ -514,7 +516,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
               shareToken,
               newUserId: email,
               provider: result.provider || 'google',
-            }).catch(() => { }); /* silent: marketing event bus */
+            }).catch(() => {}); /* silent: marketing event bus */
             // Clear the attribution cookie (one-time attribution)
             shareAttributionClearCookie = clearShareAttributionCookie();
           }
@@ -525,7 +527,7 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
         logger.warn('[OAuth] Session creation failed:', sessionErr.message);
         logJourneyEvent(env, email, JOURNEY_EVENTS.OAUTH_FAILED, {
           error: sessionErr.message,
-        }).catch(() => { }); /* silent: telemetry */
+        }).catch(() => {}); /* silent: telemetry */
       }
 
       // ── Auto-activate free trial for first-time users ──────────────
@@ -563,11 +565,16 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
           const callbackSiteUrl = tenant.getSiteUrl();
           const callbackVariantKey = buildCockpitVariantKey(callbackSiteUrl, 90);
 
-          const extractionLock = await acquireExtractionLock(env, userKvPrefix, callbackVariantKey, {
-            source: 'oauth-callback-refresh-only',
-            siteUrl: callbackSiteUrl,
-            days: 90,
-          });
+          const extractionLock = await acquireExtractionLock(
+            env,
+            userKvPrefix,
+            callbackVariantKey,
+            {
+              source: 'oauth-callback-refresh-only',
+              siteUrl: callbackSiteUrl,
+              days: 90,
+            }
+          );
           if (extractionLock.acquired) {
             ctx.waitUntil(
               (async () => {
@@ -581,7 +588,10 @@ async function handleOAuthCallback(request, env, tenant, ctx = null) {
                   await orchestrator.executeWorkflow('refresh-only', { siteUrl: callbackSiteUrl });
                   logger.info(`[OAuth] ✓ Immediate data extraction complete for ${tenant.siteId}`);
                 } catch (extractErr) {
-                  logger.warn('[OAuth] Immediate extraction failed (non-fatal):', extractErr.message);
+                  logger.warn(
+                    '[OAuth] Immediate extraction failed (non-fatal):',
+                    extractErr.message
+                  );
                 } finally {
                   await releaseExtractionLock(
                     env,
@@ -944,9 +954,8 @@ async function handleOAuthStatus(request, env, tenant) {
 
     // Check for per-user session first — use user-scoped tokens if available
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser && tenant?.withSiteId
-      ? tenant.withSiteId(userSiteId(sessionUser.email))
-      : tenant;
+    const effectiveTenant =
+      sessionUser && tenant?.withSiteId ? tenant.withSiteId(userSiteId(sessionUser.email)) : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
     const status = await oauth.getStatus(provider);
@@ -1016,7 +1025,7 @@ async function handleOAuthDisconnect(request, env, tenant) {
 
     logJourneyEvent(env, sessionUser?.email || 'anonymous', JOURNEY_EVENTS.DISCONNECT, {
       detail: provider,
-    }).catch(() => { }); /* silent: telemetry */
+    }).catch(() => {}); /* silent: telemetry */
 
     const resp = jsonSuccess({ success: true, ...result });
     // Clear both session AND remember cookie on full disconnect
@@ -1038,9 +1047,8 @@ async function handleGSCSites(request, env, tenant) {
   try {
     // Use user-scoped tokens if session exists
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser && tenant?.withSiteId
-      ? tenant.withSiteId(userSiteId(sessionUser.email))
-      : tenant;
+    const effectiveTenant =
+      sessionUser && tenant?.withSiteId ? tenant.withSiteId(userSiteId(sessionUser.email)) : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
     const accessToken = await oauth.getAccessToken('gsc');
@@ -1092,9 +1100,8 @@ async function handleGSCData(request, env, tenant) {
 
     // Use user-scoped tokens if session exists
     const sessionUser = await getSessionUser(request, env);
-    const effectiveTenant = sessionUser && tenant?.withSiteId
-      ? tenant.withSiteId(userSiteId(sessionUser.email))
-      : tenant;
+    const effectiveTenant =
+      sessionUser && tenant?.withSiteId ? tenant.withSiteId(userSiteId(sessionUser.email)) : tenant;
 
     const oauth = new OAuthIntegration(env, effectiveTenant);
     const accessToken = await oauth.getAccessToken('gsc');

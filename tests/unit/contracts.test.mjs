@@ -100,6 +100,8 @@ describe('defaultAppState', () => {
 
   it('should have all sections hidden by default', () => {
     const s = defaultAppState();
+    // defaultAppState is the raw default shape (not derived via factory) —
+    // all section keys seed to 'hidden' until deriveSections assigns state.
     expect(s.sections.pulseKPIs).toBe('hidden');
     expect(s.sections.exploreIndexing).toBe('hidden');
     expect(s.sections.aiEngine).toBe('hidden');
@@ -274,7 +276,6 @@ describe('createAppState', () => {
     expect(state.sections.pulseKPIs).toBe('render');
     expect(state.sections.pulseHealthScore).toBe('render');
     expect(state.sections.pulseTrafficTrend).toBe('render');
-    expect(state.sections.pulseWoW).toBe('render');
   });
 
   it('should show empty for enrichment sections when GSC is connected but no enrichment', () => {
@@ -373,7 +374,6 @@ describe('buildContracts', () => {
     expect(appState.enrichment.aiRecommendations).toBe('complete');
     expect(appState.sections.pulseKPIs).toBe('render');
     expect(appState.sections.pulseTrafficTrend).toBe('render');
-    expect(appState.sections.pulseWoW).toBe('render');
     expect(appState.sections.exploreKeywordTable).toBe('render');
     expect(appState.sections.aiEngine).toBe('render');
     // Enrichment not run yet

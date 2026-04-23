@@ -87,6 +87,10 @@ vi.mock('../../src/workers/cockpit-routes.mjs', () => ({
 
 vi.mock('../../src/workers/user-cockpit.mjs', () => ({
   handleUserCockpit: vi.fn(async () => stubResponse('userCockpit')),
+  handleRenderDiagnosticsAdmin: vi.fn(async () => stubResponse('renderDiagnosticsAdmin')),
+  handleAdminUserCockpitCacheList: vi.fn(async () => stubResponse('adminUserCockpitCacheList')),
+  handleAdminUserConsolidatedRead: vi.fn(async () => stubResponse('adminUserConsolidatedRead')),
+  handleAdminUserCockpitWarm: vi.fn(async () => stubResponse('adminUserCockpitWarm')),
 }));
 
 vi.mock('../../src/workers/cockpit-data-api.mjs', () => ({
@@ -395,6 +399,7 @@ vi.mock('@internal/cloudflare-wl-platform/brand', () => ({
 }));
 
 vi.mock('../../src/platform/logger.mjs', () => ({
+  createLogger: vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() })),
   requestLogger: vi.fn(() => ({})),
   toStructuredConsole: vi.fn(() => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() })),
 }));

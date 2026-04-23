@@ -213,8 +213,8 @@ function buildOpportunitiesSection(data, max) {
     const page = kw.bestPage || '?';
     lines.push(
       `• "${kw.keyword || kw.query}" — score: ${safe(kw.score)}, category: ${kw.category}` +
-      `\n  pos: ${safe(kw.position)}, CTR: ${pct(kw.ctr)}, expected CTR: ${pct(kw.expectedCTR)}, gap: ${pct(kw.ctrGap)}` +
-      `\n  impressions: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks)}, best page: ${page}`
+        `\n  pos: ${safe(kw.position)}, CTR: ${pct(kw.ctr)}, expected CTR: ${pct(kw.expectedCTR)}, gap: ${pct(kw.ctrGap)}` +
+        `\n  impressions: ${fmt(kw.impressions)}, clicks: ${fmt(kw.clicks)}, best page: ${page}`
     );
   }
 
@@ -247,11 +247,11 @@ function buildClustersSection(data, max) {
     const cannibalFlag = cluster.cannibalization ? ' ⚠️ CANNIBALIZATION' : '';
     lines.push(
       `• [${cluster.theme}] (${cluster.queryCount} keywords)${cannibalFlag}` +
-      `\n  impressions: ${fmt(cluster.totalImpressions)}, clicks: ${fmt(cluster.totalClicks)}, avg pos: ${safe(cluster.avgPosition)}` +
-      `\n  keywords: ${cluster.queries
-        .slice(0, 5)
-        .map((q) => `"${q.query}"`)
-        .join(', ')}${cluster.queryCount > 5 ? ` +${cluster.queryCount - 5} more` : ''}`
+        `\n  impressions: ${fmt(cluster.totalImpressions)}, clicks: ${fmt(cluster.totalClicks)}, avg pos: ${safe(cluster.avgPosition)}` +
+        `\n  keywords: ${cluster.queries
+          .slice(0, 5)
+          .map((q) => `"${q.query}"`)
+          .join(', ')}${cluster.queryCount > 5 ? ` +${cluster.queryCount - 5} more` : ''}`
     );
 
     if (cluster.cannibalization) {
@@ -424,7 +424,7 @@ function buildQueryPageSection(data) {
     const pagePath = row.page?.replace(/^https?:\/\/[^/]+/, '') || row.page;
     lines.push(
       `• "${row.query}" → ${pagePath}` +
-      `\n  pos: ${safe(row.position)}, imp: ${fmt(row.impressions)}, clicks: ${fmt(row.clicks || 0)}, CTR: ${pct(row.ctr || 0)}`
+        `\n  pos: ${safe(row.position)}, imp: ${fmt(row.impressions)}, clicks: ${fmt(row.clicks || 0)}, CTR: ${pct(row.ctr || 0)}`
     );
   }
 

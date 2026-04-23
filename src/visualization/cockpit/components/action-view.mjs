@@ -8,6 +8,7 @@ import { esc, truncate } from '../utils/escaping.mjs';
 import { getRankedSummary } from '../utils/data-helpers.mjs';
 import { renderMissionCard } from '../utils/component-renderers.mjs';
 import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_CACHE } from '../../../config/cockpit-cache-constants.mjs';
 
 function renderContentBriefCard(brief) {
   const keyword = brief.targetKeyword || brief.primaryKeyword;
@@ -143,7 +144,9 @@ function _buildImpactSection(impactData, agentLedger, agentCumulativeImpact) {
   const totalActions = checkIns.length + (cumulativeImpact.totalEntries || 0);
   const totalClicksGained = cumulativeImpact.totalClicksGained || 0;
 
-  const summaryHtml = totalActions > 0 ? `<div class="impact-summary-strip">
+  const summaryHtml =
+    totalActions > 0
+      ? `<div class="impact-summary-strip">
     <div class="impact-stat">
       <span class="impact-stat-number">${totalActions}</span>
       <span class="impact-stat-label">actions measured</span>
@@ -152,15 +155,22 @@ function _buildImpactSection(impactData, agentLedger, agentCumulativeImpact) {
       <span class="impact-stat-number">${totalWins}</span>
       <span class="impact-stat-label">confirmed wins</span>
     </div>
-    ${totalClicksGained > 0 ? `<div class="impact-stat impact-stat--clicks">
+    ${totalClicksGained > 0
+        ? `<div class="impact-stat impact-stat--clicks">
       <span class="impact-stat-number">+${totalClicksGained}</span>
       <span class="impact-stat-label">clicks/mo gained</span>
-    </div>` : ''}
-    ${totalActions > 0 ? `<div class="impact-stat">
+    </div>`
+        : ''
+      }
+    ${totalActions > 0
+        ? `<div class="impact-stat">
       <span class="impact-stat-number">${Math.round((totalWins / totalActions) * 100)}%</span>
       <span class="impact-stat-label">success rate</span>
-    </div>` : ''}
-  </div>` : '';
+    </div>`
+        : ''
+      }
+  </div>`
+      : '';
 
   // Build proof cards with visual before/after bars
   const proofCards = wins
@@ -250,14 +260,16 @@ function _buildImpactSection(impactData, agentLedger, agentCumulativeImpact) {
     .filter((e) => e.outcome?.classification === 'positive' && !checkInIds.has(e.id))
     .slice(0, 3);
   const agentWinCards = agentWins
-    .map((entry) => `<div class="proof-card proof-card--agent">
+    .map(
+      (entry) => `<div class="proof-card proof-card--agent">
       <div class="proof-card-header">
         <span class="proof-card-icon">\ud83e\udd16</span>
         <span class="proof-card-title">${esc(entry.title || entry.agentAction)}</span>
         <span class="ir-contract-badge outcome-positive">${entry.outcome.actualDelta > 0 ? `+${entry.outcome.actualDelta} clicks/mo` : '\u2705 Positive'}</span>
       </div>
       <p class="proof-card-narrative">${esc(entry.insightType ? entry.insightType.replace(/_/g, ' ') : 'Agent-executed action')}</p>
-    </div>`)
+    </div>`
+    )
     .join('');
 
   const observingNote =
@@ -334,9 +346,27 @@ function _renderPipelineChecklist(appState) {
   // Pipeline steps the user can understand — map to data/enrichment status
   const steps = [
     { label: 'Search data connected', done: Boolean(ds.gsc), action: null, icon: '🔍' },
-    { label: 'Opportunity analysis', done: en.opportunities === 'complete', action: 'triggerRefresh()', actionLabel: 'Refresh data', icon: '🎯' },
-    { label: 'Content scan', done: en.contentAudit === 'complete', action: 'triggerContentCrawl()', actionLabel: 'Scan pages', icon: '📝' },
-    { label: 'AI recommendations', done: en.aiRecommendations === 'complete', action: 'triggerRefresh()', actionLabel: 'Refresh data', icon: '🤖' },
+    {
+      label: 'Opportunity analysis',
+      done: en.opportunities === 'complete',
+      action: 'triggerRefresh()',
+      actionLabel: 'Refresh data',
+      icon: '🎯',
+    },
+    {
+      label: 'Content scan',
+      done: en.contentAudit === 'complete',
+      action: 'triggerContentCrawl()',
+      actionLabel: 'Scan pages',
+      icon: '📝',
+    },
+    {
+      label: 'AI recommendations',
+      done: en.aiRecommendations === 'complete',
+      action: 'triggerRefresh()',
+      actionLabel: 'Refresh data',
+      icon: '🤖',
+    },
   ];
 
   const completedCount = steps.filter((s) => s.done).length;
@@ -369,7 +399,8 @@ function _renderPipelineChecklist(appState) {
 function renderFirstRunPrimaryAction(topPriority, appState, analyticsData = {}) {
   if (!topPriority) {
     const summary = analyticsData?.consolidatedData?.summary || {};
-    const hasSearchSignals = Number(summary.totalImpressions || 0) > 0 || Number(summary.totalClicks || 0) > 0;
+    const hasSearchSignals =
+      Number(summary.totalImpressions || 0) > 0 || Number(summary.totalClicks || 0) > 0;
     const hasGsc = Boolean(appState?.dataSources?.gsc);
 
     if (hasGsc && hasSearchSignals) {
@@ -441,15 +472,19 @@ function renderNoMissionState() {
 export function buildActionView(d) {
   const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
   const agentQueue = d.agentQueue || [];
-  const agentIndex = new Map(agentQueue.filter(q => q.status === 'pending_approval').map(q => [q.id, q]));
-  const top3 = ranked.slice(0, 3).map(p => {
+  const agentIndex = new Map(
+    agentQueue.filter((q) => q.status === 'pending_approval').map((q) => [q.id, q])
+  );
+  const top5 = ranked.slice(0, COCKPIT_CACHE.TOP_PRIORITIES_COUNT).map((p) => {
     const queueItem = agentIndex.get(p.id);
     return queueItem ? { ...p, agentQueueItem: queueItem } : p;
   });
-  const remaining = ranked.slice(3);
+  const shownCount = top5.length;
+  const totalCount = ranked.length;
+  const hiddenCount = Math.max(totalCount - shownCount, 0);
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
   const isFirstVisit = Boolean(d.appState?.isFirstVisit);
-  const hasRankedTasks = top3.length > 0;
+  const hasRankedTasks = top5.length > 0;
 
   // Check if there are any in-progress tasks
   const inProgressTasks = ranked.filter((p) => p.status === 'acted' || p.status === 'in-progress');
@@ -460,11 +495,10 @@ export function buildActionView(d) {
      1. Header + Progress Strip (where am I?)
      2. AI Feedback Hint (what's working?)
      3. In Progress (resume first)
-     4. Today's Mission (top 3 new tasks)
+     4. Mission Tabs: Top 5 Priorities | All Recommendations (lazy loaded)
      5. Quick Wins (low-effort, high-reward)
-     6. Full List toggle (everything else)
-     7. Content to Create (separate workflow)
-     8. AI Learning detail (full panel, async)
+     6. Content to Create (separate workflow)
+     7. AI Learning detail (full panel, async)
      ═══════════════════════════════════════════════════════════════ -->
 <main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
   <div class="view-shell">
@@ -477,7 +511,7 @@ export function buildActionView(d) {
         <p class="section-desc">${t('action.actionCenterDesc')}</p>
       </div>
 
-      ${isFirstVisit ? renderFirstRunPrimaryAction(top3[0] || null, d.appState, d) : ''}
+      ${isFirstVisit ? renderFirstRunPrimaryAction(top5[0] || null, d.appState, d) : ''}
 
       ${ranked.length > 0
       ? `
@@ -537,18 +571,50 @@ export function buildActionView(d) {
       <!-- ─── 3b. IMPACT RESULTS (measured wins from completed actions) ─── -->
       ${_buildImpactSection(impactData, d.agentLedger, d.agentCumulativeImpact)}
 
-      <!-- ─── 4. TODAY'S MISSION (top 3 new tasks) ─── -->
+      <!-- ─── 4. MISSION TABS: TOP 5 PRIORITIES | ALL RECOMMENDATIONS ─── -->
       ${hasRankedTasks
       ? `<div class="mission-section">
-        <h3 class="subsection-heading">🎯 ${t('action.todaysMission')}</h3>
-        <p class="section-desc">${t('action.todaysMissionDesc')}</p>
-        <div class="mission-cards">
-          ${top3.map((p, i) => renderMissionCard(p, i, shareMetadata)).join('')}
+        <div class="mission-tabs" role="tablist" aria-label="Recommendation views">
+          <button class="mission-tab active" data-tab="top5" onclick="switchMissionTab('top5')" role="tab" aria-selected="true" aria-controls="mission-tab-top5">
+            <span class="mission-tab-icon">🎯</span>
+            <span class="mission-tab-label">${t('action.topPriorities')}</span>
+            <span class="mission-tab-count">${shownCount}</span>
+          </button>
+          <button class="mission-tab" data-tab="all" onclick="switchMissionTab('all')" role="tab" aria-selected="false" aria-controls="mission-tab-all">
+            <span class="mission-tab-icon">📋</span>
+            <span class="mission-tab-label">${t('action.allRecommendations')}</span>
+            <span class="mission-tab-count">${totalCount}</span>
+            ${hiddenCount > 0 ? `<span class="mission-tab-badge">+${hiddenCount}</span>` : ''}
+          </button>
+        </div>
+
+        <!-- Top 5 Tab Content -->
+        <div class="mission-tab-content active" data-tab-content="top5" id="mission-tab-top5" role="tabpanel" aria-labelledby="tab-top5">
+          <p class="section-desc">${t('action.topPrioritiesDesc')}</p>
+          <div class="mission-cards">
+            ${top5.map((p, i) => renderMissionCard(p, i, shareMetadata)).join('')}
+          </div>
+        </div>
+
+        <!-- All Recommendations Tab Content (lazy loaded) -->
+        <div class="mission-tab-content" data-tab-content="all" id="mission-tab-all" role="tabpanel" aria-labelledby="tab-all" style="display: none;" aria-hidden="true">
+          <div id="all-recommendations-loader" class="skeleton-grid" style="display: none;">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+          <div id="all-recommendations-content"></div>
         </div>
       </div>`
       : !isFirstVisit
         ? renderNoMissionState()
         : ''
+    }
+
+      <!-- ─── 4b. MOBILE VIEW: More Opportunities (collapsed by default) ─── -->
+      ${hasRankedTasks && totalCount > COCKPIT_CACHE.TOP_PRIORITIES_COUNT
+      ? renderMobileMoreOpportunities(ranked.slice(COCKPIT_CACHE.TOP_PRIORITIES_COUNT))
+      : ''
     }
 
       <!-- ─── 5. QUICK WINS — grouped by page ─── -->
@@ -599,104 +665,7 @@ export function buildActionView(d) {
       </div>`;
     })()}
 
-      <!-- ─── 6. FULL LIST TOGGLE (all tasks, collapsed) ─── -->
-      ${remaining.length > 0
-      ? `
-      <div class="expand-control">
-        <button class="expand-btn" onclick="toggleFullList()">
-          ${t('action.moreOpportunities', { count: remaining.length })}
-        </button>
-      </div>`
-      : ''
-    }
-
-      ${renderMobileMoreOpportunities(remaining)}
-
-      <div class="full-list-container" id="full-list-container" style="display: none;">
-        <div class="mission-section">
-          <h3 class="subsection-heading">${t('action.allOpportunities')}</h3>
-
-          ${opportunities?.stats?.totalPotentialClicks > 0
-      ? `
-          <div class="impact-kpi-banner">
-            <span class="ikb-icon">🚀</span>
-            <span class="ikb-text">Complete all → estimated <strong>+${Math.round(opportunities.stats.totalPotentialClicks).toLocaleString()}</strong> clicks/month</span>
-          </div>`
-      : ''
-    }
-
-          <div class="filter-tabs">
-            <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">All (${ranked.length})</button>
-            <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">Critical (${ranked.filter((p) => p.severity === 'critical').length})</button>
-            <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">High (${ranked.filter((p) => p.severity === 'high').length})</button>
-            <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">Medium (${ranked.filter((p) => p.severity === 'medium').length})</button>
-            <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">Low (${ranked.filter((p) => p.severity === 'low').length})</button>
-          </div>
-
-          <div class="advanced-filters">
-            <input type="text" class="af-search" id="af-search" placeholder="${t('action.searchTasks')}" oninput="filterBySearch(this.value)" />
-            <select class="af-select" id="af-effort" onchange="filterByEffort(this.value)">
-              <option value="all">${t('action.allEffort')}</option>
-              <option value="low">${t('action.effortQuick')}</option>
-              <option value="medium">${t('action.effortTask')}</option>
-              <option value="high">${t('action.effortProject')}</option>
-            </select>
-            <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
-              <option value="all">${t('action.allTypes')}</option>
-              ${[...new Set(ranked.map((p) => p.category || 'general'))].map((cat) => `<option value="${esc(cat)}">${esc(cat.replace(/_/g, ' '))}</option>`).join('')}
-            </select>
-          </div>
-
-          <div class="fl-header">
-            <div>Rank</div>
-            <div>Sev</div>
-            <div>Title</div>
-            <div>Impact</div>
-            <div>Time</div>
-            <div>Pages</div>
-            <div>Action</div>
-          </div>
-
-          <div class="full-list-table" id="full-list-table">
-            ${ranked
-      .map((p, i) => {
-        const displayTitle = p.title && p.title.trim() ? p.title : `Task #${i + 1}`;
-        const sevDot =
-          p.severity === 'critical'
-            ? '🔴'
-            : p.severity === 'high'
-              ? '🟠'
-              : p.severity === 'medium'
-                ? '🟡'
-                : '🟢';
-        const sevLabel =
-          (p.severity || 'low').charAt(0).toUpperCase() + (p.severity || 'low').slice(1);
-        const effortVal = p.effort || 'medium';
-        const catVal = p.category || 'general';
-        const isActed = p.status === 'acted' || p.status === 'in-progress';
-        return `
-              <div class="fl-row" data-severity="${esc(p.severity)}" data-effort="${esc(effortVal)}" data-category="${esc(catVal)}" data-status="${esc(p.status || 'ready')}">
-                <div class="fl-rank">#${i + 1}</div>
-                <div class="fl-severity" title="${sevLabel} priority"><span class="fl-sev-dot">${sevDot}</span></div>
-                <div class="fl-title" title="${esc(displayTitle)}">${esc(truncate(displayTitle, 50))}</div>
-                <div class="fl-impact fl-impact-${p.severity || 'low'}">${sevLabel}</div>
-                <div class="fl-time">${esc(p.effortTime)}</div>
-                <div class="fl-pages">${p.pageCount || 0}</div>
-                <div class="fl-start">
-                  <button class="fl-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
-                  <button onclick="startPriority('${esc(p.id)}')">${isActed ? t('action.resume') : t('action.start')}</button>
-                </div>
-              </div>`;
-      })
-      .join('')}
-            <div class="fl-empty-state" id="fl-empty-state">
-              🔍 ${t('action.noMatchingTasks')}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ─── 7. CONTENT TO CREATE (separate workflow — new content, not fixes) ─── -->
+      <!-- ─── 5. CONTENT TO CREATE (separate workflow — new content, not fixes) ─── -->
       ${d.contentBriefs?.briefs?.length > 0
       ? `
       <div class="mission-section">
@@ -729,7 +698,7 @@ export function buildActionView(d) {
       : ''
     }
 
-      <!-- ─── 8. AI LEARNING & EFFECTIVENESS (async, full panel) ─── -->
+      <!-- ─── 6. AI LEARNING & EFFECTIVENESS (async, full panel) ─── -->
       <div class="mission-section ai-learning-section" id="ai-learning-section" style="display:none">
         <div id="ai-learning-content"></div>
       </div>

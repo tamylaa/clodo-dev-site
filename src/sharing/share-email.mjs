@@ -84,7 +84,9 @@ export async function handleShareEmail(request, env, userEmail, ctx = null) {
           taskId: taskId || null,
           taskTitle: (taskTitle || '').substring(0, 80),
           shareUrl,
-        }).catch(() => { /* non-critical */ })
+        }).catch(() => {
+          /* non-critical */
+        })
       );
 
     if (ctx?.waitUntil) {

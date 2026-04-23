@@ -264,17 +264,19 @@ export function buildDay1Email({
   We've been crunching your Search Console data overnight. Here's a quick peek at what your site looks like in Google.
 </p>
 
-${totalImpressions > 0
-      ? `
+${
+  totalImpressions > 0
+    ? `
 <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:16px;margin-bottom:20px;text-align:center;">
   <div style="font-size:28px;font-weight:700;color:#f8fafc;">${totalImpressions.toLocaleString()}</div>
   <div style="font-size:12px;color:${BRAND.muted};">total impressions tracked</div>
 </div>`
-      : ''
-    }
+    : ''
+}
 
-${keywordRows
-      ? `
+${
+  keywordRows
+    ? `
 <div style="font-size:14px;font-weight:600;color:#f8fafc;margin-bottom:8px;">🔑 Your top keywords</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f172a;border:1px solid #334155;border-radius:10px;overflow:hidden;margin-bottom:20px;">
 <tr style="background:#334155;">
@@ -284,8 +286,8 @@ ${keywordRows
 </tr>
 ${keywordRows}
 </table>`
-      : ''
-    }
+    : ''
+}
 
 ${ctaButton('See Full Dashboard →', cockpitUrl)}
 
@@ -299,12 +301,12 @@ ${totalImpressions > 0 ? `Total impressions tracked: ${totalImpressions.toLocale
 
 Top keywords:
 ${topKeywords
-      .slice(0, 5)
-      .map(
-        (kw) =>
-          `- ${kw.query || kw.keyword}: position ${(kw.position || 0).toFixed(1)}, ${kw.clicks || 0} clicks`
-      )
-      .join('\n')}
+  .slice(0, 5)
+  .map(
+    (kw) =>
+      `- ${kw.query || kw.keyword}: position ${(kw.position || 0).toFixed(1)}, ${kw.clicks || 0} clicks`
+  )
+  .join('\n')}
 
 See your full dashboard: ${cockpitUrl}
 
@@ -354,13 +356,14 @@ ${step(3, 'Connect more data sources', 'Each source unlocks new cockpit sections
   </div>
 </div>
 
-${creditsUsed === 0
-      ? `
+${
+  creditsUsed === 0
+    ? `
 <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.2);border-radius:10px;padding:14px;font-size:13px;color:${BRAND.warning};margin-bottom:16px;">
   ⚠️ You haven't used any AI credits yet! Try the AI tab — it's like having an SEO consultant on demand.
 </div>`
-      : ''
-    }
+    : ''
+}
 
 ${ctaButton('Open AI Chat →', cockpitUrl + '#ai')}
 
@@ -429,9 +432,10 @@ export function buildDay7Email({
 <div style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.2);border-radius:10px;padding:16px;margin-bottom:20px;">
   <div style="font-size:14px;font-weight:600;color:#a78bfa;margin-bottom:4px;">⏰ ${trialDaysLeft} days left in your trial</div>
   <div style="font-size:13px;color:${BRAND.muted};line-height:1.5;">
-    ${creditsRemaining > 0
-      ? `You still have <strong style="color:${BRAND.color};">${creditsRemaining} AI credits</strong>. Use them before your trial ends!`
-      : `Your AI credits are used up. <a href="${billingUrl}" style="color:${BRAND.color};text-decoration:underline;">Get more credits</a> to keep the insights flowing.`
+    ${
+      creditsRemaining > 0
+        ? `You still have <strong style="color:${BRAND.color};">${creditsRemaining} AI credits</strong>. Use them before your trial ends!`
+        : `Your AI credits are used up. <a href="${billingUrl}" style="color:${BRAND.color};text-decoration:underline;">Get more credits</a> to keep the insights flowing.`
     }
   </div>
 </div>

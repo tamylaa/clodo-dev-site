@@ -217,7 +217,7 @@ export async function handleAIRequest(request, env, tenant) {
           email: sessionUser?.email || undefined,
           node: 'visibility-cockpit',
         }
-      ).catch(() => { }); /* silent: engagement tracking */
+      ).catch(() => {}); /* silent: engagement tracking */
     } catch {
       /* event emission non-critical */
     }

@@ -30,13 +30,15 @@ const ActionCompleteBody = z
   .object({ notes: z.string().default(''), completedAt: z.string().optional() })
   .passthrough();
 const ActionDismissBody = z.object({ reason: z.string().default('not_relevant') }).passthrough();
-const ActionApplyBody = z.object({
-  shopId: z.string().min(1),
-  field: z.string().min(1),
-  previousValue: z.any(),
-  newValue: z.any(),
-  metadata: z.record(z.any()).optional(),
-}).passthrough();
+const ActionApplyBody = z
+  .object({
+    shopId: z.string().min(1),
+    field: z.string().min(1),
+    previousValue: z.any(),
+    newValue: z.any(),
+    metadata: z.record(z.any()).optional(),
+  })
+  .passthrough();
 const FeedbackDismissBody = z.object({ checkInId: z.string().min(1) });
 const FeedbackApplyBody = z.object({ checkInId: z.string().min(1), recommendation: z.any() });
 const AIChatBody = z
@@ -494,7 +496,11 @@ export async function handleActionRoutes(request, env, tenant = null) {
         const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
         const consolidatedData = (await _kvGet('latest-consolidated', 'json')) || {};
         const rec = { id: recId, ...body };
-        const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const _siteId =
+          tenant
+            ?.getSiteUrl?.()
+            ?.replace(/^(sc-domain:|https?:\/\/)/, '')
+            .replace(/\/$/, '') || 'default';
         await captureGranularBaseline(rec, consolidatedData, env, _siteId);
       } catch (err) {
         log.warn('[Phase 5] Granular baseline capture failed (non-critical):', err);
@@ -571,22 +577,25 @@ export async function handleActionRoutes(request, env, tenant = null) {
         }
       }
 
-      return new Response(JSON.stringify({
-        success: true,
-        rollbackId,
-        verificationScheduled: Boolean(contract),
-        contract: contract
-          ? {
-            id: contract.id,
-            kpi: contract.kpi,
-            targetDelta: contract.targetDelta,
-            windowDays: contract.windowDays,
-            dueAt: contract.validationDueAt,
-          }
-          : null,
-      }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          rollbackId,
+          verificationScheduled: Boolean(contract),
+          contract: contract
+            ? {
+                id: contract.id,
+                kpi: contract.kpi,
+                targetDelta: contract.targetDelta,
+                windowDays: contract.windowDays,
+                dueAt: contract.validationDueAt,
+              }
+            : null,
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // POST /api/actions/rollback/:rollbackId - Execute a rollback
@@ -671,7 +680,11 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
     if (method === 'GET' && path.startsWith('/api/feedback/impact/')) {
       const recId = path.split('/api/feedback/impact/')[1];
       const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-      const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const _siteId =
+        tenant
+          ?.getSiteUrl?.()
+          ?.replace(/^(sc-domain:|https?:\/\/)/, '')
+          .replace(/\/$/, '') || 'default';
       const impact = await getRecommendationImpact(recId, env, _siteId);
       return new Response(JSON.stringify({ success: true, impact }), {
         headers: { 'Content-Type': 'application/json' },
@@ -728,7 +741,11 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const { checkInId } = data;
 
       // Store dismissal in KV to prevent re-showing
-      const _siteId = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const _siteId =
+        tenant
+          ?.getSiteUrl?.()
+          ?.replace(/^(sc-domain:|https?:\/\/)/, '')
+          .replace(/\/$/, '') || 'default';
       const dismissedKey = `dismissed-checkins:${_siteId}:${checkInId}`;
       await _kvPut(dismissedKey, 'true', { expirationTtl: TTL.DISMISSED_ITEMS });
 
@@ -747,7 +764,11 @@ export async function handleFeedbackRoutes(request, env, tenant = null) {
       const { checkInId, recommendation } = data;
 
       // Store the learning for future priority scoring
-      const _siteId2 = tenant?.getSiteUrl?.()?.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const _siteId2 =
+        tenant
+          ?.getSiteUrl?.()
+          ?.replace(/^(sc-domain:|https?:\/\/)/, '')
+          .replace(/\/$/, '') || 'default';
       const learningKey = `checkin-learning:${_siteId2}:${checkInId}`;
       await _kvPut(
         learningKey,
@@ -1210,8 +1231,8 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
         ...rawRewrites,
         rewrites: normalizeRewrites(
           rawRewrites.rewrites ||
-          rawRewrites.pages ||
-          (Array.isArray(rawRewrites) ? rawRewrites : [])
+            rawRewrites.pages ||
+            (Array.isArray(rawRewrites) ? rawRewrites : [])
         ),
       };
     }
@@ -1288,7 +1309,10 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
             result.recommendationBatches.push(batch);
           }
         } catch (err) {
-          log.warn(`[Analytics API] Recommendation batch read failed for "${key.name}" (non-critical):`, err.message);
+          log.warn(
+            `[Analytics API] Recommendation batch read failed for "${key.name}" (non-critical):`,
+            err.message
+          );
         }
       }
     } catch (err) {

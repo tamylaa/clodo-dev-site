@@ -47,7 +47,10 @@ function normalizeToken(value) {
   if (typeof value !== 'string') {
     return null;
   }
-  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const normalized = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
   return normalized || null;
 }
 
@@ -154,7 +157,8 @@ export async function handleAdminPricing(c) {
 
   const url = new URL(c.req.url);
   const accept = c.req.raw.headers.get('Accept') || '';
-  const format = url.searchParams.get('format') || (accept.includes('application/json') ? 'json' : 'html');
+  const format =
+    url.searchParams.get('format') || (accept.includes('application/json') ? 'json' : 'html');
   const previewContext = buildPreviewContext(url);
 
   const controls = await getPricingControls(c.env);
@@ -177,9 +181,12 @@ export async function handleAdminPricing(c) {
   }
 
   const authHeader = c.req.raw.headers.get('Authorization') || '';
-  return new Response(renderPricingDashboard({ controls, preview, previewContext, authHeader, resellerGuidance }), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
-  });
+  return new Response(
+    renderPricingDashboard({ controls, preview, previewContext, authHeader, resellerGuidance }),
+    {
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }
+  );
 }
 
 export async function handleAdminPricingConfig(c) {
@@ -222,7 +229,9 @@ export async function handleAdminPricingSave(c) {
   const controls = await savePricingControls(c.env, rawControls, updatedBy);
 
   const previewInput =
-    body && body.previewContext && typeof body.previewContext === 'object' ? body.previewContext : {};
+    body && body.previewContext && typeof body.previewContext === 'object'
+      ? body.previewContext
+      : {};
   const previewContext = buildPreviewContextFromInput(previewInput);
 
   const preview = await getLocalPricing(c.env, previewContext.country, {
@@ -256,7 +265,13 @@ export async function handleAdminPricingReset(c) {
   return c.json({ ok: true, message: 'Pricing controls reset to defaults', controls });
 }
 
-function renderPricingDashboard({ controls, preview, previewContext, authHeader, resellerGuidance }) {
+function renderPricingDashboard({
+  controls,
+  preview,
+  previewContext,
+  authHeader,
+  resellerGuidance,
+}) {
   const safeJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 
   const initial = {
@@ -283,7 +298,8 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader,
     .join('');
 
   const resellerModeCards = Object.entries(resellerGuidance?.modes || {})
-    .map(([modeKey, mode]) => `
+    .map(
+      ([modeKey, mode]) => `
       <article class="reseller-mode-card">
         <div class="mode-head">
           <strong>${esc(mode.label || modeKey)}</strong>
@@ -291,7 +307,8 @@ function renderPricingDashboard({ controls, preview, previewContext, authHeader,
         </div>
         <div class="hint">Portal: <code>${esc(mode.portalMode || 'platform')}</code> · Visibility: <code>${esc(mode.vendorVisibility || 'visible')}</code> · Usage reporting: <code>${String(Boolean(mode.usageReportingEnabled))}</code></div>
         <pre class="code-sample">${esc(JSON.stringify(mode.samplePayload || {}, null, 2))}</pre>
-      </article>`)
+      </article>`
+    )
     .join('');
 
   const resellerPrinciples = (resellerGuidance?.principles || [])

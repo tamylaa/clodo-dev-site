@@ -32,6 +32,13 @@ import { test, expect } from '@playwright/test';
  * Tolerates 4xx/5xx status codes — we still want screenshots for error states.
  */
 async function goTo(page, path) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('cockpit-tour-dismissed', '1');
+    } catch {
+      // Ignore environments where localStorage is unavailable.
+    }
+  });
   await page.goto(path, { waitUntil: 'networkidle' });
 }
 

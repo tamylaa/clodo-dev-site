@@ -373,9 +373,12 @@ export const LOCAL_SEO_SEVERITY = Object.freeze({
  * Regex patterns for local-intent detection.
  * Matches common local signals in search queries.
  */
-export const LOCAL_INTENT_RE = /\b(near me|nearby|near by|closest|in my area|local|near (?:us|you)|(?:in|at|around) (?:[\w-]{2,20}(?:\s[\w-]{2,20}){0,2}))\b/i;
-export const CITY_SIGNAL_RE = /\b(city|town|county|district|neighborhood|suburb|metro|area|region|zip|zip code|postal)\b/i;
-export const GBP_SIGNAL_RE = /\b(directions|hours|open now|phone number|reviews|rating|google maps?|map)\b/i;
+export const LOCAL_INTENT_RE =
+  /\b(near me|nearby|near by|closest|in my area|local|near (?:us|you)|(?:in|at|around) (?:[\w-]{2,20}(?:\s[\w-]{2,20}){0,2}))\b/i;
+export const CITY_SIGNAL_RE =
+  /\b(city|town|county|district|neighborhood|suburb|metro|area|region|zip|zip code|postal)\b/i;
+export const GBP_SIGNAL_RE =
+  /\b(directions|hours|open now|phone number|reviews|rating|google maps?|map)\b/i;
 
 // ── Image SEO Detection ─────────────────────────────────────────────────
 
@@ -384,9 +387,9 @@ export const GBP_SIGNAL_RE = /\b(directions|hours|open now|phone number|reviews|
  */
 export const IMAGE_SEO_THRESHOLDS = Object.freeze({
   /** Minimum alt text coverage % to consider acceptable. */
-  MIN_ALT_COVERAGE_PCT: 0.80,
+  MIN_ALT_COVERAGE_PCT: 0.8,
   /** Below this coverage %, severity is high. */
-  CRITICAL_ALT_COVERAGE_PCT: 0.50,
+  CRITICAL_ALT_COVERAGE_PCT: 0.5,
   /** Minimum pages audited to generate reliable insights. */
   MIN_PAGES_SCANNED: 3,
   /** Maximum image file size (bytes) — larger triggers optimization recommendation. */
@@ -458,7 +461,7 @@ export const VOICE_READINESS_SEVERITY = Object.freeze({
   /** Below this readiness pct → critical / high severity. */
   CRITICAL_PCT: 0.25,
   /** Below this readiness pct → warning / medium severity. */
-  WARNING_PCT: 0.60,
+  WARNING_PCT: 0.6,
 });
 
 // ── Answer Conciseness Scoring (AEO Phase 2) ────────────────────────────

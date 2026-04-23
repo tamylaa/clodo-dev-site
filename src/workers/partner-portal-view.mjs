@@ -795,4 +795,3 @@ if (token) {
 </html>`;
 
 export { PARTNER_PORTAL_HTML };
-

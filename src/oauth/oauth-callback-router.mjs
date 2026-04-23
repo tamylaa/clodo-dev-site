@@ -257,21 +257,21 @@ export async function handleOAuthCallback(request, env, tenant) {
       try {
         const siteId = tenant?.siteId;
         const siteFilter = siteId ? ' AND site_id = ?' : '';
-        const bindLead = siteId
-          ? [extractedEmail, siteId]
-          : [extractedEmail];
-        const bindAudit = siteId
-          ? [extractedEmail, siteId]
-          : [extractedEmail];
+        const bindLead = siteId ? [extractedEmail, siteId] : [extractedEmail];
+        const bindAudit = siteId ? [extractedEmail, siteId] : [extractedEmail];
         await Promise.all([
           env.DB?.prepare(
             `UPDATE lead_sources SET status = 'converted', updated_at = datetime('now')
              WHERE contact_email = ? AND status != 'converted'${siteFilter}`
-          ).bind(...bindLead).run(),
+          )
+            .bind(...bindLead)
+            .run(),
           env.DB?.prepare(
             `UPDATE audit_leads SET status = 'converted', converted_at = datetime('now'),
              updated_at = datetime('now') WHERE email = ? AND status != 'converted'${siteFilter}`
-          ).bind(...bindAudit).run(),
+          )
+            .bind(...bindAudit)
+            .run(),
         ]);
         console.log(`[OAuth] ✓ D1 lead records marked converted for ${extractedEmail}`);
       } catch (dbErr) {
@@ -321,9 +321,7 @@ export async function handleOAuthCallback(request, env, tenant) {
     // ignore if those fields are absent (older oauth-state:* key format).
     if (storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
       try {
-        const { emitPlatformEvent, PLATFORM_EVENTS } = await import(
-          '../platform/event-bus.mjs'
-        );
+        const { emitPlatformEvent, PLATFORM_EVENTS } = await import('../platform/event-bus.mjs');
         emitPlatformEvent(
           env,
           PLATFORM_EVENTS.OUTBOUND_PROSPECT_CONVERTED,
@@ -336,23 +334,22 @@ export async function handleOAuthCallback(request, env, tenant) {
             siteId: tenant.siteId,
           },
           { email: extractedEmail }
-        ).catch(() => { });
+        ).catch(() => {});
       } catch {
         /* non-critical — telemetry only */
       }
 
       // D1 funnel event — enables SQL conversion-rate queries on journey_events
       try {
-        const { insertJourneyEvent, JOURNEY_EVENTS } = await import(
-          '../workers/journey-tracker.mjs'
-        );
+        const { insertJourneyEvent, JOURNEY_EVENTS } =
+          await import('../workers/journey-tracker.mjs');
         insertJourneyEvent(env, {
           event: JOURNEY_EVENTS.OUTBOUND_CONVERTED,
           visitorId: storedState.visitorId || linkedVisitorId || null,
           email: extractedEmail || null,
           token: storedState.outboundRef || null,
           domain: tenant.siteId || null,
-        }).catch(() => { });
+        }).catch(() => {});
       } catch {
         /* non-critical */
       }

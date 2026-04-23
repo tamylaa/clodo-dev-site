@@ -32,33 +32,35 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   const availableProperties = Array.isArray(meta?.availableProperties)
     ? meta.availableProperties
-      .filter((property) => property && (property.domain || property.siteUrl))
-      .map((property) => ({
-        siteUrl: property.siteUrl || property.domain,
-        domain: property.domain || property.siteUrl,
-      }))
+        .filter((property) => property && (property.domain || property.siteUrl))
+        .map((property) => ({
+          siteUrl: property.siteUrl || property.domain,
+          domain: property.domain || property.siteUrl,
+        }))
     : [];
   const selectedPropertySiteUrl = meta?.activePropertySiteUrl || '';
 
-  const propertySelector = availableProperties.length > 1
-    ? `<div class="property-selector-wrap">
+  const propertySelector =
+    availableProperties.length > 1
+      ? `<div class="property-selector-wrap">
       <label class="sr-only" for="property-selector">Choose active property</label>
       <select id="property-selector" class="property-selector" aria-label="Choose active property" onchange="switchProperty(this.value)">
         ${availableProperties
-      .map((property) => {
-        const isSelected = selectedPropertySiteUrl
-          ? property.siteUrl === selectedPropertySiteUrl
-          : property.domain === meta?.activePropertyDomain;
-        return `<option value="${esc(property.siteUrl)}"${isSelected ? ' selected' : ''}>${esc(property.domain)}</option>`;
-      })
-      .join('')}
+          .map((property) => {
+            const isSelected = selectedPropertySiteUrl
+              ? property.siteUrl === selectedPropertySiteUrl
+              : property.domain === meta?.activePropertyDomain;
+            return `<option value="${esc(property.siteUrl)}"${isSelected ? ' selected' : ''}>${esc(property.domain)}</option>`;
+          })
+          .join('')}
       </select>
     </div>`
-    : '';
+      : '';
 
-  const activePropertyBadge = !propertySelector && meta?.activePropertyDomain && meta.activePropertyDomain !== meta.siteDomain
-    ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
-    : '';
+  const activePropertyBadge =
+    !propertySelector && meta?.activePropertyDomain && meta.activePropertyDomain !== meta.siteDomain
+      ? `<span class="site-badge" title="Active property">${esc(meta.activePropertyDomain)}</span>`
+      : '';
   const operatingModeBadge = meta?.operatingMode
     ? `<span class="site-badge mode-badge" title="${esc(meta.operatingModeRationale || 'Ranking mode profile')}">Mode: ${esc(meta.operatingModeLabel || formatModeLabel(meta.operatingMode))}</span>`
     : '';
@@ -108,12 +110,13 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       ${operatingModeBadge}
       ${propertySelector}
       ${activePropertyBadge}
-      ${aiEngineStatus?.available
-      ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
-      esc(aiEngineStatus.connectionMethod || 'http') +
-      '" role="status">⬡ AI</span>'
-      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
-    }
+      ${
+        aiEngineStatus?.available
+          ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
+            esc(aiEngineStatus.connectionMethod || 'http') +
+            '" role="status">⬡ AI</span>'
+          : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+      }
       ${ownerButtons}
       <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
       ${authButton}

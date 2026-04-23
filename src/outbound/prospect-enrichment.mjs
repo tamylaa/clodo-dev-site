@@ -34,6 +34,7 @@ import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { GRADE_THRESHOLDS } from '../config/audit-constants.mjs';
 import { storeProspectReport } from './prospect-report.mjs';
+import { pickCapabilityHook } from './capability-catalog.mjs';
 
 // ── Configuration ───────────────────────────────────────────────────────
 
@@ -44,17 +45,112 @@ const ENRICHMENT_USER_AGENT = 'VisibilityAudit/1.0 (+https://visibility.clodo.de
 const ENRICHMENT_COOLDOWN_HOURS = 48; // Don't re-enrich within 48h
 const ENRICHMENT_RETRY_BACKOFF_MIN_MS = 1500;
 const ENRICHMENT_RETRY_BACKOFF_JITTER_MS = 1000;
+const MULTI_PAGE_AUDIT = Object.freeze({
+  MAX_EXTRA_PAGES: 2,
+  MAX_TOTAL_PAGES: 3,
+  FETCH_TIMEOUT_MS: 8000,
+});
 
 function getEnrichmentRetryBackoffMs(env) {
   const configuredMinMs = Number(env?.ENRICHMENT_RETRY_BACKOFF_MIN_MS);
   const configuredJitterMs = Number(env?.ENRICHMENT_RETRY_BACKOFF_JITTER_MS);
-  const minMs = Number.isFinite(configuredMinMs) && configuredMinMs >= 0
-    ? configuredMinMs
-    : ENRICHMENT_RETRY_BACKOFF_MIN_MS;
-  const jitterMs = Number.isFinite(configuredJitterMs) && configuredJitterMs >= 0
-    ? configuredJitterMs
-    : ENRICHMENT_RETRY_BACKOFF_JITTER_MS;
+  const minMs =
+    Number.isFinite(configuredMinMs) && configuredMinMs >= 0
+      ? configuredMinMs
+      : ENRICHMENT_RETRY_BACKOFF_MIN_MS;
+  const jitterMs =
+    Number.isFinite(configuredJitterMs) && configuredJitterMs >= 0
+      ? configuredJitterMs
+      : ENRICHMENT_RETRY_BACKOFF_JITTER_MS;
   return minMs + Math.random() * jitterMs;
+}
+
+function _normalizeAuditedPath(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl));
+    return u.pathname && u.pathname.length > 0 ? u.pathname : '/';
+  } catch {
+    return '/';
+  }
+}
+
+function _extractInternalPageCandidates(html, baseUrl, limit = MULTI_PAGE_AUDIT.MAX_EXTRA_PAGES) {
+  const out = [];
+  const seen = new Set();
+  const hrefRe = /href\s*=\s*["']([^"']+)["']/gi;
+
+  for (const m of html.matchAll(hrefRe)) {
+    if (out.length >= limit) break;
+    const href = (m?.[1] || '').trim();
+    if (!href) continue;
+    if (href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue;
+
+    try {
+      const u = new URL(href, baseUrl);
+      const base = new URL(baseUrl);
+      if (u.hostname !== base.hostname) continue;
+      if (!/^https?:$/i.test(u.protocol)) continue;
+
+      const path = _normalizeAuditedPath(u.toString());
+      if (path === _normalizeAuditedPath(baseUrl)) continue;
+      if (/\.(css|js|json|xml|png|jpg|jpeg|gif|svg|webp|ico|pdf|zip)$/i.test(path)) continue;
+      if (seen.has(path)) continue;
+
+      seen.add(path);
+      out.push(u.toString());
+    } catch {
+      // Ignore invalid URLs.
+    }
+  }
+
+  return out;
+}
+
+async function _collectAuditedPages(targetUrl, homepageHtml) {
+  const auditedPaths = [_normalizeAuditedPath(targetUrl)];
+  const candidates = _extractInternalPageCandidates(
+    homepageHtml,
+    targetUrl,
+    MULTI_PAGE_AUDIT.MAX_EXTRA_PAGES,
+  );
+
+  for (const pageUrl of candidates) {
+    try {
+      const startedAt = Date.now();
+      const res = await fetch(pageUrl, {
+        headers: {
+          'User-Agent': ENRICHMENT_USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(MULTI_PAGE_AUDIT.FETCH_TIMEOUT_MS),
+      });
+
+      const pageHtml = await res.text();
+      if (!pageHtml || pageHtml.length < 100) continue;
+
+      // Run the same L1 analyzer on page-level samples so the list means
+      // "actually audited" (not merely linked).
+      analyzeHTML(
+        pageHtml,
+        pageUrl,
+        Object.fromEntries(res.headers.entries()),
+        res.status,
+        Date.now() - startedAt,
+      );
+
+      const path = _normalizeAuditedPath(pageUrl);
+      if (!auditedPaths.includes(path)) {
+        auditedPaths.push(path);
+      }
+      if (auditedPaths.length >= MULTI_PAGE_AUDIT.MAX_TOTAL_PAGES) break;
+    } catch {
+      // Non-fatal: keep enrichment moving with whatever pages succeeded.
+    }
+  }
+
+  return auditedPaths.slice(0, MULTI_PAGE_AUDIT.MAX_TOTAL_PAGES);
 }
 
 // ── Main Batch Enrichment ───────────────────────────────────────────────
@@ -281,6 +377,10 @@ async function _enrichSingleProspect(env, prospect) {
     extractOutreachChannels(targetUrl, html).catch(() => ({ contactForms: [], socialHandles: {} })),
   ]);
 
+  // P3: sample additional internal pages so downstream copy can reference
+  // audit breadth (e.g. "/, /pricing, /docs") rather than only homepage.
+  const auditedPages = await _collectAuditedPages(targetUrl, html).catch(() => ['/']);
+
   // ── Extract the best contact email ─────────────────────────────────
   const contactEmail = contacts.best && !isPersonalEmail(contacts.best) ? contacts.best : null;
   const contactName = null; // Can't reliably extract from HTML alone
@@ -339,6 +439,8 @@ async function _enrichSingleProspect(env, prospect) {
       pagesScanned: contacts.pagesScanned || 0,
       techStack,
       angles: angles.slice(0, 3), // Keep top 3 angles in raw_data
+      auditedPages,
+      auditedPagesCount: auditedPages.length,
     }).slice(0, 2048), // Cap at 2KB
   };
 
@@ -422,11 +524,25 @@ async function _enrichSingleProspect(env, prospect) {
           passCount: audit.passes?.length || 0,
           techStack: techStackArr,
           primaryTopic: topics.primaryTopic,
+          industry,
           angles: angles.slice(0, 3),
           wordCount: audit.wordCount || null,
+          auditedPages,
           reportUrl,
           contactForms: outreachChannels.contactForms || [],
           socialHandles: outreachChannels.socialHandles || {},
+          capabilityHook: pickCapabilityHook({
+            score: enrichedScore,
+            auditScore: audit.score,
+            auditGrade: audit.grade || _scoreToGrade(audit.score),
+            issueCount: audit.issues?.length || 0,
+            passCount: audit.passes?.length || 0,
+            techStack: techStackArr,
+            primaryTopic: topics.primaryTopic,
+            industry,
+            angles: angles.slice(0, 3),
+            wordCount: audit.wordCount || null,
+          }),
           batchId: `enrich-${Date.now()}`,
         },
         {
@@ -455,6 +571,7 @@ async function _enrichSingleProspect(env, prospect) {
     industry,
     techStack,
     angles,
+    auditedPages,
     primaryTopic: topics.primaryTopic,
   };
 }

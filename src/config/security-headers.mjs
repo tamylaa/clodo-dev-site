@@ -19,7 +19,8 @@ export const SECURITY_HEADERS = Object.freeze({
 
 export const CONTENT_SECURITY_POLICIES = Object.freeze({
   HTML: "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://static.cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-  NON_HTML: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+  NON_HTML:
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
 });
 
 export function resolveContentSecurityPolicy(contentType = '') {

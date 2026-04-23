@@ -195,7 +195,7 @@ export async function handleEnterpriseInquiry(request, env, tenant) {
       if (Array.isArray(existing)) {
         inquiries = existing;
       }
-    } catch { } /* silent: KV read failure — proceed with empty array */
+    } catch {} /* silent: KV read failure — proceed with empty array */
     inquiries.unshift(inquiry);
 
     await env.KV_ANALYTICS.put('enterprise-inquiries', JSON.stringify(inquiries.slice(0, 500)));

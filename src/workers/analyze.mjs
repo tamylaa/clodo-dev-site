@@ -6,6 +6,7 @@
 import { TTL } from '../config/ttl.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { stampConsolidatedPayload } from '../config/consolidated-cache.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'analyze' });
 
@@ -39,9 +40,13 @@ export async function handleAnalyzeRequest(request, env) {
     const consolidatedData = await orchestrator.runConsolidation(extractedData);
 
     // Store consolidated data
-    await env.KV_ANALYTICS.put('latest-consolidated', JSON.stringify(consolidatedData), {
-      expirationTtl: TTL.CONSOLIDATED_DATA,
-    });
+    // Phase C2/C3: stamp schema version so the reader can evict legacy
+    // payloads instead of silently rendering with a stale shape.
+    await env.KV_ANALYTICS.put(
+      'latest-consolidated',
+      JSON.stringify(stampConsolidatedPayload(consolidatedData, { source: 'analyze-handler' })),
+      { expirationTtl: TTL.CONSOLIDATED_DATA }
+    );
     logger.info('[Analyze] ✓ Consolidation complete');
 
     // Run analysis steps

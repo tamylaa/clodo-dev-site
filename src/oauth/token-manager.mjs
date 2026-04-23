@@ -177,10 +177,10 @@ export class TokenManager {
       /** @type {number} Raw threshold in ms before clamping */
       const rawThreshold = tokenData.expiresAt
         ? (tokenData.expiresAt -
-          (tokenData.connectedAt
-            ? Date.parse(tokenData.connectedAt)
-            : tokenData.expiresAt - TTL_MS.ONE_HOUR)) *
-        0.1
+            (tokenData.connectedAt
+              ? Date.parse(tokenData.connectedAt)
+              : tokenData.expiresAt - TTL_MS.ONE_HOUR)) *
+          0.1
         : TOKEN_DEFAULTS.RENEWAL_BUFFER_MS;
       const renewalThreshold = Math.min(Math.max(rawThreshold, 60000), 600000);
 

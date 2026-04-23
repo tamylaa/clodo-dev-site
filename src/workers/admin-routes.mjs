@@ -7,7 +7,10 @@
 
 import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { listAllTenants, resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
+import {
+  listAllTenants,
+  resolveTenantContextForSite,
+} from '@internal/cloudflare-wl-platform/tenancy';
 import { escapeHtml as _escapeHtml } from '../utils/sanitize.mjs';
 import {
   recordPipelineRun,
@@ -31,10 +34,10 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
   // cross-tenant data leakage via unscoped KV reads/writes.
   if (!tenant?.kvGet) {
     logger.warn('[AdminRoutes] Rejecting request — tenant context missing (fail-closed)');
-    return new Response(
-      JSON.stringify({ error: 'Tenant context required for data operations' }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
-    );
+    return new Response(JSON.stringify({ error: 'Tenant context required for data operations' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
   const _kvGet = (k, t) => tenant.kvGet(k, t);
@@ -381,11 +384,11 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <div class="stat-card"><div class="stat-num">${stats.successRate}%</div><div class="stat-label">Success Rate</div></div>
           <div class="stat-card"><div class="stat-num">${stats.avgDurationMs > 1000 ? (stats.avgDurationMs / 1000).toFixed(1) + 's' : stats.avgDurationMs + 'ms'}</div><div class="stat-label">Avg Duration</div></div>
           ${Object.entries(stats.sourceBreakdown)
-          .map(
-            ([src, count]) =>
-              `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
-          )
-          .join('')}
+            .map(
+              ([src, count]) =>
+                `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
+            )
+            .join('')}
         </div>`;
 
       // Pipeline history table
@@ -508,12 +511,12 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           const insightBadge =
             s.insightCount > 0
               ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(
-                s.insightTypes || {}
-              )
-                .map(([t, c]) => t + ':' + c)
-                .join(
-                  ', '
-                )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
+                  s.insightTypes || {}
+                )
+                  .map(([t, c]) => t + ':' + c)
+                  .join(
+                    ', '
+                  )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
               : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
 
           return `<tr>

@@ -122,6 +122,14 @@ export async function handleCockpit(request, env, tenant, options = {}) {
       pipeline: 'admin',
     });
     analyticsData.appState = appState;
+    // Expose productName in meta so streamRenderCockpit can render branded <title>/<og:title>
+    // before precomputed data is ready. analyticsData.meta is separate from the contract fields.
+    if (tenant) {
+      analyticsData.meta = {
+        productName: analyticsData.branding?.productName || undefined,
+        branding: analyticsData.branding,
+      };
+    }
 
     let precomputed = null;
     if (usePublicSnapshot) {

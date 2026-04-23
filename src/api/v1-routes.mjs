@@ -1019,7 +1019,7 @@ v1.post('/shares', async (c) => {
     scopes: record.scopes,
     role: record.role,
     tier,
-  }).catch(() => { });
+  }).catch(() => {});
 
   return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), {
     request: c.req.raw,
@@ -1068,7 +1068,7 @@ v1.delete('/shares/:token', async (c) => {
     return apiNotFound('Share not found or already revoked', c.req.raw);
   }
 
-  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => { });
+  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => {});
   return apiOk({ revoked: true }, { request: c.req.raw });
 });
 
@@ -1258,8 +1258,7 @@ v1.post('/auth/keys/revoke', async (c) => {
 
   // Bearer-only: always enforce ownership check (no admin bypass for revocation).
   const ownsKey =
-    matched &&
-    _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
+    matched && _timingSafeEqual(String(keyRow.user_email || ''), String(c.get('agentEmail') || ''));
   if (!ownsKey) {
     // Same response for non-existent and non-owned key ids.
     return apiError('Forbidden', 403, c.req.raw, { code: 'FORBIDDEN' });
@@ -1731,22 +1730,32 @@ v1.get('/data/export', async (c) => {
   const exported = {};
 
   if (include.includes('credits')) {
-    const credits = await db.prepare('SELECT * FROM credit_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000')
-      .bind(email).all();
-    const balance = await db.prepare('SELECT * FROM credit_balance WHERE user_id = ?')
-      .bind(email).first();
+    const credits = await db
+      .prepare(
+        'SELECT * FROM credit_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000'
+      )
+      .bind(email)
+      .all();
+    const balance = await db
+      .prepare('SELECT * FROM credit_balance WHERE user_id = ?')
+      .bind(email)
+      .first();
     exported.credits = { balance, transactions: credits?.results || [] };
   }
 
   if (include.includes('sites')) {
-    const sites = await db.prepare('SELECT * FROM sites WHERE user_id = ? LIMIT 500')
-      .bind(email).all();
+    const sites = await db
+      .prepare('SELECT * FROM sites WHERE user_id = ? LIMIT 500')
+      .bind(email)
+      .all();
     exported.sites = sites?.results || [];
   }
 
   if (include.includes('recommendations')) {
-    const recs = await db.prepare('SELECT * FROM recommendations WHERE user_id = ? ORDER BY created_at DESC LIMIT 500')
-      .bind(email).all();
+    const recs = await db
+      .prepare('SELECT * FROM recommendations WHERE user_id = ? ORDER BY created_at DESC LIMIT 500')
+      .bind(email)
+      .all();
     exported.recommendations = recs?.results || [];
   }
 

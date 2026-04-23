@@ -411,7 +411,7 @@ async function handleStripeWebhook(request, env) {
             previousPlan: subscription.metadata?.plan || subscription.plan?.id || 'unknown',
             daysActive,
             lastActivity: new Date().toISOString(),
-          }).catch(() => { }); /* silent: marketing event bus */
+          }).catch(() => {}); /* silent: marketing event bus */
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), {
             expirationTtl: TTL.SESSION,
           });
@@ -671,7 +671,7 @@ async function fulfillPurchase(env, email, p) {
             amountCents: Math.round(p.amount || 0),
             gateway: p.gateway,
             period: p.period || 'monthly',
-          }).catch(() => { }); /* silent: marketing event bus */
+          }).catch(() => {}); /* silent: marketing event bus */
           log.log(`[Billing] Emitted plan.upgraded: ${previousPlan} → ${newPlan} for ${email}`);
         } else if (newRank < prevRank && prevRank > 0) {
           const { _emitMarketingEvent } = await import('./affiliate-handler.mjs');
@@ -682,7 +682,7 @@ async function fulfillPurchase(env, email, p) {
             amountCents: Math.round(p.amount || 0),
             gateway: p.gateway,
             period: p.period || 'monthly',
-          }).catch(() => { }); /* silent: marketing event bus */
+          }).catch(() => {}); /* silent: marketing event bus */
           log.log(`[Billing] Emitted plan.downgraded: ${previousPlan} → ${newPlan} for ${email}`);
         }
       } catch {
@@ -727,7 +727,7 @@ async function fulfillPurchase(env, email, p) {
       plan: p.purchaseType === 'base' ? p.period || 'monthly' : p.purchaseType,
       amountCents,
       gateway: p.gateway,
-    }).catch(() => { }); /* silent: marketing event bus */
+    }).catch(() => {}); /* silent: marketing event bus */
   } catch {
     /* affiliate module not critical */
   }
@@ -832,7 +832,7 @@ async function checkSubscriptionStatus(env, email) {
             previousPlan: sub.plan,
             daysActive,
             lastActivity: sub.expiresAt,
-          }).catch(() => { }); /* silent: marketing event bus */
+          }).catch(() => {}); /* silent: marketing event bus */
           // Set flag for 30 days — won't re-emit on every status check
           await env.KV_ANALYTICS.put(churnKey, new Date().toISOString(), {
             expirationTtl: TTL.SESSION,
@@ -992,7 +992,10 @@ function resolvePricingContext(request) {
     if (typeof value !== 'string') {
       return null;
     }
-    const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const cleaned = value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '');
     return cleaned || null;
   };
 
@@ -1100,7 +1103,7 @@ async function handleBillingPage(request, env, tenant) {
   );
 
   logJourneyEvent(env, email, JOURNEY_EVENTS.BILLING_VIEWED, { page: '/my/billing' }).catch(
-    () => { }
+    () => {}
   ); /* silent: telemetry */
 
   const html = buildBillingPage({
@@ -1321,7 +1324,10 @@ async function handleCheckout(request, env, tenant) {
       totalUnits: purchaseType === 'credits' ? credits : 1,
     },
   };
-  const partnerInvoiceQuote = computePartnerInvoiceAmount(partnerPricingPolicy, partnerPricingActuals);
+  const partnerInvoiceQuote = computePartnerInvoiceAmount(
+    partnerPricingPolicy,
+    partnerPricingActuals
+  );
 
   // Persist partner-facing quote line items for billing audit/reconciliation in D1.
   await logPaymentEvent(env, email, 'partner_pricing_quote', {

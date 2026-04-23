@@ -131,7 +131,10 @@ describe('sectionGate', () => {
     const d = { appState: { sections: { testSection: 'empty' } } };
     const result = sectionGate('testSection', d, () => '<div>Content</div>');
     expect(result).toContain('📭');
-    expect(result).toContain('No data available');
+    // Phase B: empty-card copy is reason-driven. With no reason provided,
+    // sectionGate infers 'data-missing' which renders the "No data for this
+    // view yet" variant of the centralized COPY map.
+    expect(result).toContain('No data for this view yet');
   });
 
   it('renders content when appState is null (backwards compat)', () => {

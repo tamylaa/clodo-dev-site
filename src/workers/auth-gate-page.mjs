@@ -15,7 +15,6 @@ import {
   PLATFORM_DEFAULTS,
   brandCSSOverrides,
   brandScriptOverrides,
-  getBrandFaviconHref,
   getBrandOgImageUrl,
 } from '@internal/cloudflare-wl-platform/brand';
 import { COMPLIANCE_PATHS, COMPLIANCE_POLICY_VERSION } from '../config/compliance.mjs';
@@ -160,7 +159,7 @@ export function serveAuthGatePage(request, options = {}) {
   const workerUrl = requestUrl.origin;
   const brandCss = brandCSSOverrides(brand);
   const brandJs = brandScriptOverrides(brand);
-  const faviconHref = getBrandFaviconHref(brand);
+  const faviconHref = brand.faviconUrl || '';
   const ogImageUrl = getBrandOgImageUrl(brand, `${workerUrl}/og-image.png`);
   const canonicalPath = requestUrl.pathname === '/' ? '/' : '/my';
   const policyVersion = COMPLIANCE_POLICY_VERSION;
@@ -212,15 +211,11 @@ export function serveAuthGatePage(request, options = {}) {
     docsHref
       ? `<a href="${escapeHtml(docsHref)}" target="_blank" rel="noopener">Documentation</a>`
       : '',
-    helpHref
-      ? `<a href="${escapeHtml(helpHref)}" target="_blank" rel="noopener">Help</a>`
-      : '',
+    helpHref ? `<a href="${escapeHtml(helpHref)}" target="_blank" rel="noopener">Help</a>` : '',
     supportPortalHref
       ? `<a href="${escapeHtml(supportPortalHref)}" target="_blank" rel="noopener">Support Portal</a>`
       : '',
-    supportEmailHref
-      ? `<a href="${escapeHtml(supportEmailHref)}">Support Email</a>`
-      : '',
+    supportEmailHref ? `<a href="${escapeHtml(supportEmailHref)}">Support Email</a>` : '',
   ].filter(Boolean);
 
   // ── Authenticated user: redirect to dashboard (no marketing page) ──────
@@ -251,7 +246,7 @@ export function serveAuthGatePage(request, options = {}) {
   <title>${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}</title>
   <meta name="description" content="${t('auth.gate.metaDescription')}">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="${escapeHtml(faviconHref)}">
+  ${faviconHref ? `<link rel="icon" href="${escapeHtml(faviconHref)}">` : ''}
   <meta property="og:type" content="website">
   <meta property="og:title" content="${escapeHtml(brand.productName)} \u2014 ${t('auth.gate.pageTitle')}">
   <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic engine for hands-on tech founders.">
@@ -263,8 +258,7 @@ export function serveAuthGatePage(request, options = {}) {
   <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}">
   <link rel="canonical" href="${workerUrl}${canonicalPath}">
   <style nonce="${cspNonce}">
-    ${brandCss}
-    /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
+     /* \u2500\u2500 Design tokens \u2014 same as dashboard \u2500\u2500 */
     :root {
       --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
       --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-full:999px;
@@ -543,6 +537,7 @@ export function serveAuthGatePage(request, options = {}) {
     .audit-mini-score .score-val { font-size:1.1rem; font-weight:700; }
     @media(max-width:480px) { .audit-inline-form { flex-direction:column; } .audit-inline-form button { width:100%; } }
   </style>
+    ${brandCss ? `<style nonce="${cspNonce}">${brandCss}</style>` : ''}
 </head>
 <body>
   <a href="#main-content" class="skip-link" style="position:absolute;top:-40px;left:16px;background:var(--accent);color:#fff;padding:8px 16px;border-radius:0 0 var(--radius-sm) var(--radius-sm);z-index:1000;font-size:var(--text-sm);font-weight:600;text-decoration:none;transition:top 0.2s;">Skip to main content</a>

@@ -47,7 +47,13 @@ const VALID_EMAIL_PROVIDERS = ['brevo', 'sendgrid', 'mailgun', 'resend'];
 const VALID_FREQUENCIES = ['daily', 'weekly', 'none'];
 const VALID_PAGESPEED_STRATEGIES = ['mobile', 'desktop', 'both'];
 const VALID_SHOPIFY_TIERS = ['starter', 'growth', 'pro'];
-const VALID_DOMAIN_CONTROL_STATUSES = ['unconfigured', 'pending_dns', 'provisioning', 'active', 'error'];
+const VALID_DOMAIN_CONTROL_STATUSES = [
+  'unconfigured',
+  'pending_dns',
+  'provisioning',
+  'active',
+  'error',
+];
 const VALID_EMAIL_AUTH_STATUSES = ['unconfigured', 'pending_dns', 'verifying', 'active', 'error'];
 const VALID_TENANT_HIERARCHY_ROLES = ['standalone', 'master', 'subtenant'];
 const VALID_DATA_ISOLATION_MODES = ['strict', 'master_controlled', 'shared_aggregates'];
@@ -154,7 +160,15 @@ export function validateConfig(config) {
     }
   }
 
-  for (const field of ['appOrigin', 'docsUrl', 'helpCenterUrl', 'supportPortalUrl', 'statusPageUrl', 'incidentReportingUrl', 'onboardingUrl']) {
+  for (const field of [
+    'appOrigin',
+    'docsUrl',
+    'helpCenterUrl',
+    'supportPortalUrl',
+    'statusPageUrl',
+    'incidentReportingUrl',
+    'onboardingUrl',
+  ]) {
     const value = config.domainControl?.[field];
     if (value && !isHttpUrl(value)) {
       warnings.push({
@@ -181,7 +195,14 @@ export function validateConfig(config) {
     });
   }
 
-  for (const field of ['docsUrl', 'helpCenterUrl', 'supportPortalUrl', 'statusPageUrl', 'incidentReportingUrl', 'onboardingUrl']) {
+  for (const field of [
+    'docsUrl',
+    'helpCenterUrl',
+    'supportPortalUrl',
+    'statusPageUrl',
+    'incidentReportingUrl',
+    'onboardingUrl',
+  ]) {
     const value = config.domainBranding?.[field];
     if (value && !isHttpUrl(value)) {
       warnings.push({
@@ -191,24 +212,34 @@ export function validateConfig(config) {
     }
   }
 
-  if (config.domainBranding?.supportEmail && !String(config.domainBranding.supportEmail).includes('@')) {
+  if (
+    config.domainBranding?.supportEmail &&
+    !String(config.domainBranding.supportEmail).includes('@')
+  ) {
     warnings.push({
       field: 'domainBranding.supportEmail',
       message: `supportEmail should be a valid mailbox address — got '${config.domainBranding.supportEmail}'`,
     });
   }
 
-  if (config.domainControl?.supportEmail && !String(config.domainControl.supportEmail).includes('@')) {
+  if (
+    config.domainControl?.supportEmail &&
+    !String(config.domainControl.supportEmail).includes('@')
+  ) {
     warnings.push({
       field: 'domainControl.supportEmail',
       message: `supportEmail should be a valid mailbox address — got '${config.domainControl.supportEmail}'`,
     });
   }
 
-  if (config.tenantIsolation?.tenantRole === 'subtenant' && !config.tenantIsolation?.masterTenantId) {
+  if (
+    config.tenantIsolation?.tenantRole === 'subtenant' &&
+    !config.tenantIsolation?.masterTenantId
+  ) {
     warnings.push({
       field: 'tenantIsolation.masterTenantId',
-      message: 'Sub-tenant mode should specify a masterTenantId to preserve clear ownership boundaries.',
+      message:
+        'Sub-tenant mode should specify a masterTenantId to preserve clear ownership boundaries.',
     });
   }
 
@@ -219,7 +250,8 @@ export function validateConfig(config) {
   ) {
     warnings.push({
       field: 'tenantIsolation.requireExplicitConsent',
-      message: 'Cross-tenant learning should normally require explicit consent from each participating tenant.',
+      message:
+        'Cross-tenant learning should normally require explicit consent from each participating tenant.',
     });
   }
 
@@ -273,7 +305,8 @@ export function validateConfig(config) {
     if (!config.communications?.push?.senderName || !config.communications?.push?.iconUrl) {
       warnings.push({
         field: 'communications.push',
-        message: 'Push branding should include both a sender name and icon URL for partner-facing delivery.',
+        message:
+          'Push branding should include both a sender name and icon URL for partner-facing delivery.',
       });
     }
   }
@@ -288,7 +321,10 @@ export function validateConfig(config) {
     }
   }
 
-  if (config.billingReseller?.portalMode === 'external' && !config.billingReseller?.partnerPortalUrl) {
+  if (
+    config.billingReseller?.portalMode === 'external' &&
+    !config.billingReseller?.partnerPortalUrl
+  ) {
     warnings.push({
       field: 'billingReseller.partnerPortalUrl',
       message: 'External partner billing portal mode should provide a partnerPortalUrl.',
@@ -301,7 +337,8 @@ export function validateConfig(config) {
   ) {
     warnings.push({
       field: 'billingReseller.portalMode',
-      message: 'Hidden vendor visibility usually requires an external or manually managed partner portal.',
+      message:
+        'Hidden vendor visibility usually requires an external or manually managed partner portal.',
     });
   }
 
@@ -326,7 +363,8 @@ export function validateConfig(config) {
   ) {
     warnings.push({
       field: 'billingReseller.activePriceBookId',
-      message: 'Custom price-book margin mode should reference an active D1-backed price book record.',
+      message:
+        'Custom price-book margin mode should reference an active D1-backed price book record.',
     });
   }
 
@@ -366,7 +404,8 @@ export function validateConfig(config) {
   ) {
     warnings.push({
       field: 'authIdentity.sessionCookieSecureOnly',
-      message: 'SameSite=None cookies must remain secure-only in production; local HTTP requests should be downgraded to SameSite=Lax.',
+      message:
+        'SameSite=None cookies must remain secure-only in production; local HTTP requests should be downgraded to SameSite=Lax.',
     });
   }
 
@@ -387,7 +426,8 @@ export function validateConfig(config) {
   ) {
     warnings.push({
       field: 'branding.customJsSandboxCapabilities',
-      message: 'customJsSandboxCapabilities should be an array of iframe sandbox capability strings.',
+      message:
+        'customJsSandboxCapabilities should be an array of iframe sandbox capability strings.',
     });
   }
 
@@ -429,7 +469,10 @@ export function validateConfig(config) {
     }
   }
 
-  if (config.authIdentity?.customPermissions !== undefined && !Array.isArray(config.authIdentity.customPermissions)) {
+  if (
+    config.authIdentity?.customPermissions !== undefined &&
+    !Array.isArray(config.authIdentity.customPermissions)
+  ) {
     errors.push({
       field: 'authIdentity.customPermissions',
       message: 'customPermissions must be an array of permission identifiers.',

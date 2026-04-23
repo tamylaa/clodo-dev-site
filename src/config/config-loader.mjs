@@ -70,7 +70,10 @@ function isPlainObject(value) {
 
 function trimAuditSnapshotValue(value, path = '') {
   if (typeof value === 'string') {
-    const fieldName = String(path || '').split('.').pop() || '';
+    const fieldName =
+      String(path || '')
+        .split('.')
+        .pop() || '';
     const isInlineAsset = /^data:/i.test(value.trim());
     const shouldOmit =
       value.length > CONFIG_AUDIT_INLINE_FIELD_LIMIT &&
@@ -175,7 +178,8 @@ export function sanitizeConfigRevisionForDisplay(revision = {}) {
     category: String(entry.category || 'config'),
     mergeMode: String(entry.mergeMode || 'merge'),
     canRollback:
-      Boolean(entry.before && typeof entry.before === 'object') && entry.beforeSnapshotTrimmed !== true,
+      Boolean(entry.before && typeof entry.before === 'object') &&
+      entry.beforeSnapshotTrimmed !== true,
     hasAfterSnapshot: Boolean(entry.after && typeof entry.after === 'object'),
     beforeSnapshotTrimmed: entry.beforeSnapshotTrimmed === true,
     afterSnapshotTrimmed: entry.afterSnapshotTrimmed === true,
@@ -211,9 +215,10 @@ export async function restoreConfigRevision(env, siteId, revisionId, options = {
   }
 
   const snapshotSource = restoreMode === 'after' ? revision.after : revision.before;
-  const snapshotTrimmed = restoreMode === 'after'
-    ? revision.afterSnapshotTrimmed === true
-    : revision.beforeSnapshotTrimmed === true;
+  const snapshotTrimmed =
+    restoreMode === 'after'
+      ? revision.afterSnapshotTrimmed === true
+      : revision.beforeSnapshotTrimmed === true;
   if (!snapshotSource || typeof snapshotSource !== 'object' || snapshotTrimmed) {
     throw new Error(
       `[ConfigLoader] Revision '${revisionId}' does not contain a restorable ${restoreMode} snapshot`
@@ -242,7 +247,15 @@ export async function restoreConfigRevision(env, siteId, revisionId, options = {
   };
 }
 
-async function writeConfigRevision(kv, siteId, beforeConfig, afterConfig, validation, audit = {}, merge = true) {
+async function writeConfigRevision(
+  kv,
+  siteId,
+  beforeConfig,
+  afterConfig,
+  validation,
+  audit = {},
+  merge = true
+) {
   if (!kv?.put) {
     return null;
   }
@@ -256,8 +269,10 @@ async function writeConfigRevision(kv, siteId, beforeConfig, afterConfig, valida
   const reverseTimeKey = String(9999999999999 - now).padStart(13, '0');
   const safeBefore = buildSafeAuditSnapshot(beforeConfig, 'before snapshot');
   const safeAfter = buildSafeAuditSnapshot(afterConfig, 'after snapshot');
-  const beforeSnapshotTrimmed = snapshotHasAuditOmissions(safeBefore) || safeBefore?._snapshotTrimmed === true;
-  const afterSnapshotTrimmed = snapshotHasAuditOmissions(safeAfter) || safeAfter?._snapshotTrimmed === true;
+  const beforeSnapshotTrimmed =
+    snapshotHasAuditOmissions(safeBefore) || safeBefore?._snapshotTrimmed === true;
+  const afterSnapshotTrimmed =
+    snapshotHasAuditOmissions(safeAfter) || safeAfter?._snapshotTrimmed === true;
   const entry = {
     revisionId,
     revisionSeq: seqNum,
@@ -435,7 +450,9 @@ export async function listConfigRevisions(env, siteId, options = {}) {
   }
 
   const safeLimit = Math.max(1, Math.min(Number(options.limit) || 20, 100));
-  const listed = await kv.list({ prefix: configRevisionPrefix(siteId), limit: safeLimit }).catch(() => null);
+  const listed = await kv
+    .list({ prefix: configRevisionPrefix(siteId), limit: safeLimit })
+    .catch(() => null);
   const keys = listed?.keys || [];
 
   const revisions = [];
@@ -545,8 +562,9 @@ export async function scheduleAuditRevision(env, siteId, snapshot, ctx, options 
   if (!kv?.put) {
     return;
   }
-  const work = writeConfigRevision(kv, siteId, before, snapshot, validation, audit, merge)
-    .catch((err) => console.error('[audit-revision]', siteId, err.message));
+  const work = writeConfigRevision(kv, siteId, before, snapshot, validation, audit, merge).catch(
+    (err) => console.error('[audit-revision]', siteId, err.message)
+  );
   if (ctx?.waitUntil) {
     ctx.waitUntil(work);
   } else {

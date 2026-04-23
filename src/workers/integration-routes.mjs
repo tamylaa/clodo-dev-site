@@ -2,236 +2,230 @@ import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { buildOpenAPISpec } from '../api/openapi-spec.mjs';
 import { getRateLimitUsageSnapshot } from './rate-limiter.mjs';
 import {
-    listWebhookSubscriptions,
-    deliverWebhookEvent,
+  listWebhookSubscriptions,
+  deliverWebhookEvent,
 } from '../tenancy/webhook-delivery-service.mjs';
 import {
-    buildPartnerOnboardingChecklist,
-    evaluateProductionCertificateGate,
-    resolveSupportExperienceLinks,
+  buildPartnerOnboardingChecklist,
+  evaluateProductionCertificateGate,
+  resolveSupportExperienceLinks,
 } from '../tenancy/provisioning-gate.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
 const JSON_HEADERS = {
-    'Content-Type': 'application/json; charset=utf-8',
+  'Content-Type': 'application/json; charset=utf-8',
 };
 
 const HTML_HEADERS = {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-store',
 };
 
 function json(data, status = 200, headers = {}) {
-    return new Response(JSON.stringify(data), {
-        status,
-        headers: {
-            ...JSON_HEADERS,
-            ...headers,
-        },
-    });
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...JSON_HEADERS,
+      ...headers,
+    },
+  });
 }
 
 function resolveTenantId(tenant, env) {
-    return (
-        tenant?.config?.site?.id ||
-        tenant?.siteId ||
-        String(env?.DEFAULT_TENANT_ID || env?.SITE_ID || '').trim() ||
-        null
-    );
+  return (
+    tenant?.config?.site?.id ||
+    tenant?.siteId ||
+    String(env?.DEFAULT_TENANT_ID || env?.SITE_ID || '').trim() ||
+    null
+  );
 }
 
 function resolveEmbedBrandConfig(request, env, tenant) {
-    const brand = resolveBrand(env, tenant);
-    const supportLinks = resolveSupportExperienceLinks(tenant?.config || {}, brand);
-    const domainRouting = tenant?.config?.domainRouting || tenant?.config?.domainControl || {};
-    const requestOrigin = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const supportLinks = resolveSupportExperienceLinks(tenant?.config || {}, brand);
+  const domainRouting = tenant?.config?.domainRouting || tenant?.config?.domainControl || {};
+  const requestOrigin = new URL(request.url).origin;
 
-    return {
-        productName: brand.productName || 'Visibility Analytics',
-        tagline: brand.tagline || '',
-        primaryColor: brand.primaryColor || '#3b82f6',
-        accentColor: brand.accentColor || '#14b8a6',
-        logoUrl: brand.logoUrl || '',
-        faviconUrl: brand.faviconUrl || '',
-        appOrigin: domainRouting.appOrigin || requestOrigin,
-        ...supportLinks,
-    };
+  return {
+    productName: brand.productName || 'Visibility Analytics',
+    tagline: brand.tagline || '',
+    primaryColor: brand.primaryColor || '#3b82f6',
+    accentColor: brand.accentColor || '#14b8a6',
+    logoUrl: brand.logoUrl || '',
+    faviconUrl: brand.faviconUrl || '',
+    appOrigin: domainRouting.appOrigin || requestOrigin,
+    ...supportLinks,
+  };
 }
 
 function buildSupportLinkRows(embedBrand = {}) {
-    const links = [
-        embedBrand.docsUrl
-            ? { label: 'Docs', href: embedBrand.docsUrl }
-            : null,
-        embedBrand.helpCenterUrl
-            ? { label: 'Help Center', href: embedBrand.helpCenterUrl }
-            : null,
-        embedBrand.supportPortalUrl
-            ? { label: 'Support Portal', href: embedBrand.supportPortalUrl }
-            : null,
-        embedBrand.supportEmail
-            ? { label: 'Support Email', href: `mailto:${embedBrand.supportEmail}` }
-            : null,
-        embedBrand.statusPageUrl
-            ? { label: 'Status Page', href: embedBrand.statusPageUrl }
-            : null,
-        embedBrand.incidentReportingUrl
-            ? { label: 'Report Incident', href: embedBrand.incidentReportingUrl }
-            : null,
-    ].filter(Boolean);
+  const links = [
+    embedBrand.docsUrl ? { label: 'Docs', href: embedBrand.docsUrl } : null,
+    embedBrand.helpCenterUrl ? { label: 'Help Center', href: embedBrand.helpCenterUrl } : null,
+    embedBrand.supportPortalUrl
+      ? { label: 'Support Portal', href: embedBrand.supportPortalUrl }
+      : null,
+    embedBrand.supportEmail
+      ? { label: 'Support Email', href: `mailto:${embedBrand.supportEmail}` }
+      : null,
+    embedBrand.statusPageUrl ? { label: 'Status Page', href: embedBrand.statusPageUrl } : null,
+    embedBrand.incidentReportingUrl
+      ? { label: 'Report Incident', href: embedBrand.incidentReportingUrl }
+      : null,
+  ].filter(Boolean);
 
-    if (!links.length) {
-        return '<span class="kv">Support links are not configured yet.</span>';
-    }
+  if (!links.length) {
+    return '<span class="kv">Support links are not configured yet.</span>';
+  }
 
-    return links
-        .map(
-            (link) =>
-                `<a class="support-link" href="${escapeHtml(link.href)}" target="_blank" rel="noopener">${escapeHtml(link.label)}</a>`
-        )
-        .join('');
+  return links
+    .map(
+      (link) =>
+        `<a class="support-link" href="${escapeHtml(link.href)}" target="_blank" rel="noopener">${escapeHtml(link.label)}</a>`
+    )
+    .join('');
 }
 
 async function loadRecentDeliveryLog(kv, subscriptionId) {
-    if (!kv || typeof kv.list !== 'function') {
+  if (!kv || typeof kv.list !== 'function') {
+    return null;
+  }
+
+  const listed = await kv.list({ prefix: `webhook:log:${subscriptionId}:`, limit: 10 });
+  const keys = Array.isArray(listed?.keys) ? listed.keys : [];
+  if (!keys.length) {
+    return null;
+  }
+
+  const rows = await Promise.all(
+    keys.map(async (keyEntry) => {
+      const record = await kv.get(keyEntry.name, 'json').catch(() => null);
+      if (!record) {
         return null;
-    }
+      }
+      return record;
+    })
+  );
 
-    const listed = await kv.list({ prefix: `webhook:log:${subscriptionId}:`, limit: 10 });
-    const keys = Array.isArray(listed?.keys) ? listed.keys : [];
-    if (!keys.length) {
-        return null;
-    }
+  const sorted = rows
+    .filter(Boolean)
+    .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
 
-    const rows = await Promise.all(
-        keys.map(async (keyEntry) => {
-            const record = await kv.get(keyEntry.name, 'json').catch(() => null);
-            if (!record) {
-                return null;
-            }
-            return record;
-        })
-    );
-
-    const sorted = rows
-        .filter(Boolean)
-        .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
-
-    return sorted[0] || null;
+  return sorted[0] || null;
 }
 
 async function buildProvisioningAssessment(request, env, tenant) {
-    const tenantId = resolveTenantId(tenant, env);
-    const config = tenant?.config || {};
-    const embedOrigins = config?.embed?.allowedEmbedOrigins || [];
-    const domainRouting = config?.domainRouting || config?.domainControl || {};
-    const mobile = config?.mobile || {};
-    const operations = config?.operations || {};
-    const brand = resolveBrand(env, tenant);
-    const supportLinks = resolveSupportExperienceLinks(config, brand);
+  const tenantId = resolveTenantId(tenant, env);
+  const config = tenant?.config || {};
+  const embedOrigins = config?.embed?.allowedEmbedOrigins || [];
+  const domainRouting = config?.domainRouting || config?.domainControl || {};
+  const mobile = config?.mobile || {};
+  const operations = config?.operations || {};
+  const brand = resolveBrand(env, tenant);
+  const supportLinks = resolveSupportExperienceLinks(config, brand);
 
-    let webhookCount = 0;
-    if (tenantId && env.KV_NOTIFICATIONS) {
-        const subs = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId).catch(() => []);
-        webhookCount = subs.length;
-    }
+  let webhookCount = 0;
+  if (tenantId && env.KV_NOTIFICATIONS) {
+    const subs = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId).catch(() => []);
+    webhookCount = subs.length;
+  }
 
-    const openapi = buildOpenAPISpec(request, tenant);
-    const docsChecklist = buildPartnerOnboardingChecklist(config, {
-        brand,
-        webhookCount,
-        openapiServer: openapi.servers?.[0]?.url || '',
-        apiDocsUrl: '/api-docs',
-    });
-    const certificateGate = evaluateProductionCertificateGate(config, {
-        checklist: docsChecklist,
-    });
+  const openapi = buildOpenAPISpec(request, tenant);
+  const docsChecklist = buildPartnerOnboardingChecklist(config, {
+    brand,
+    webhookCount,
+    openapiServer: openapi.servers?.[0]?.url || '',
+    apiDocsUrl: '/api-docs',
+  });
+  const certificateGate = evaluateProductionCertificateGate(config, {
+    checklist: docsChecklist,
+  });
 
-    const checks = [];
-    checks.push({
-        surface: 'api-docs',
-        ok: true,
-        message: 'White-labeled API docs route is available at /api-docs',
-    });
-    checks.push({
-        surface: 'openapi',
-        ok: true,
-        message: 'OpenAPI JSON spec is available at /api/openapi.json',
-    });
-    checks.push({
-        surface: 'embed',
-        ok: Array.isArray(embedOrigins) && embedOrigins.length > 0,
-        message:
-            Array.isArray(embedOrigins) && embedOrigins.length > 0
-                ? `Embed origins configured (${embedOrigins.length})`
-                : 'No embed.allowedEmbedOrigins configured for iframe embedding',
-    });
-    checks.push({
-        surface: 'domain',
-        ok: Boolean(domainRouting.appHostname),
-        message: domainRouting.appHostname
-            ? `Custom app hostname is configured (${domainRouting.appHostname})`
-            : 'Custom app hostname is not configured yet',
-    });
-    checks.push({
-        surface: 'mobile',
-        ok: Boolean(mobile.pwaEnabled),
-        message: mobile.pwaEnabled
-            ? 'PWA integration is enabled'
-            : 'PWA integration is disabled (enable mobile.pwaEnabled for install surface)',
-    });
-    checks.push({
-        surface: 'webhooks',
-        ok: webhookCount > 0,
-        message:
-            webhookCount > 0
-                ? `Webhook subscriptions configured (${webhookCount})`
-                : 'No webhook subscriptions configured yet',
-    });
-    checks.push({
-        surface: 'production-certificate-gate',
-        ok: certificateGate.allowed,
-        message: certificateGate.allowed
-            ? 'Production certificate gate passed.'
-            : certificateGate.reason || 'Production certificate gate blocked provisioning.',
-    });
+  const checks = [];
+  checks.push({
+    surface: 'api-docs',
+    ok: true,
+    message: 'White-labeled API docs route is available at /api-docs',
+  });
+  checks.push({
+    surface: 'openapi',
+    ok: true,
+    message: 'OpenAPI JSON spec is available at /api/openapi.json',
+  });
+  checks.push({
+    surface: 'embed',
+    ok: Array.isArray(embedOrigins) && embedOrigins.length > 0,
+    message:
+      Array.isArray(embedOrigins) && embedOrigins.length > 0
+        ? `Embed origins configured (${embedOrigins.length})`
+        : 'No embed.allowedEmbedOrigins configured for iframe embedding',
+  });
+  checks.push({
+    surface: 'domain',
+    ok: Boolean(domainRouting.appHostname),
+    message: domainRouting.appHostname
+      ? `Custom app hostname is configured (${domainRouting.appHostname})`
+      : 'Custom app hostname is not configured yet',
+  });
+  checks.push({
+    surface: 'mobile',
+    ok: Boolean(mobile.pwaEnabled),
+    message: mobile.pwaEnabled
+      ? 'PWA integration is enabled'
+      : 'PWA integration is disabled (enable mobile.pwaEnabled for install surface)',
+  });
+  checks.push({
+    surface: 'webhooks',
+    ok: webhookCount > 0,
+    message:
+      webhookCount > 0
+        ? `Webhook subscriptions configured (${webhookCount})`
+        : 'No webhook subscriptions configured yet',
+  });
+  checks.push({
+    surface: 'production-certificate-gate',
+    ok: certificateGate.allowed,
+    message: certificateGate.allowed
+      ? 'Production certificate gate passed.'
+      : certificateGate.reason || 'Production certificate gate blocked provisioning.',
+  });
 
-    return {
-        tenantId,
-        checks,
-        openapi,
-        docs: {
-            sections: docsChecklist.sections,
-            missingSections: docsChecklist.missingSections,
-            ready: docsChecklist.ready,
-            links: supportLinks,
-        },
-        certificateGate,
-        portalNav: {
-            enabled: Boolean(
-                operations.partnerAdminPortalEnabled ||
-                operations.showPartnerAdminPortalLink ||
-                config?.tenantIsolation?.organizationId
-            ),
-            href: '/partner/admin',
-        },
-        routes: {
-            apiDocs: '/api-docs',
-            openapi: '/api/openapi.json',
-            usageDashboard: '/api/integrations/usage-dashboard',
-            webhookDelivery: '/api/integrations/webhooks/delivery',
-            embedConfig: '/.well-known/embed-config',
-            partnerAdmin: '/partner/admin',
-        },
-    };
+  return {
+    tenantId,
+    checks,
+    openapi,
+    docs: {
+      sections: docsChecklist.sections,
+      missingSections: docsChecklist.missingSections,
+      ready: docsChecklist.ready,
+      links: supportLinks,
+    },
+    certificateGate,
+    portalNav: {
+      enabled: Boolean(
+        operations.partnerAdminPortalEnabled ||
+        operations.showPartnerAdminPortalLink ||
+        config?.tenantIsolation?.organizationId
+      ),
+      href: '/partner/admin',
+    },
+    routes: {
+      apiDocs: '/api-docs',
+      openapi: '/api/openapi.json',
+      usageDashboard: '/api/integrations/usage-dashboard',
+      webhookDelivery: '/api/integrations/webhooks/delivery',
+      embedConfig: '/.well-known/embed-config',
+      partnerAdmin: '/partner/admin',
+    },
+  };
 }
 
 function renderApiDocsPage(request, env, tenant) {
-    const embedBrand = resolveEmbedBrandConfig(request, env, tenant);
-    const title = `${embedBrand.productName} API Docs`;
-    const supportLinks = buildSupportLinkRows(embedBrand);
+  const embedBrand = resolveEmbedBrandConfig(request, env, tenant);
+  const title = `${embedBrand.productName} API Docs`;
+  const supportLinks = buildSupportLinkRows(embedBrand);
 
-    return `<!doctype html>
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -376,13 +370,13 @@ function renderApiDocsPage(request, env, tenant) {
 }
 
 function renderIntegrationMarketplacePage(request, env, tenant, { embedded = false } = {}) {
-    const embedBrand = resolveEmbedBrandConfig(request, env, tenant);
-    const pageTitle = embedded
-        ? `${embedBrand.productName} Embedded Integrations`
-        : `${embedBrand.productName} Integration Marketplace`;
-    const supportLinks = buildSupportLinkRows(embedBrand);
+  const embedBrand = resolveEmbedBrandConfig(request, env, tenant);
+  const pageTitle = embedded
+    ? `${embedBrand.productName} Embedded Integrations`
+    : `${embedBrand.productName} Integration Marketplace`;
+  const supportLinks = buildSupportLinkRows(embedBrand);
 
-    return `<!doctype html>
+  return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -543,185 +537,187 @@ document.title = brand.productName</pre>
 }
 
 export function handleApiDocsPage(request, env, tenant) {
-    return new Response(renderApiDocsPage(request, env, tenant), {
-        status: 200,
-        headers: HTML_HEADERS,
-    });
+  return new Response(renderApiDocsPage(request, env, tenant), {
+    status: 200,
+    headers: HTML_HEADERS,
+  });
 }
 
 export function handleIntegrationMarketplacePage(request, env, tenant) {
-    return new Response(renderIntegrationMarketplacePage(request, env, tenant), {
-        status: 200,
-        headers: HTML_HEADERS,
-    });
+  return new Response(renderIntegrationMarketplacePage(request, env, tenant), {
+    status: 200,
+    headers: HTML_HEADERS,
+  });
 }
 
 export function handleEmbeddedIntegrationMarketplacePage(request, env, tenant) {
-    return new Response(renderIntegrationMarketplacePage(request, env, tenant, { embedded: true }), {
-        status: 200,
-        headers: HTML_HEADERS,
-    });
+  return new Response(renderIntegrationMarketplacePage(request, env, tenant, { embedded: true }), {
+    status: 200,
+    headers: HTML_HEADERS,
+  });
 }
 
 export async function handleProvisioningCheck(request, env, tenant) {
-    const assessment = await buildProvisioningAssessment(request, env, tenant);
+  const assessment = await buildProvisioningAssessment(request, env, tenant);
 
-    return json(
-        {
-            ok: true,
-            tenantId: assessment.tenantId,
-            complete: assessment.checks.every((check) => check.ok),
-            checks: assessment.checks,
-            openapi: {
-                title: assessment.openapi.info?.title || '',
-                version: assessment.openapi.info?.version || '',
-                server: assessment.openapi.servers?.[0]?.url || '',
-            },
-            docs: assessment.docs,
-            certificateGate: assessment.certificateGate,
-            portalNav: assessment.portalNav,
-            routes: assessment.routes,
-        },
-        200,
-        { 'Cache-Control': 'no-store' }
-    );
+  return json(
+    {
+      ok: true,
+      tenantId: assessment.tenantId,
+      complete: assessment.checks.every((check) => check.ok),
+      checks: assessment.checks,
+      openapi: {
+        title: assessment.openapi.info?.title || '',
+        version: assessment.openapi.info?.version || '',
+        server: assessment.openapi.servers?.[0]?.url || '',
+      },
+      docs: assessment.docs,
+      certificateGate: assessment.certificateGate,
+      portalNav: assessment.portalNav,
+      routes: assessment.routes,
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 }
 
 export async function handleProvisioningGate(request, env, tenant) {
-    const assessment = await buildProvisioningAssessment(request, env, tenant);
-    return json(
-        {
-            ok: true,
-            tenantId: assessment.tenantId,
-            certificateGate: assessment.certificateGate,
-            docs: assessment.docs,
-            portalNav: assessment.portalNav,
-            routes: {
-                partnerAdmin: assessment.routes.partnerAdmin,
-            },
-        },
-        200,
-        { 'Cache-Control': 'no-store' }
-    );
+  const assessment = await buildProvisioningAssessment(request, env, tenant);
+  return json(
+    {
+      ok: true,
+      tenantId: assessment.tenantId,
+      certificateGate: assessment.certificateGate,
+      docs: assessment.docs,
+      portalNav: assessment.portalNav,
+      routes: {
+        partnerAdmin: assessment.routes.partnerAdmin,
+      },
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 }
 
 export async function handleRateLimitUsageDashboard(request, env, tenant) {
-    const url = new URL(request.url);
-    const paths = String(url.searchParams.get('paths') || '')
-        .split(',')
-        .map((segment) => segment.trim())
-        .filter(Boolean);
+  const url = new URL(request.url);
+  const paths = String(url.searchParams.get('paths') || '')
+    .split(',')
+    .map((segment) => segment.trim())
+    .filter(Boolean);
 
-    const rateLimits = await getRateLimitUsageSnapshot(request, env, tenant, paths);
+  const rateLimits = await getRateLimitUsageSnapshot(request, env, tenant, paths);
 
-    return json(
-        {
-            ok: true,
-            rateLimits,
-        },
-        200,
-        { 'Cache-Control': 'no-store' }
-    );
+  return json(
+    {
+      ok: true,
+      rateLimits,
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 }
 
 export async function handleWebhookDeliveryOverview(request, env, tenant) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId) {
-        return json({ ok: false, error: 'Tenant not resolved' }, 500);
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId) {
+    return json({ ok: false, error: 'Tenant not resolved' }, 500);
+  }
 
-    if (!env.KV_NOTIFICATIONS) {
-        return json({ ok: false, error: 'KV_NOTIFICATIONS is not configured' }, 500);
-    }
+  if (!env.KV_NOTIFICATIONS) {
+    return json({ ok: false, error: 'KV_NOTIFICATIONS is not configured' }, 500);
+  }
 
-    const subscriptions = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId).catch(() => []);
-    const enriched = await Promise.all(
-        subscriptions.map(async (subscription) => {
-            const latest = await loadRecentDeliveryLog(env.KV_NOTIFICATIONS, subscription.id);
-            return {
-                ...subscription,
-                latestDelivery: latest
-                    ? {
-                        event: latest.event,
-                        success: Boolean(latest.success),
-                        timestamp: latest.timestamp || '',
-                        deliveryId: latest.deliveryId || '',
-                    }
-                    : null,
-            };
-        })
-    );
+  const subscriptions = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId).catch(
+    () => []
+  );
+  const enriched = await Promise.all(
+    subscriptions.map(async (subscription) => {
+      const latest = await loadRecentDeliveryLog(env.KV_NOTIFICATIONS, subscription.id);
+      return {
+        ...subscription,
+        latestDelivery: latest
+          ? {
+              event: latest.event,
+              success: Boolean(latest.success),
+              timestamp: latest.timestamp || '',
+              deliveryId: latest.deliveryId || '',
+            }
+          : null,
+      };
+    })
+  );
 
-    const active = enriched.filter((sub) => sub.status === 'active').length;
-    const paused = enriched.filter((sub) => sub.status === 'paused').length;
+  const active = enriched.filter((sub) => sub.status === 'active').length;
+  const paused = enriched.filter((sub) => sub.status === 'paused').length;
 
-    return json(
-        {
-            ok: true,
-            tenantId,
-            totals: {
-                subscriptions: enriched.length,
-                active,
-                paused,
-            },
-            subscriptions: enriched,
-        },
-        200,
-        { 'Cache-Control': 'no-store' }
-    );
+  return json(
+    {
+      ok: true,
+      tenantId,
+      totals: {
+        subscriptions: enriched.length,
+        active,
+        paused,
+      },
+      subscriptions: enriched,
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 }
 
 export async function handleWebhookDeliveryTest(request, env, tenant, executionCtx = null) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId) {
-        return json({ ok: false, error: 'Tenant not resolved' }, 500);
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId) {
+    return json({ ok: false, error: 'Tenant not resolved' }, 500);
+  }
 
-    if (!env.KV_NOTIFICATIONS) {
-        return json({ ok: false, error: 'KV_NOTIFICATIONS is not configured' }, 500);
-    }
+  if (!env.KV_NOTIFICATIONS) {
+    return json({ ok: false, error: 'KV_NOTIFICATIONS is not configured' }, 500);
+  }
 
-    let body = {};
-    try {
-        body = await request.json();
-    } catch {
-        body = {};
-    }
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
 
-    const canonicalEvent = String(body.event || 'digest.sent').trim() || 'digest.sent';
-    const payload =
-        body.payload && typeof body.payload === 'object'
-            ? body.payload
-            : {
-                test: true,
-                source: 'integration-marketplace',
-                timestamp: new Date().toISOString(),
-            };
+  const canonicalEvent = String(body.event || 'digest.sent').trim() || 'digest.sent';
+  const payload =
+    body.payload && typeof body.payload === 'object'
+      ? body.payload
+      : {
+          test: true,
+          source: 'integration-marketplace',
+          timestamp: new Date().toISOString(),
+        };
 
-    const webhookConfig = tenant?.config?.communications?.webhooks || {};
-    const result = await deliverWebhookEvent(
-        env.KV_NOTIFICATIONS,
-        tenantId,
-        canonicalEvent,
-        payload,
-        webhookConfig,
-        executionCtx
-    );
+  const webhookConfig = tenant?.config?.communications?.webhooks || {};
+  const result = await deliverWebhookEvent(
+    env.KV_NOTIFICATIONS,
+    tenantId,
+    canonicalEvent,
+    payload,
+    webhookConfig,
+    executionCtx
+  );
 
-    return json(
-        {
-            ok: true,
-            tenantId,
-            event: canonicalEvent,
-            ...result,
-        },
-        200,
-        { 'Cache-Control': 'no-store' }
-    );
+  return json(
+    {
+      ok: true,
+      tenantId,
+      event: canonicalEvent,
+      ...result,
+    },
+    200,
+    { 'Cache-Control': 'no-store' }
+  );
 }
 
 export function handleEmbedConfig(request, env, tenant) {
-    return json(resolveEmbedBrandConfig(request, env, tenant), 200, {
-        'Cache-Control': 'no-store',
-    });
+  return json(resolveEmbedBrandConfig(request, env, tenant), 200, {
+    'Cache-Control': 'no-store',
+  });
 }

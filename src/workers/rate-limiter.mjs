@@ -191,10 +191,10 @@ export async function getRateLimitUsageSnapshot(request, env, tenant = null, pat
         path: normalizedPath,
         tier: tier
           ? {
-            prefix: tier.prefix,
-            maxRequests: tier.maxRequests,
-            windowSeconds: tier.windowSeconds,
-          }
+              prefix: tier.prefix,
+              maxRequests: tier.maxRequests,
+              windowSeconds: tier.windowSeconds,
+            }
           : null,
       };
     });
@@ -215,6 +215,12 @@ export async function getRateLimitUsageSnapshot(request, env, tenant = null, pat
  */
 export function rateLimitMiddleware() {
   return async (c, next) => {
+    // Visual regression runs need stable UI output; rate limiting introduces
+    // nondeterministic 429 JSON responses that pollute page screenshots.
+    if (c.env?.VISUAL_TEST_MODE === 'true') {
+      return next();
+    }
+
     const path = new URL(c.req.url).pathname;
     const tenant = c.get ? c.get('tenant') : null;
     const tier = resolveRateLimitTier(path, tenant);

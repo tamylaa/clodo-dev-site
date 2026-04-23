@@ -1,0 +1,128 @@
+/**
+ * Data Health Strip — user-facing trust surface.
+ *
+ * Shows a concise banner summarizing pipeline health issues that affect
+ * what the user sees (stale data, skipped extractors, failed detectors).
+ * Visible to every user when there are non-trivial issues — purpose is
+ * transparency, not debugging.
+ *
+ * Design:
+ *   - Rendered only when there is at least one issue to surface.
+ *   - i18n-friendly copy kept in one `COPY` map for easy overrides.
+ *   - No external CSS dependency — self-contained inline styles so it
+ *     remains trustworthy even under partial style failures.
+ *   - Severity-driven accent color (warn vs info).
+ *   - No JS required to display (pure SSR).
+ *
+ * Consumer: wired into cockpit header area when `d._renderTelemetry` is
+ * attached or when `d.consolidatedData.metadata.dataLagDays > threshold`.
+ *
+ * @module visualization/cockpit/components/data-health-strip
+ */
+
+import { esc } from '../utils/escaping.mjs';
+import { getRenderTelemetry, ISSUE_KIND } from '../utils/render-telemetry.mjs';
+
+/**
+ * User-visible copy. Centralized for i18n/white-label overrides.
+ * Wording is plain English, non-technical, trust-building.
+ */
+const COPY = Object.freeze({
+    titleWarn: 'Some data is incomplete',
+    titleInfo: 'Data health note',
+    staleData: (days) =>
+        `Your latest data is ${days} day${days === 1 ? '' : 's'} behind. This is usually normal for Search Console, but can mean a cron run was skipped.`,
+    extractorSkipped: (sources) =>
+        `We could not reach ${sources}. The affected panels use the freshest data available and will refresh on the next run.`,
+    extractorFailed: (sources) =>
+        `${sources} returned an error on the last run. We kept the last known values for now.`,
+    detectorIssue: 'Some insight detectors timed out. A few advanced recommendations may be missing.',
+    dismissLabel: 'Dismiss',
+});
+
+const STALE_DATA_DAY_THRESHOLD = 3;
+
+function classify(issues) {
+    const skipped = new Set();
+    const failed = new Set();
+    let detectorTrouble = false;
+
+    for (const it of issues) {
+        if (it.kind === ISSUE_KIND.EXTRACTOR_SKIPPED && it.detail?.source) {
+            skipped.add(String(it.detail.source));
+        } else if (it.kind === ISSUE_KIND.EXTRACTOR_FAILED && it.detail?.source) {
+            failed.add(String(it.detail.source));
+        } else if (
+            it.kind === ISSUE_KIND.DETECTOR_TIMEOUT ||
+            it.kind === ISSUE_KIND.DETECTOR_FAILED
+        ) {
+            detectorTrouble = true;
+        }
+    }
+
+    return {
+        skipped: [...skipped],
+        failed: [...failed],
+        detectorTrouble,
+    };
+}
+
+/**
+ * Build the data health strip HTML for a given cockpit data object.
+ *
+ * @param {object} d - Cockpit data object.
+ * @returns {string} HTML string (empty when no notable issues).
+ */
+export function buildDataHealthStrip(d) {
+    if (!d || typeof d !== 'object') {
+        return '';
+    }
+
+    const messages = [];
+
+    const lagDays = Number(d.consolidatedData?.metadata?.dataLagDays) || 0;
+    const hasStaleData = lagDays > STALE_DATA_DAY_THRESHOLD;
+    if (hasStaleData) {
+        messages.push({ severity: 'warn', text: COPY.staleData(lagDays) });
+    }
+
+    const telemetry = getRenderTelemetry(d);
+    if (telemetry) {
+        const snap = telemetry.snapshot();
+        const { skipped, failed, detectorTrouble } = classify(snap.issues || []);
+        if (skipped.length > 0) {
+            messages.push({
+                severity: 'info',
+                text: COPY.extractorSkipped(skipped.join(', ')),
+            });
+        }
+        if (failed.length > 0) {
+            messages.push({
+                severity: 'warn',
+                text: COPY.extractorFailed(failed.join(', ')),
+            });
+        }
+        if (detectorTrouble) {
+            messages.push({ severity: 'info', text: COPY.detectorIssue });
+        }
+    }
+
+    if (messages.length === 0) {
+        return '';
+    }
+
+    const hasWarn = messages.some((m) => m.severity === 'warn');
+    const accent = hasWarn ? '#f59e0b' : '#38bdf8';
+    const bg = hasWarn ? 'rgba(245,158,11,0.08)' : 'rgba(56,189,248,0.08)';
+    const border = hasWarn ? 'rgba(245,158,11,0.35)' : 'rgba(56,189,248,0.35)';
+    const title = hasWarn ? COPY.titleWarn : COPY.titleInfo;
+
+    const items = messages
+        .map((m) => `<li style="margin:2px 0;">${esc(m.text)}</li>`)
+        .join('');
+
+    return `<div class="data-health-strip" data-severity="${hasWarn ? 'warn' : 'info'}" role="status" aria-live="polite" style="background:${bg};border:1px solid ${border};border-left:3px solid ${accent};border-radius:6px;padding:10px 14px;margin:8px 0;font-size:13px;color:var(--text-secondary,#475569);">
+  <div style="font-weight:600;color:${accent};margin-bottom:4px;">${esc(title)}</div>
+  <ul style="margin:0;padding-left:18px;">${items}</ul>
+</div>`;
+}

@@ -48,6 +48,8 @@ import {
 } from '../tenancy/site-tenant-resolution.mjs';
 import { extractRecommendations } from './cockpit-ai-normalization.mjs';
 import { buildUserCockpitApiPayload } from './cockpit-materialization.mjs';
+import { SafeKvWrite } from '../config/kv-write-wrapper.mjs';
+import { KV_FAMILIES } from '../config/my-kv-keys.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'cockpit-data-api' });
 
@@ -231,11 +233,18 @@ export async function handleCockpitDataAPI(request, env, tenant) {
         consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
 
         try {
-          await env.KV_ANALYTICS.put(
+          const kvWriter = new SafeKvWrite(env, { source: 'cockpit-data-api' });
+          const writeResult = await kvWriter.write(
             consolidatedCacheKey,
-            JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
-            { expirationTtl: TTL.CONSOLIDATED_DATA }
+            { data: consolidatedData, cachedAt: Date.now(), siteUrl, days },
+            KV_FAMILIES.CONSOLIDATED,
+            { ttl: TTL.CONSOLIDATED_DATA },
           );
+          if (!writeResult.ok) {
+            logger.warn('cockpit_data_api_kv_cache_write_failed', {
+              message: writeResult.error ?? 'unknown error',
+            });
+          }
         } catch (e) {
           logger.warn('cockpit_data_api_kv_cache_write_failed', {
             message: e?.message || 'unknown error',
@@ -278,9 +287,18 @@ export async function handleCockpitDataAPI(request, env, tenant) {
       if (reparsed.length > 0) {
         aiResult = { ...aiResult, recommendations: reparsed };
         try {
-          await env.KV_ANALYTICS.put(`${userKvPrefix}:latest-ai-result`, JSON.stringify(aiResult), {
-            expirationTtl: TTL.AI_WELCOME_RESULT,
-          });
+          const kvWriter = new SafeKvWrite(env, { source: 'cockpit-data-api' });
+          const writeResult = await kvWriter.write(
+            `${userKvPrefix}:latest-ai-result`,
+            aiResult,
+            KV_FAMILIES.AI_RESULT,
+            { ttl: TTL.AI_WELCOME_RESULT },
+          );
+          if (!writeResult.ok) {
+            logger.warn('cockpit_data_api_ai_reparse_write_failed', {
+              message: writeResult.error ?? 'unknown error',
+            });
+          }
         } catch (e) {
           logger.warn('cockpit_data_api_ai_reparse_write_failed', {
             message: e?.message || 'unknown error',

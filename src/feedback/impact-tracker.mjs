@@ -17,7 +17,11 @@ import { TTL, TTL_MS } from '../config/ttl.mjs';
  */
 function _normSite(siteId) {
   if (!siteId) return 'default';
-  return String(siteId).replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+  return (
+    String(siteId)
+      .replace(/^(sc-domain:|https?:\/\/)/, '')
+      .replace(/\/$/, '') || 'default'
+  );
 }
 
 // ── Public API ──────────────────────────────────────────────────────────

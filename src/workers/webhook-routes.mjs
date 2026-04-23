@@ -17,11 +17,11 @@
  */
 
 import {
-    listWebhookSubscriptions,
-    createWebhookSubscription,
-    updateWebhookSubscription,
-    deleteWebhookSubscription,
-    deliverWebhookEvent,
+  listWebhookSubscriptions,
+  createWebhookSubscription,
+  updateWebhookSubscription,
+  deleteWebhookSubscription,
+  deliverWebhookEvent,
 } from '../tenancy/webhook-delivery-service.mjs';
 
 /**
@@ -32,12 +32,7 @@ import {
  * @returns {string|null}
  */
 function resolveTenantId(tenant, env) {
-    return (
-        tenant?.config?.site?.id ||
-        tenant?.siteId ||
-        String(env?.SITE_ID || '').trim() ||
-        null
-    );
+  return tenant?.config?.site?.id || tenant?.siteId || String(env?.SITE_ID || '').trim() || null;
 }
 
 /**
@@ -45,16 +40,16 @@ function resolveTenantId(tenant, env) {
  * Returns all webhook subscriptions for the authenticated tenant.
  */
 export async function handleListWebhooks(request, env, tenant) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId) {
-        return Response.json({ ok: false, error: 'Tenant not resolved' }, { status: 500 });
-    }
-    try {
-        const subscriptions = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId);
-        return Response.json({ ok: true, subscriptions });
-    } catch (err) {
-        return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId) {
+    return Response.json({ ok: false, error: 'Tenant not resolved' }, { status: 500 });
+  }
+  try {
+    const subscriptions = await listWebhookSubscriptions(env.KV_NOTIFICATIONS, tenantId);
+    return Response.json({ ok: true, subscriptions });
+  } catch (err) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
+  }
 }
 
 /**
@@ -64,41 +59,41 @@ export async function handleListWebhooks(request, env, tenant) {
  * Returns the subscription + secret (shown once).
  */
 export async function handleCreateWebhook(request, env, tenant) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId) {
-        return Response.json({ ok: false, error: 'Tenant not resolved' }, { status: 500 });
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId) {
+    return Response.json({ ok: false, error: 'Tenant not resolved' }, { status: 500 });
+  }
 
-    let body;
-    try {
-        body = await request.json();
-    } catch {
-        return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
-    }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-    const { url, events, description } = body ?? {};
-    if (!url) {
-        return Response.json({ ok: false, error: 'url is required' }, { status: 400 });
-    }
+  const { url, events, description } = body ?? {};
+  if (!url) {
+    return Response.json({ ok: false, error: 'url is required' }, { status: 400 });
+  }
 
-    try {
-        const result = await createWebhookSubscription(env.KV_NOTIFICATIONS, tenantId, {
-            url,
-            events,
-            description,
-        });
-        return Response.json(
-            {
-                ok: true,
-                subscription: result.subscription,
-                secret: result.secret,
-                _note: 'The signing secret will not be shown again. Store it securely.',
-            },
-            { status: 201 }
-        );
-    } catch (err) {
-        return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
-    }
+  try {
+    const result = await createWebhookSubscription(env.KV_NOTIFICATIONS, tenantId, {
+      url,
+      events,
+      description,
+    });
+    return Response.json(
+      {
+        ok: true,
+        subscription: result.subscription,
+        secret: result.secret,
+        _note: 'The signing secret will not be shown again. Store it securely.',
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
+  }
 }
 
 /**
@@ -107,24 +102,32 @@ export async function handleCreateWebhook(request, env, tenant) {
  * Body: { url?: string, events?: string[], description?: string, status?: string }
  */
 export async function handleUpdateWebhook(request, env, tenant, subId) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId || !subId) {
-        return Response.json({ ok: false, error: 'Tenant or subscription ID missing' }, { status: 400 });
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId || !subId) {
+    return Response.json(
+      { ok: false, error: 'Tenant or subscription ID missing' },
+      { status: 400 }
+    );
+  }
 
-    let body;
-    try {
-        body = await request.json();
-    } catch {
-        return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
-    }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-    try {
-        const updated = await updateWebhookSubscription(env.KV_NOTIFICATIONS, tenantId, subId, body ?? {});
-        return Response.json({ ok: true, subscription: updated });
-    } catch (err) {
-        return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
-    }
+  try {
+    const updated = await updateWebhookSubscription(
+      env.KV_NOTIFICATIONS,
+      tenantId,
+      subId,
+      body ?? {}
+    );
+    return Response.json({ ok: true, subscription: updated });
+  } catch (err) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
+  }
 }
 
 /**
@@ -132,17 +135,20 @@ export async function handleUpdateWebhook(request, env, tenant, subId) {
  * Remove a webhook subscription.
  */
 export async function handleDeleteWebhook(request, env, tenant, subId) {
-    const tenantId = resolveTenantId(tenant, env);
-    if (!tenantId || !subId) {
-        return Response.json({ ok: false, error: 'Tenant or subscription ID missing' }, { status: 400 });
-    }
+  const tenantId = resolveTenantId(tenant, env);
+  if (!tenantId || !subId) {
+    return Response.json(
+      { ok: false, error: 'Tenant or subscription ID missing' },
+      { status: 400 }
+    );
+  }
 
-    try {
-        await deleteWebhookSubscription(env.KV_NOTIFICATIONS, tenantId, subId);
-        return Response.json({ ok: true, deleted: subId });
-    } catch (err) {
-        return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
-    }
+  try {
+    await deleteWebhookSubscription(env.KV_NOTIFICATIONS, tenantId, subId);
+    return Response.json({ ok: true, deleted: subId });
+  } catch (err) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
+  }
 }
 
 /**
@@ -151,39 +157,39 @@ export async function handleDeleteWebhook(request, env, tenant, subId) {
  * Body: { tenantId: string, event: string, data: object }
  */
 export async function handleInternalWebhookDeliver(request, env, ctx) {
-    let body;
-    try {
-        body = await request.json();
-    } catch {
-        return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
-    }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
 
-    const { tenantId, event, data } = body ?? {};
-    if (!tenantId || !event) {
-        return Response.json({ ok: false, error: 'tenantId and event are required' }, { status: 400 });
-    }
+  const { tenantId, event, data } = body ?? {};
+  if (!tenantId || !event) {
+    return Response.json({ ok: false, error: 'tenantId and event are required' }, { status: 400 });
+  }
 
-    // Load the tenant's communications config for event name mapping
-    let webhookConfig = {};
-    try {
-        const { resolveTenantContextForSite } = await import('./tenant-context.mjs');
-        const tenant = await resolveTenantContextForSite(env, tenantId);
-        webhookConfig = tenant?.config?.communications?.webhooks ?? {};
-    } catch {
-        // Fall back to defaults — non-fatal
-    }
+  // Load the tenant's communications config for event name mapping
+  let webhookConfig = {};
+  try {
+    const { resolveTenantContextForSite } = await import('./tenant-context.mjs');
+    const tenant = await resolveTenantContextForSite(env, tenantId);
+    webhookConfig = tenant?.config?.communications?.webhooks ?? {};
+  } catch {
+    // Fall back to defaults — non-fatal
+  }
 
-    try {
-        const result = await deliverWebhookEvent(
-            env.KV_NOTIFICATIONS,
-            tenantId,
-            event,
-            data ?? {},
-            webhookConfig,
-            ctx
-        );
-        return Response.json({ ok: true, ...result });
-    } catch (err) {
-        return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
-    }
+  try {
+    const result = await deliverWebhookEvent(
+      env.KV_NOTIFICATIONS,
+      tenantId,
+      event,
+      data ?? {},
+      webhookConfig,
+      ctx
+    );
+    return Response.json({ ok: true, ...result });
+  } catch (err) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status ?? 500 });
+  }
 }

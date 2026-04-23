@@ -30,35 +30,28 @@ const OBSERVATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
  * @returns {Promise<string>} rollbackId
  */
 export async function snapshotBeforeApply(kv, opts) {
-    const {
-        recommendationId,
-        shopId,
-        field,
-        previousValue,
-        newValue,
-        metadata = {},
-    } = opts;
+  const { recommendationId, shopId, field, previousValue, newValue, metadata = {} } = opts;
 
-    const rollbackId = `${ROLLBACK_PREFIX}${shopId}:${recommendationId}:${Date.now()}`;
+  const rollbackId = `${ROLLBACK_PREFIX}${shopId}:${recommendationId}:${Date.now()}`;
 
-    const snapshot = {
-        rollbackId,
-        recommendationId,
-        shopId,
-        field,
-        previousValue,
-        newValue,
-        metadata,
-        appliedAt: new Date().toISOString(),
-        status: 'applied', // applied | rolled_back | expired
-        observationWindowEnds: new Date(Date.now() + OBSERVATION_WINDOW_MS).toISOString(),
-    };
+  const snapshot = {
+    rollbackId,
+    recommendationId,
+    shopId,
+    field,
+    previousValue,
+    newValue,
+    metadata,
+    appliedAt: new Date().toISOString(),
+    status: 'applied', // applied | rolled_back | expired
+    observationWindowEnds: new Date(Date.now() + OBSERVATION_WINDOW_MS).toISOString(),
+  };
 
-    await kv.put(rollbackId, JSON.stringify(snapshot), {
-        expirationTtl: TTL.DAYS_30,
-    });
+  await kv.put(rollbackId, JSON.stringify(snapshot), {
+    expirationTtl: TTL.DAYS_30,
+  });
 
-    return rollbackId;
+  return rollbackId;
 }
 
 /**
@@ -70,25 +63,25 @@ export async function snapshotBeforeApply(kv, opts) {
  * @returns {Promise<{success: boolean, snapshot: object}>}
  */
 export async function executeRollback(kv, rollbackId, applyFn) {
-    const raw = await kv.get(rollbackId, 'json');
-    if (!raw) {
-        return { success: false, reason: 'Rollback snapshot not found or expired' };
-    }
+  const raw = await kv.get(rollbackId, 'json');
+  if (!raw) {
+    return { success: false, reason: 'Rollback snapshot not found or expired' };
+  }
 
-    if (raw.status === 'rolled_back') {
-        return { success: false, reason: 'Already rolled back' };
-    }
+  if (raw.status === 'rolled_back') {
+    return { success: false, reason: 'Already rolled back' };
+  }
 
-    await applyFn(raw.previousValue);
+  await applyFn(raw.previousValue);
 
-    raw.status = 'rolled_back';
-    raw.rolledBackAt = new Date().toISOString();
+  raw.status = 'rolled_back';
+  raw.rolledBackAt = new Date().toISOString();
 
-    await kv.put(rollbackId, JSON.stringify(raw), {
-        expirationTtl: TTL.DAYS_30,
-    });
+  await kv.put(rollbackId, JSON.stringify(raw), {
+    expirationTtl: TTL.DAYS_30,
+  });
 
-    return { success: true, snapshot: raw };
+  return { success: true, snapshot: raw };
 }
 
 /**
@@ -101,17 +94,17 @@ export async function executeRollback(kv, rollbackId, applyFn) {
  * @returns {Promise<object[]>}
  */
 export async function listRollbacks(kv, shopId, opts = {}) {
-    const limit = opts.limit || 20;
-    const prefix = `${ROLLBACK_PREFIX}${shopId}:`;
-    const list = await kv.list({ prefix, limit });
+  const limit = opts.limit || 20;
+  const prefix = `${ROLLBACK_PREFIX}${shopId}:`;
+  const list = await kv.list({ prefix, limit });
 
-    const snapshots = [];
-    for (const key of list.keys || []) {
-        const snap = await kv.get(key.name, 'json').catch(() => null);
-        if (snap) {
-            snapshots.push(snap);
-        }
+  const snapshots = [];
+  for (const key of list.keys || []) {
+    const snap = await kv.get(key.name, 'json').catch(() => null);
+    if (snap) {
+      snapshots.push(snap);
     }
+  }
 
-    return snapshots.sort((a, b) => new Date(b.appliedAt) - new Date(a.appliedAt));
+  return snapshots.sort((a, b) => new Date(b.appliedAt) - new Date(a.appliedAt));
 }

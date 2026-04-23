@@ -210,8 +210,8 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
   const analyticsData = {
     consolidatedData:
       hasScope(SHARE_SCOPES.PULSE) ||
-        hasScope(SHARE_SCOPES.EXPLORE) ||
-        hasScope(SHARE_SCOPES.REPORT)
+      hasScope(SHARE_SCOPES.EXPLORE) ||
+      hasScope(SHARE_SCOPES.REPORT)
         ? consolidatedData
         : null,
     opportunities:
@@ -350,11 +350,11 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
             typeof kw === 'string'
               ? { query: kw }
               : {
-                query: kw.query || '',
-                position: kw.position || null,
-                impressions: kw.impressions || 0,
-                clicks: kw.clicks || 0,
-              }
+                  query: kw.query || '',
+                  position: kw.position || null,
+                  impressions: kw.impressions || 0,
+                  clicks: kw.clicks || 0,
+                }
           ),
           steps: (pd.whatToDo || []).map((step, si) => ({
             index: si + 1,
@@ -379,11 +379,11 @@ export async function handleShareCockpit(request, env, tenant, ctx, token) {
         requiresConfirmation: task.requiresConfirmation || false,
         projectedImpact: task.projectedImpact
           ? {
-            metric: task.projectedImpact.metric || 'clicks',
-            currentValue: task.projectedImpact.currentValue || null,
-            projectedValue: task.projectedImpact.projectedValue || null,
-            confidence: task.projectedImpact.confidence || null,
-          }
+              metric: task.projectedImpact.metric || 'clicks',
+              currentValue: task.projectedImpact.currentValue || null,
+              projectedValue: task.projectedImpact.projectedValue || null,
+              confidence: task.projectedImpact.confidence || null,
+            }
           : null,
       },
     }));

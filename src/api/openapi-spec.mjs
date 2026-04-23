@@ -1230,7 +1230,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Actions'],
         summary: 'Update action status (v1)',
-        description: 'Mark insight as started/completed/verified/dismissed/snoozed. Returns envelope.',
+        description:
+          'Mark insight as started/completed/verified/dismissed/snoozed. Returns envelope.',
         operationId: 'v1UpdateActionStatus',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {
@@ -1476,7 +1477,8 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Agent Auth'],
         summary: 'Get current API key metadata',
-        description: 'Returns metadata about the currently authenticated API key (creation date, permissions, key ID). Does not reveal the key secret.',
+        description:
+          'Returns metadata about the currently authenticated API key (creation date, permissions, key ID). Does not reveal the key secret.',
         operationId: 'v1GetCurrentKey',
         security: [{ bearerToken: [] }],
         responses: {
@@ -1491,7 +1493,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Events'],
         summary: 'Track a click event',
-        description: 'Records a click/interaction event for journey tracking and engagement analytics.',
+        description:
+          'Records a click/interaction event for journey tracking and engagement analytics.',
         operationId: 'v1TrackClick',
         security: [{ bearerToken: [] }, { sessionCookie: [] }],
         requestBody: {
@@ -1502,7 +1505,10 @@ export const OPENAPI_SPEC = {
                 type: 'object',
                 properties: {
                   target: { type: 'string', description: 'The element or URL clicked' },
-                  context: { type: 'string', description: 'Page context (e.g. dashboard, cockpit)' },
+                  context: {
+                    type: 'string',
+                    description: 'Page context (e.g. dashboard, cockpit)',
+                  },
                   metadata: { type: 'object', description: 'Additional event metadata' },
                 },
                 required: ['target'],
@@ -1522,7 +1528,8 @@ export const OPENAPI_SPEC = {
       get: {
         tags: ['Agent Data'],
         summary: 'Bulk data export',
-        description: 'Exports user data (credits, sites, recommendations, KV entries) in a single request. Supports filtering via `include` query parameter.',
+        description:
+          'Exports user data (credits, sites, recommendations, KV entries) in a single request. Supports filtering via `include` query parameter.',
         operationId: 'v1DataExport',
         security: [{ bearerToken: [] }],
         parameters: [
@@ -1530,7 +1537,8 @@ export const OPENAPI_SPEC = {
             name: 'include',
             in: 'query',
             schema: { type: 'string', default: 'credits,sites,recommendations' },
-            description: 'Comma-separated list of data sections to include: credits, sites, recommendations, kv',
+            description:
+              'Comma-separated list of data sections to include: credits, sites, recommendations, kv',
           },
           {
             name: 'format',
@@ -1815,8 +1823,19 @@ export const OPENAPI_SPEC = {
           'Returns the full agent execution queue state: active, pending approval, in-flight, ledger, and cumulative impact. Filter by status with ?status=pending|inflight.',
         operationId: 'getAgentQueue',
         parameters: [
-          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' }, description: 'Site scope identifier' },
-          { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'inflight'] }, description: 'Optional filter' },
+          {
+            name: 'siteId',
+            in: 'query',
+            required: true,
+            schema: { type: 'string' },
+            description: 'Site scope identifier',
+          },
+          {
+            name: 'status',
+            in: 'query',
+            schema: { type: 'string', enum: ['pending', 'inflight'] },
+            description: 'Optional filter',
+          },
         ],
         responses: {
           200: { description: 'Queue state returned' },
@@ -1909,9 +1928,7 @@ export const OPENAPI_SPEC = {
         summary: 'Get execution ledger',
         description: 'Returns the full execution ledger with cumulative impact statistics.',
         operationId: 'getAgentLedger',
-        parameters: [
-          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
-        ],
+        parameters: [{ name: 'siteId', in: 'query', required: true, schema: { type: 'string' } }],
         responses: {
           200: { description: 'Ledger and impact returned' },
           400: { description: 'Missing siteId' },
@@ -1923,11 +1940,10 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Agent'],
         summary: 'Trigger orchestrator run',
-        description: 'Manually triggers the agent orchestrator to process the queue for the given scope.',
+        description:
+          'Manually triggers the agent orchestrator to process the queue for the given scope.',
         operationId: 'runAgentOrchestrator',
-        parameters: [
-          { name: 'siteId', in: 'query', required: true, schema: { type: 'string' } },
-        ],
+        parameters: [{ name: 'siteId', in: 'query', required: true, schema: { type: 'string' } }],
         responses: {
           200: { description: 'Orchestrator run completed' },
           400: { description: 'Missing siteId' },
@@ -1940,7 +1956,8 @@ export const OPENAPI_SPEC = {
       post: {
         tags: ['Agent'],
         summary: 'MCP JSON-RPC endpoint',
-        description: 'Accepts JSON-RPC 2.0 requests for the Model Context Protocol server (14 tools).',
+        description:
+          'Accepts JSON-RPC 2.0 requests for the Model Context Protocol server (14 tools).',
         operationId: 'agentMCP',
         requestBody: {
           required: true,
@@ -2015,8 +2032,7 @@ export function buildOpenAPISpec(request = null, tenant = null) {
     (typeof domainControl?.docsUrl === 'string' && domainControl.docsUrl.trim()) ||
     PLATFORM_DEFAULTS.docsUrl;
   const supportEmail =
-    (typeof domainControl?.supportEmail === 'string' && domainControl.supportEmail.trim()) ||
-    '';
+    (typeof domainControl?.supportEmail === 'string' && domainControl.supportEmail.trim()) || '';
 
   spec.info.title = `${productName} API`;
   spec.info.description = productDescription;

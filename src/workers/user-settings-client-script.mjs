@@ -6,21 +6,21 @@
  */
 
 export function renderSettingsClientScript({
-    workerUrl = '',
-    userEmail = '',
-    brand = {},
-    activeBrandScope = 'personal',
-    canManageInstanceBranding = false,
-    tenantSiteId = '',
-    brandingState = { instance: {}, personal: {} },
+  workerUrl = '',
+  userEmail = '',
+  brand = {},
+  activeBrandScope = 'personal',
+  canManageInstanceBranding = false,
+  tenantSiteId = '',
+  brandingState = { instance: {}, personal: {} },
 } = {}) {
-    const resolvedBrand = brand || {};
-    const brandingStateJson = JSON.stringify(brandingState || { instance: {}, personal: {} }).replace(
-        /</g,
-        '\\u003c'
-    );
+  const resolvedBrand = brand || {};
+  const brandingStateJson = JSON.stringify(brandingState || { instance: {}, personal: {} }).replace(
+    /</g,
+    '\\u003c'
+  );
 
-    return `<script>
+  return `<script>
     async function saveSettings() {
       const btn = document.getElementById('save-btn');
       btn.disabled = true; btn.textContent = 'Saving...';

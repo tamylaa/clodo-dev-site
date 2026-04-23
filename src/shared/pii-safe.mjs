@@ -57,7 +57,7 @@ export async function encryptPII(plaintext, encryptionKey) {
     if (!encryptionKey && plaintext) {
       console.error(
         '[PII] CRITICAL: ENCRYPTION_KEY not set — PII will be stored as plaintext. ' +
-        'Set the ENCRYPTION_KEY secret immediately to prevent data exposure.'
+          'Set the ENCRYPTION_KEY secret immediately to prevent data exposure.'
       );
     }
     return plaintext || '';

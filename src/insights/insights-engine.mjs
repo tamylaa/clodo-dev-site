@@ -201,8 +201,14 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   let allInsights = [...staleWarnings];
   const detectorStats = {};
 
-  for (const { name, insights, error, durationMs } of detectorResults) {
-    detectorStats[name] = { count: insights.length, error: error || null, durationMs };
+  for (const { name, insights, error, durationMs, status, timedOut } of detectorResults) {
+    detectorStats[name] = {
+      count: insights.length,
+      error: error || null,
+      durationMs,
+      status: status || (error ? 'failed' : 'ok'),
+      timedOut: Boolean(timedOut),
+    };
     allInsights = allInsights.concat(insights);
   }
 
@@ -214,6 +220,8 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
     count: crossResult.insights.length,
     error: crossResult.error || null,
     durationMs: crossResult.durationMs,
+    status: crossResult.status || (crossResult.error ? 'failed' : 'ok'),
+    timedOut: Boolean(crossResult.timedOut),
   };
   allInsights = allInsights.concat(crossResult.insights);
 
@@ -279,21 +287,32 @@ export async function runInsightsEngine(consolidatedData, options = {}) {
   };
 }
 
-/** Per-detector timeout (5 seconds) to avoid blocking the pipeline */
-const DETECTOR_TIMEOUT_MS = 5000;
+/** Per-detector timeout (configurable via detector-config.mjs) */
+import {
+  DETECTOR_TIMEOUT_MS_DEFAULT,
+  resolveDetectorTimeout,
+  DETECTOR_STATUS,
+} from '../config/detector-config.mjs';
 
 /**
- * Run a single detector with error isolation and timeout.
+ * Run a single detector with error isolation and a per-detector timeout.
+ *
+ * Phase C5/C6: timeout is resolved per-detector via `detector-config.mjs`
+ * (defaults to `DETECTOR_TIMEOUT_MS_DEFAULT = 10000`). The returned stats
+ * object now carries a structured `status` ('ok'|'failed'|'timeout') and
+ * an explicit `timedOut` boolean so downstream telemetry can distinguish
+ * a timeout from a hard failure without inspecting error strings.
  */
 async function _safeRun(name, fn) {
   const t0 = performance.now();
+  const timeoutMs = resolveDetectorTimeout(name);
   try {
     const result = await Promise.race([
       Promise.resolve(fn()),
       new Promise((_, reject) =>
         setTimeout(
-          () => reject(new Error(`Detector "${name}" timed out after ${DETECTOR_TIMEOUT_MS}ms`)),
-          DETECTOR_TIMEOUT_MS
+          () => reject(new Error(`Detector "${name}" timed out after ${timeoutMs}ms`)),
+          timeoutMs
         )
       ),
     ]);
@@ -308,13 +327,29 @@ async function _safeRun(name, fn) {
         timedOut: false,
       })
     );
-    return { name, insights, error: null, durationMs };
+    return {
+      name,
+      insights,
+      error: null,
+      durationMs,
+      status: DETECTOR_STATUS.OK,
+      timedOut: false,
+      timeoutMs,
+    };
   } catch (err) {
     const timedOut = err.message.includes('timed out');
     const durationMs = Math.round(performance.now() - t0);
     console.warn(`[InsightsEngine] Detector "${name}" failed: ${err.message}`);
     console.log(JSON.stringify({ detector: name, durationMs, count: 0, degraded: true, timedOut }));
-    return { name, insights: [], error: err.message, durationMs };
+    return {
+      name,
+      insights: [],
+      error: err.message,
+      durationMs,
+      status: timedOut ? DETECTOR_STATUS.TIMEOUT : DETECTOR_STATUS.FAILED,
+      timedOut,
+      timeoutMs,
+    };
   }
 }
 

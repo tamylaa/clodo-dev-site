@@ -38,7 +38,13 @@ let _cached = null;
  */
 export function getCockpitCSS() {
   if (!_cached) {
-    _cached = getBaseCSS() + getPulseCSS() + getViewsCSS() + getComponentsCSS() + getAdvancedCSS() + getGrowthCSS();
+    _cached =
+      getBaseCSS() +
+      getPulseCSS() +
+      getViewsCSS() +
+      getComponentsCSS() +
+      getAdvancedCSS() +
+      getGrowthCSS();
   }
   return _cached;
 }

@@ -2,115 +2,117 @@ import { brandCSSOverrides, resolveBrand } from '@internal/cloudflare-wl-platfor
 import { TTL } from '../config/ttl.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 import {
-    AI_METHODOLOGY,
-    COMPLIANCE_DEFAULTS,
-    COMPLIANCE_LAST_UPDATED,
-    COMPLIANCE_PAGES,
-    COMPLIANCE_PATHS,
-    COMPLIANCE_POLICY_VERSION,
-    CONSENT_FIELD_LIMITS,
-    CONSENT_LOG,
-    CONSENT_SCOPE_ALLOWLIST,
-    PUBLIC_CHANGELOG,
-    PUBLIC_INCIDENTS,
-    RELIABILITY_TARGETS,
-    STATUS_FEED,
+  AI_METHODOLOGY,
+  COMPLIANCE_DEFAULTS,
+  COMPLIANCE_LAST_UPDATED,
+  COMPLIANCE_PAGES,
+  COMPLIANCE_PATHS,
+  COMPLIANCE_POLICY_VERSION,
+  CONSENT_FIELD_LIMITS,
+  CONSENT_LOG,
+  CONSENT_SCOPE_ALLOWLIST,
+  PUBLIC_CHANGELOG,
+  PUBLIC_INCIDENTS,
+  RELIABILITY_TARGETS,
+  STATUS_FEED,
 } from '../config/compliance.mjs';
 import { JOURNEY_EVENTS, logJourneyEvent } from './journey-tracker.mjs';
 
 function jsonResponse(payload, status = 200) {
-    return new Response(JSON.stringify(payload), {
-        status,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    });
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
 }
 
 function safeString(value, maxLen = 160) {
-    if (typeof value !== 'string') {
-        return '';
-    }
-    return value.trim().slice(0, maxLen);
+  if (typeof value !== 'string') {
+    return '';
+  }
+  return value.trim().slice(0, maxLen);
 }
 
 function safePath(value) {
-    const path = safeString(value, CONSENT_FIELD_LIMITS.PAGE);
-    if (!path || !path.startsWith('/')) {
-        return '/';
-    }
-    return path;
+  const path = safeString(value, CONSENT_FIELD_LIMITS.PAGE);
+  if (!path || !path.startsWith('/')) {
+    return '/';
+  }
+  return path;
 }
 
 function contactEmailFromBrand(brand, env) {
-    const raw =
-        safeString(env?.PRIVACY_CONTACT_EMAIL, 120) ||
-        safeString(brand?.supportEmail, 120) ||
-        safeString(env?.SUPPORT_EMAIL, 120) ||
-        COMPLIANCE_DEFAULTS.CONTACT_EMAIL;
-    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw);
-    return valid ? raw : COMPLIANCE_DEFAULTS.CONTACT_EMAIL;
+  const raw =
+    safeString(env?.PRIVACY_CONTACT_EMAIL, 120) ||
+    safeString(brand?.supportEmail, 120) ||
+    safeString(env?.SUPPORT_EMAIL, 120) ||
+    COMPLIANCE_DEFAULTS.CONTACT_EMAIL;
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw);
+  return valid ? raw : COMPLIANCE_DEFAULTS.CONTACT_EMAIL;
 }
 
 function detectContentLanguage(request) {
-    const value = safeString(request.headers.get('Accept-Language'), CONSENT_FIELD_LIMITS.LOCALE)
-        .toLowerCase();
-    if (!value) {
-        return COMPLIANCE_DEFAULTS.CONTENT_LANGUAGE;
-    }
+  const value = safeString(
+    request.headers.get('Accept-Language'),
+    CONSENT_FIELD_LIMITS.LOCALE
+  ).toLowerCase();
+  if (!value) {
+    return COMPLIANCE_DEFAULTS.CONTENT_LANGUAGE;
+  }
 
-    const first = value.split(',')[0]?.trim() || '';
-    const primary = first.split('-')[0] || '';
-    return /^[a-z]{2}$/.test(primary) ? primary : COMPLIANCE_DEFAULTS.CONTENT_LANGUAGE;
+  const first = value.split(',')[0]?.trim() || '';
+  const primary = first.split('-')[0] || '';
+  return /^[a-z]{2}$/.test(primary) ? primary : COMPLIANCE_DEFAULTS.CONTENT_LANGUAGE;
 }
 
 function resolveConsentScope(value) {
-    const requested =
-        safeString(value || COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT, CONSENT_FIELD_LIMITS.SCOPE) ||
-        COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT;
+  const requested =
+    safeString(value || COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT, CONSENT_FIELD_LIMITS.SCOPE) ||
+    COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT;
 
-    if (CONSENT_SCOPE_ALLOWLIST.includes(requested)) {
-        return requested;
-    }
+  if (CONSENT_SCOPE_ALLOWLIST.includes(requested)) {
+    return requested;
+  }
 
-    return COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT;
+  return COMPLIANCE_DEFAULTS.CONSENT_SCOPE_DEFAULT;
 }
 
 function severityTagClass(severity) {
-    if (severity === 'major') {
-        return 'danger';
-    }
-    if (severity === 'minor') {
-        return 'warn';
-    }
-    return 'ok';
+  if (severity === 'major') {
+    return 'danger';
+  }
+  if (severity === 'minor') {
+    return 'warn';
+  }
+  return 'ok';
 }
 
 function renderNav(workerUrl, currentPath) {
-    const links = Object.values(COMPLIANCE_PAGES).map((page) => ({
-        label: page.navLabel,
-        path: page.path,
-    }));
+  const links = Object.values(COMPLIANCE_PAGES).map((page) => ({
+    label: page.navLabel,
+    path: page.path,
+  }));
 
-    return links
-        .map(({ label, path }) => {
-            const active = path === currentPath ? ' class="active"' : '';
-            return `<a href="${workerUrl}${path}"${active}>${escapeHtml(label)}</a>`;
-        })
-        .join('');
+  return links
+    .map(({ label, path }) => {
+      const active = path === currentPath ? ' class="active"' : '';
+      return `<a href="${workerUrl}${path}"${active}>${escapeHtml(label)}</a>`;
+    })
+    .join('');
 }
 
 function renderLayout({
-    workerUrl,
-    currentPath,
-    title,
-    description,
-    brandName,
-    bodyHtml,
-    contentLanguage,
-    brandCss,
+  workerUrl,
+  currentPath,
+  title,
+  description,
+  brandName,
+  bodyHtml,
+  contentLanguage,
+  brandCss,
 }) {
-    const navHtml = renderNav(workerUrl, currentPath);
+  const navHtml = renderNav(workerUrl, currentPath);
 
-    return `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="${escapeHtml(contentLanguage)}">
 <head>
   <meta charset="UTF-8">
@@ -306,7 +308,7 @@ function renderLayout({
 }
 
 function trustBody(workerUrl, contactEmail) {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>Live Product Evidence</h2>
       <p>These links are public and live right now. They exist so prospects and security reviewers can validate product execution before connecting OAuth data.</p>
       <div class="links">
@@ -352,7 +354,7 @@ function trustBody(workerUrl, contactEmail) {
 }
 
 function privacyBody(contactEmail) {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>What We Collect</h2>
       <ul>
         <li>Account identity and session metadata required to authenticate users.</li>
@@ -384,7 +386,7 @@ function privacyBody(contactEmail) {
 }
 
 function securityBody(workerUrl, contactEmail) {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>Security Controls</h2>
       <ul>
         <li>HTTPS-only transport and strict security headers on application routes.</li>
@@ -410,7 +412,7 @@ function securityBody(workerUrl, contactEmail) {
 }
 
 function dataPracticesBody() {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>PII and Sensitive Data Catalog</h2>
       <p>This catalog documents major data classes handled by the product and maps them to purpose and control surfaces.</p>
       <table>
@@ -467,7 +469,7 @@ function dataPracticesBody() {
 }
 
 function consentBody(workerUrl) {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>How Consent Is Captured</h2>
       <ol>
         <li>User reviews disclosures and checks the consent box on the landing page.</li>
@@ -507,19 +509,19 @@ function consentBody(workerUrl) {
 }
 
 function statusBody(workerUrl) {
-    const incidentRows = PUBLIC_INCIDENTS.map((incident) => {
-        const severity = safeString(incident.severity, 20) || 'info';
-        const tagClass = severityTagClass(severity);
-        return `<tr>
+  const incidentRows = PUBLIC_INCIDENTS.map((incident) => {
+    const severity = safeString(incident.severity, 20) || 'info';
+    const tagClass = severityTagClass(severity);
+    return `<tr>
       <td>${escapeHtml(incident.date)}</td>
       <td><span class="tag ${tagClass}">${escapeHtml(severity)}</span></td>
       <td>${escapeHtml(incident.summary)}</td>
       <td>${escapeHtml(incident.impact)}</td>
       <td>${escapeHtml(incident.resolution)}</td>
     </tr>`;
-    }).join('');
+  }).join('');
 
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>Reliability Targets</h2>
       <ul>
         <li>Availability SLO target: <strong>${escapeHtml(RELIABILITY_TARGETS.AVAILABILITY_SLO)}</strong>.</li>
@@ -568,10 +570,10 @@ function statusBody(workerUrl) {
 }
 
 function inferPublicStatusLevel(incidents) {
-    if (incidents.some((incident) => incident.severity === 'major')) {
-        return 'degraded';
-    }
-    return 'operational';
+  if (incidents.some((incident) => incident.severity === 'major')) {
+    return 'degraded';
+  }
+  return 'operational';
 }
 
 function resolveStatusFeedAllowOrigin(request, env) {
@@ -625,51 +627,51 @@ function buildSitemapXml(request) {
 }
 
 function buildStatusJsonPayload(request, env, tenant) {
-    const workerUrl = new URL(request.url).origin;
-    const brand = resolveBrand(env, tenant);
-    const brandName = brand.productName || 'Visibility Engine';
-    const incidents = PUBLIC_INCIDENTS.map((incident) => ({
-        date: safeString(incident.date, 40),
-        severity: safeString(incident.severity, 20) || 'info',
-        summary: safeString(incident.summary, 260),
-        impact: safeString(incident.impact, 260),
-        resolution: safeString(incident.resolution, 260),
-    }));
+  const workerUrl = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const brandName = brand.productName || 'Visibility Engine';
+  const incidents = PUBLIC_INCIDENTS.map((incident) => ({
+    date: safeString(incident.date, 40),
+    severity: safeString(incident.severity, 20) || 'info',
+    summary: safeString(incident.summary, 260),
+    impact: safeString(incident.impact, 260),
+    resolution: safeString(incident.resolution, 260),
+  }));
 
-    return {
-        schemaVersion: STATUS_FEED.SCHEMA_VERSION,
-        service: brandName,
-        status: inferPublicStatusLevel(incidents),
-        generatedAt: new Date().toISOString(),
-        lastUpdated: COMPLIANCE_LAST_UPDATED,
-        policyVersion: COMPLIANCE_POLICY_VERSION,
-        reliabilityTargets: {
-            availabilitySLO: RELIABILITY_TARGETS.AVAILABILITY_SLO,
-            incidentResponseTarget: RELIABILITY_TARGETS.INCIDENT_RESPONSE_TARGET,
-            cacheSeconds: RELIABILITY_TARGETS.STATUS_PAGE_CACHE_SECONDS,
-        },
-        endpoints: {
-            statusPage: `${workerUrl}${COMPLIANCE_PATHS.STATUS}`,
-            health: `${workerUrl}/health`,
-            aiStatus: `${workerUrl}/api/ai/status`,
-        },
-        incidents,
-    };
+  return {
+    schemaVersion: STATUS_FEED.SCHEMA_VERSION,
+    service: brandName,
+    status: inferPublicStatusLevel(incidents),
+    generatedAt: new Date().toISOString(),
+    lastUpdated: COMPLIANCE_LAST_UPDATED,
+    policyVersion: COMPLIANCE_POLICY_VERSION,
+    reliabilityTargets: {
+      availabilitySLO: RELIABILITY_TARGETS.AVAILABILITY_SLO,
+      incidentResponseTarget: RELIABILITY_TARGETS.INCIDENT_RESPONSE_TARGET,
+      cacheSeconds: RELIABILITY_TARGETS.STATUS_PAGE_CACHE_SECONDS,
+    },
+    endpoints: {
+      statusPage: `${workerUrl}${COMPLIANCE_PATHS.STATUS}`,
+      health: `${workerUrl}/health`,
+      aiStatus: `${workerUrl}/api/ai/status`,
+    },
+    incidents,
+  };
 }
 
 function changelogBody() {
-    const releases = PUBLIC_CHANGELOG.map((release) => {
-        const highlights = Array.isArray(release.highlights)
-            ? release.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
-            : '';
-        return `<section class="panel">
+  const releases = PUBLIC_CHANGELOG.map((release) => {
+    const highlights = Array.isArray(release.highlights)
+      ? release.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+      : '';
+    return `<section class="panel">
       <h2>${escapeHtml(release.date)} <span class="tag ok">${escapeHtml(release.version)}</span></h2>
       <p><strong>${escapeHtml(release.title)}</strong></p>
       <ul>${highlights}</ul>
     </section>`;
-    }).join('');
+  }).join('');
 
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>Release Cadence</h2>
       <p>Every entry below tracks externally visible changes that affect onboarding trust, diagnostics, security posture, or recommendation quality.</p>
     </section>
@@ -677,12 +679,20 @@ function changelogBody() {
 }
 
 function methodologyBody(_workerUrl, _contactEmail, brandName) {
-    const pipeline = AI_METHODOLOGY.PIPELINE_STEPS.map((step) => `<li>${escapeHtml(step)}</li>`).join('');
-    const differentiators = AI_METHODOLOGY.DIFFERENTIATORS.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
-    const sampleOutputs = AI_METHODOLOGY.SAMPLE_OUTPUTS.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
-    const promptSurfaces = AI_METHODOLOGY.PROMPT_SURFACES.map((path) => `<li><code>${escapeHtml(path)}</code></li>`).join('');
+  const pipeline = AI_METHODOLOGY.PIPELINE_STEPS.map((step) => `<li>${escapeHtml(step)}</li>`).join(
+    ''
+  );
+  const differentiators = AI_METHODOLOGY.DIFFERENTIATORS.map(
+    (item) => `<li>${escapeHtml(item)}</li>`
+  ).join('');
+  const sampleOutputs = AI_METHODOLOGY.SAMPLE_OUTPUTS.map(
+    (item) => `<li>${escapeHtml(item)}</li>`
+  ).join('');
+  const promptSurfaces = AI_METHODOLOGY.PROMPT_SURFACES.map(
+    (path) => `<li><code>${escapeHtml(path)}</code></li>`
+  ).join('');
 
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>How ${escapeHtml(brandName)} Generates Guidance</h2>
       <ol>
         ${pipeline}
@@ -710,7 +720,7 @@ function methodologyBody(_workerUrl, _contactEmail, brandName) {
 }
 
 function evidenceBody(workerUrl, _contactEmail, brandName) {
-    return `<section class="panel">
+  return `<section class="panel">
       <h2>Live Verification Checklist</h2>
       <ol>
         <li>Open <a href="${workerUrl}/cockpit">/cockpit</a> to review current diagnostic surfaces.</li>
@@ -746,88 +756,84 @@ function evidenceBody(workerUrl, _contactEmail, brandName) {
 }
 
 function pageResponse(request, env, tenant, pageConfig, bodyHtmlBuilder) {
-    const workerUrl = new URL(request.url).origin;
-    const brand = resolveBrand(env, tenant);
-    const contentLanguage = detectContentLanguage(request);
-    const brandName = brand.productName || 'Visibility Engine';
-    const contactEmail = contactEmailFromBrand(brand, env);
-    const html = renderLayout({
-        workerUrl,
-        currentPath: pageConfig.path,
-        title: pageConfig.title,
-        description: pageConfig.description,
-        brandName,
-        bodyHtml: bodyHtmlBuilder(workerUrl, contactEmail, brandName),
-        contentLanguage,
-        brandCss: brandCSSOverrides(brand),
-    });
+  const workerUrl = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const contentLanguage = detectContentLanguage(request);
+  const brandName = brand.productName || 'Visibility Engine';
+  const contactEmail = contactEmailFromBrand(brand, env);
+  const html = renderLayout({
+    workerUrl,
+    currentPath: pageConfig.path,
+    title: pageConfig.title.replace(/Visibility Engine/gi, brandName),
+    description: pageConfig.description.replace(/Visibility Engine/gi, brandName),
+    brandName,
+    bodyHtml: bodyHtmlBuilder(workerUrl, contactEmail, brandName),
+    contentLanguage,
+    brandCss: brandCSSOverrides(brand),
+  });
 
-    return new Response(html, {
-        status: 200,
-        headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Content-Language': contentLanguage,
-            'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
-        },
-    });
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Language': contentLanguage,
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+    },
+  });
 }
 
 export function handleTrustPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.TRUST, trustBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.TRUST, trustBody);
 }
 
 export function handlePrivacyPage(request, env, tenant) {
-    return pageResponse(
-        request,
-        env,
-        tenant,
-        COMPLIANCE_PAGES.PRIVACY,
-        (_workerUrl, contactEmail) => privacyBody(contactEmail)
-    );
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.PRIVACY, (_workerUrl, contactEmail) =>
+    privacyBody(contactEmail)
+  );
 }
 
 export function handleSecurityPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.SECURITY, securityBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.SECURITY, securityBody);
 }
 
 export function handleDataPracticesPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.DATA_PRACTICES, () =>
-        dataPracticesBody()
-    );
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.DATA_PRACTICES, () =>
+    dataPracticesBody()
+  );
 }
 
 export function handleConsentPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.CONSENT, consentBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.CONSENT, consentBody);
 }
 
 export function handleStatusPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.STATUS, statusBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.STATUS, statusBody);
 }
 
 export function handleStatusJson(request, env, tenant) {
-    const payload = buildStatusJsonPayload(request, env, tenant);
+  const payload = buildStatusJsonPayload(request, env, tenant);
   const corsHeaders = buildStatusFeedCorsHeaders(request, env);
-    return new Response(JSON.stringify(payload), {
-        status: 200,
-        headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
       ...corsHeaders,
-        },
-    });
+    },
+  });
 }
 
 export function handleStatusJsonOptions(request, env) {
   const normalizedRequest =
     request || new Request('https://visibility.clodo.dev/status.json', { method: 'OPTIONS' });
   const corsHeaders = buildStatusFeedCorsHeaders(normalizedRequest, env || {});
-    return new Response(null, {
-        status: 204,
-        headers: {
-            'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Cache-Control': `public, max-age=${COMPLIANCE_DEFAULTS.PAGE_CACHE_SECONDS}`,
       ...corsHeaders,
-        },
-    });
+    },
+  });
 }
 
 export function handleSitemapXml(request) {
@@ -842,122 +848,127 @@ export function handleSitemapXml(request) {
 }
 
 export function handleChangelogPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.CHANGELOG, changelogBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.CHANGELOG, changelogBody);
 }
 
 export function handleMethodologyPage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.METHODOLOGY, methodologyBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.METHODOLOGY, methodologyBody);
 }
 
 export function handleEvidencePage(request, env, tenant) {
-    return pageResponse(request, env, tenant, COMPLIANCE_PAGES.EVIDENCE, evidenceBody);
+  return pageResponse(request, env, tenant, COMPLIANCE_PAGES.EVIDENCE, evidenceBody);
 }
 
 export function handleSecurityTxt(request, env, tenant) {
-    const workerUrl = new URL(request.url).origin;
-    const brand = resolveBrand(env, tenant);
-    const contactEmail = contactEmailFromBrand(brand, env);
-    const expires = new Date(Date.now() + TTL.OAUTH_TOKEN * 1000)
-        .toISOString()
-        .replace(/\.\d{3}Z$/, 'Z');
-    const body = [
-        `Contact: mailto:${contactEmail}`,
-        `Policy: ${workerUrl}${COMPLIANCE_PATHS.SECURITY}`,
-        `Acknowledgments: ${workerUrl}${COMPLIANCE_PATHS.TRUST}`,
-        `Preferred-Languages: ${COMPLIANCE_DEFAULTS.SECURITY_TXT_LANGUAGES}`,
-        `Expires: ${expires}`,
+  const workerUrl = new URL(request.url).origin;
+  const brand = resolveBrand(env, tenant);
+  const contactEmail = contactEmailFromBrand(brand, env);
+  const expires = new Date(Date.now() + TTL.OAUTH_TOKEN * 1000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
+  const body =
+    [
+      `Contact: mailto:${contactEmail}`,
+      `Policy: ${workerUrl}${COMPLIANCE_PATHS.SECURITY}`,
+      `Acknowledgments: ${workerUrl}${COMPLIANCE_PATHS.TRUST}`,
+      `Preferred-Languages: ${COMPLIANCE_DEFAULTS.SECURITY_TXT_LANGUAGES}`,
+      `Expires: ${expires}`,
     ].join('\n') + '\n';
 
-    return new Response(body, {
-        status: 200,
-        headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'public, max-age=86400',
-        },
-    });
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  });
 }
 
 async function hashIp(ip) {
-    const value = safeString(ip, 80) || 'unknown';
-    try {
-        const data = new TextEncoder().encode(value);
-        const digest = await crypto.subtle.digest('SHA-256', data);
-        return Array.from(new Uint8Array(digest))
-            .map((byte) => byte.toString(16).padStart(2, '0'))
-            .join('');
-    } catch {
-        return 'hash-unavailable';
-    }
+  const value = safeString(ip, 80) || 'unknown';
+  try {
+    const data = new TextEncoder().encode(value);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return 'hash-unavailable';
+  }
 }
 
 export async function handleConsentCapture(request, env) {
-    let body = null;
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ success: false, error: 'Invalid JSON body' }, 400);
+  }
+
+  if (body?.disclosuresAccepted !== true) {
+    return jsonResponse({ success: false, error: 'disclosuresAccepted must be true' }, 400);
+  }
+
+  const scope = resolveConsentScope(body.scope);
+  const policyVersion =
+    safeString(
+      body.policyVersion || COMPLIANCE_POLICY_VERSION,
+      CONSENT_FIELD_LIMITS.POLICY_VERSION
+    ) || COMPLIANCE_POLICY_VERSION;
+  const page = safePath(body.page || '/');
+  const consentId =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `consent_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const entry = {
+    consentId,
+    acceptedAt: new Date().toISOString(),
+    policyVersion,
+    scope,
+    page,
+    origin: new URL(request.url).origin,
+    userAgent:
+      safeString(request.headers.get('User-Agent'), CONSENT_FIELD_LIMITS.USER_AGENT) || 'unknown',
+    locale:
+      safeString(request.headers.get('Accept-Language'), CONSENT_FIELD_LIMITS.LOCALE) || 'unknown',
+    referrer: safeString(request.headers.get('Referer'), CONSENT_FIELD_LIMITS.REFERRER),
+    ipHash: await hashIp(request.headers.get('CF-Connecting-IP')),
+  };
+
+  const kv = env?.KV_ANALYTICS;
+  if (kv?.put && kv?.get) {
+    let recent = [];
     try {
-        body = await request.json();
+      const existing = await kv.get(CONSENT_LOG.RECENT_KEY, 'json');
+      if (Array.isArray(existing)) {
+        recent = existing;
+      }
     } catch {
-        return jsonResponse({ success: false, error: 'Invalid JSON body' }, 400);
+      recent = [];
     }
 
-    if (body?.disclosuresAccepted !== true) {
-        return jsonResponse({ success: false, error: 'disclosuresAccepted must be true' }, 400);
+    recent.push(entry);
+    if (recent.length > CONSENT_LOG.MAX_ENTRIES) {
+      recent = recent.slice(-CONSENT_LOG.MAX_ENTRIES);
     }
 
-    const scope = resolveConsentScope(body.scope);
-    const policyVersion =
-        safeString(body.policyVersion || COMPLIANCE_POLICY_VERSION, CONSENT_FIELD_LIMITS.POLICY_VERSION) ||
-        COMPLIANCE_POLICY_VERSION;
-    const page = safePath(body.page || '/');
-    const consentId =
-        typeof crypto.randomUUID === 'function'
-            ? crypto.randomUUID()
-            : `consent_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-
-    const entry = {
-        consentId,
-        acceptedAt: new Date().toISOString(),
-        policyVersion,
-        scope,
-        page,
-        origin: new URL(request.url).origin,
-        userAgent: safeString(request.headers.get('User-Agent'), CONSENT_FIELD_LIMITS.USER_AGENT) || 'unknown',
-        locale: safeString(request.headers.get('Accept-Language'), CONSENT_FIELD_LIMITS.LOCALE) || 'unknown',
-        referrer: safeString(request.headers.get('Referer'), CONSENT_FIELD_LIMITS.REFERRER),
-        ipHash: await hashIp(request.headers.get('CF-Connecting-IP')),
-    };
-
-    const kv = env?.KV_ANALYTICS;
-    if (kv?.put && kv?.get) {
-        let recent = [];
-        try {
-            const existing = await kv.get(CONSENT_LOG.RECENT_KEY, 'json');
-            if (Array.isArray(existing)) {
-                recent = existing;
-            }
-        } catch {
-            recent = [];
-        }
-
-        recent.push(entry);
-        if (recent.length > CONSENT_LOG.MAX_ENTRIES) {
-            recent = recent.slice(-CONSENT_LOG.MAX_ENTRIES);
-        }
-
-        await kv.put(CONSENT_LOG.RECENT_KEY, JSON.stringify(recent), {
-            expirationTtl: TTL.OAUTH_TOKEN,
-        });
-        await kv.put(`compliance:consent:${consentId}`, JSON.stringify(entry), {
-            expirationTtl: TTL.OAUTH_TOKEN,
-        });
-    }
-
-    logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.CONSENT_RECORDED, {
-        detail: scope,
-        page,
-    }).catch(() => { });
-
-    return jsonResponse({
-        success: true,
-        consentId,
-        policyVersion,
+    await kv.put(CONSENT_LOG.RECENT_KEY, JSON.stringify(recent), {
+      expirationTtl: TTL.OAUTH_TOKEN,
     });
+    await kv.put(`compliance:consent:${consentId}`, JSON.stringify(entry), {
+      expirationTtl: TTL.OAUTH_TOKEN,
+    });
+  }
+
+  logJourneyEvent(env, 'anonymous', JOURNEY_EVENTS.CONSENT_RECORDED, {
+    detail: scope,
+    page,
+  }).catch(() => {});
+
+  return jsonResponse({
+    success: true,
+    consentId,
+    policyVersion,
+  });
 }

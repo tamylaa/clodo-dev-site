@@ -26,14 +26,14 @@
  */
 
 import {
-    VISITOR_ID_COOKIE,
-    VISITOR_ID_MAX_AGE,
-    VISITOR_ID_PREFIX,
-    VISITOR_ID_MAX_LENGTH,
-    OUTBOUND_REF_COOKIE,
-    OUTBOUND_REF_MAX_AGE,
-    OUTBOUND_TOKEN_PREFIX,
-    OUTBOUND_TOKEN_MAX_LENGTH,
+  VISITOR_ID_COOKIE,
+  VISITOR_ID_MAX_AGE,
+  VISITOR_ID_PREFIX,
+  VISITOR_ID_MAX_LENGTH,
+  OUTBOUND_REF_COOKIE,
+  OUTBOUND_REF_MAX_AGE,
+  OUTBOUND_TOKEN_PREFIX,
+  OUTBOUND_TOKEN_MAX_LENGTH,
 } from '../config/audit-constants.mjs';
 
 // ── Cookie parsing helper ─────────────────────────────────────────────────
@@ -45,15 +45,15 @@ import {
  * @returns {string|null}
  */
 function parseCookieValue(cookieHeader, name) {
-    if (!cookieHeader) return null;
-    const prefix = `${name}=`;
-    for (const part of cookieHeader.split(';')) {
-        const trimmed = part.trim();
-        if (trimmed.startsWith(prefix)) {
-            return decodeURIComponent(trimmed.slice(prefix.length));
-        }
+  if (!cookieHeader) return null;
+  const prefix = `${name}=`;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
     }
-    return null;
+  }
+  return null;
 }
 
 // ── Visitor ID ────────────────────────────────────────────────────────────
@@ -63,12 +63,12 @@ function parseCookieValue(cookieHeader, name) {
  * @returns {string}  e.g. "vid_a3f1b9c82d4e6f8a"
  */
 function generateVisitorId() {
-    const bytes = new Uint8Array(8);
-    crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    return `${VISITOR_ID_PREFIX}${hex}`;
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `${VISITOR_ID_PREFIX}${hex}`;
 }
 
 /**
@@ -78,11 +78,11 @@ function generateVisitorId() {
  * @returns {string|null}
  */
 export function readVisitorId(request) {
-    const cookieHeader = request.headers.get('Cookie');
-    const raw = parseCookieValue(cookieHeader, VISITOR_ID_COOKIE);
-    // Basic validation: must be the right prefix and a plausible length
-    if (raw && raw.startsWith(VISITOR_ID_PREFIX) && raw.length <= VISITOR_ID_MAX_LENGTH) return raw;
-    return null;
+  const cookieHeader = request.headers.get('Cookie');
+  const raw = parseCookieValue(cookieHeader, VISITOR_ID_COOKIE);
+  // Basic validation: must be the right prefix and a plausible length
+  if (raw && raw.startsWith(VISITOR_ID_PREFIX) && raw.length <= VISITOR_ID_MAX_LENGTH) return raw;
+  return null;
 }
 
 /**
@@ -93,9 +93,9 @@ export function readVisitorId(request) {
  * @returns {{ visitorId: string; isNew: boolean }}
  */
 export function resolveVisitorId(request) {
-    const existing = readVisitorId(request);
-    if (existing) return { visitorId: existing, isNew: false };
-    return { visitorId: generateVisitorId(), isNew: true };
+  const existing = readVisitorId(request);
+  if (existing) return { visitorId: existing, isNew: false };
+  return { visitorId: generateVisitorId(), isNew: true };
 }
 
 /**
@@ -104,10 +104,10 @@ export function resolveVisitorId(request) {
  * @returns {string}
  */
 export function buildVisitorIdCookie(visitorId) {
-    return (
-        `${VISITOR_ID_COOKIE}=${encodeURIComponent(visitorId)};` +
-        ` Path=/; Max-Age=${VISITOR_ID_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`
-    );
+  return (
+    `${VISITOR_ID_COOKIE}=${encodeURIComponent(visitorId)};` +
+    ` Path=/; Max-Age=${VISITOR_ID_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`
+  );
 }
 
 // ── Outbound Ref ──────────────────────────────────────────────────────────
@@ -119,16 +119,16 @@ export function buildVisitorIdCookie(visitorId) {
  * @returns {string|null}
  */
 function validateOutboundRef(value) {
-    if (
-        value &&
-        typeof value === 'string' &&
-        value.startsWith(OUTBOUND_TOKEN_PREFIX) &&
-        value.length <= OUTBOUND_TOKEN_MAX_LENGTH &&
-        new RegExp(`^${OUTBOUND_TOKEN_PREFIX}[0-9a-f]+$`).test(value)
-    ) {
-        return value;
-    }
-    return null;
+  if (
+    value &&
+    typeof value === 'string' &&
+    value.startsWith(OUTBOUND_TOKEN_PREFIX) &&
+    value.length <= OUTBOUND_TOKEN_MAX_LENGTH &&
+    new RegExp(`^${OUTBOUND_TOKEN_PREFIX}[0-9a-f]+$`).test(value)
+  ) {
+    return value;
+  }
+  return null;
 }
 
 /**
@@ -142,13 +142,13 @@ function validateOutboundRef(value) {
  * @returns {string|null}
  */
 export function readOutboundRef(request) {
-    // First-touch model: cookie from the first email click wins over any later ?ref= param.
-    const cookieHeader = request.headers.get('Cookie');
-    const cookieRef = validateOutboundRef(parseCookieValue(cookieHeader, OUTBOUND_REF_COOKIE));
-    if (cookieRef) return cookieRef;
+  // First-touch model: cookie from the first email click wins over any later ?ref= param.
+  const cookieHeader = request.headers.get('Cookie');
+  const cookieRef = validateOutboundRef(parseCookieValue(cookieHeader, OUTBOUND_REF_COOKIE));
+  if (cookieRef) return cookieRef;
 
-    const url = new URL(request.url);
-    return validateOutboundRef(url.searchParams.get('ref'));
+  const url = new URL(request.url);
+  return validateOutboundRef(url.searchParams.get('ref'));
 }
 
 /**
@@ -157,10 +157,10 @@ export function readOutboundRef(request) {
  * @returns {string}
  */
 export function buildOutboundRefCookie(outboundRef) {
-    return (
-        `${OUTBOUND_REF_COOKIE}=${encodeURIComponent(outboundRef)};` +
-        ` Path=/; Max-Age=${OUTBOUND_REF_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`
-    );
+  return (
+    `${OUTBOUND_REF_COOKIE}=${encodeURIComponent(outboundRef)};` +
+    ` Path=/; Max-Age=${OUTBOUND_REF_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`
+  );
 }
 
 // ── Composite read ────────────────────────────────────────────────────────
@@ -183,17 +183,17 @@ export function buildOutboundRefCookie(outboundRef) {
  * }}
  */
 export function readAttribution(request) {
-    const url = new URL(request.url);
-    return {
-        visitorId: readVisitorId(request),
-        outboundRef: readOutboundRef(request),
-        utmSource: url.searchParams.get('utm_source') || null,
-        utmMedium: url.searchParams.get('utm_medium') || null,
-        utmCampaign: url.searchParams.get('utm_campaign') || null,
-        utmContent: url.searchParams.get('utm_content') || null,
-        entryReferrer: request.headers.get('Referer') || null,
-        country: request.headers.get('CF-IPCountry') || null,
-    };
+  const url = new URL(request.url);
+  return {
+    visitorId: readVisitorId(request),
+    outboundRef: readOutboundRef(request),
+    utmSource: url.searchParams.get('utm_source') || null,
+    utmMedium: url.searchParams.get('utm_medium') || null,
+    utmCampaign: url.searchParams.get('utm_campaign') || null,
+    utmContent: url.searchParams.get('utm_content') || null,
+    entryReferrer: request.headers.get('Referer') || null,
+    country: request.headers.get('CF-IPCountry') || null,
+  };
 }
 
 /**
@@ -204,12 +204,12 @@ export function readAttribution(request) {
  * @returns {string[]}
  */
 export function buildAttributionCookies({ visitorId, isNew, outboundRef }) {
-    const headers = [];
-    if (isNew) {
-        headers.push(buildVisitorIdCookie(visitorId));
-    }
-    if (outboundRef) {
-        headers.push(buildOutboundRefCookie(outboundRef));
-    }
-    return headers;
+  const headers = [];
+  if (isNew) {
+    headers.push(buildVisitorIdCookie(visitorId));
+  }
+  if (outboundRef) {
+    headers.push(buildOutboundRefCookie(outboundRef));
+  }
+  return headers;
 }

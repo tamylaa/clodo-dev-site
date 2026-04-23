@@ -23,6 +23,7 @@ import { TTL } from '../config/ttl.mjs';
 import { GSC_API, PAGESPEED_API } from '../config/api-constants.mjs';
 import { createLogger } from '../platform/logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
+import { stampConsolidatedPayload } from '../config/consolidated-cache.mjs';
 import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
 import { repairUserScopedTokenFromLegacy } from '../oauth/user-token-repair.mjs';
 import { userSiteId } from './session.mjs';
@@ -38,7 +39,9 @@ function _extractRecommendations(text) {
   const recs = [];
   const lines = text.split('\n');
   const pushRecommendation = (raw) => {
-    const cleaned = String(raw || '').replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '').trim();
+    const cleaned = String(raw || '')
+      .replace(/^[\d]+[.)]\s*|^[-*•]\s*/, '')
+      .trim();
     if (cleaned.length <= 10 || cleaned.length >= 500) {
       return;
     }
@@ -118,7 +121,6 @@ export async function handleAdminEnrich(c) {
 
   // 1. AI Welcome Enrichment
   try {
-
     const { logPlatformApiUsage } = await import('../database/platform-api-tracker.mjs');
     const { createAiEngineClient } = await import('../ai/ai-engine-client.mjs');
     const aiEngine = createAiEngineClient(env);
@@ -194,7 +196,9 @@ export async function handleAdminEnrich(c) {
       const prospectDomain = prospect?.siteUrl || prospect?.domain || prospect?.gscProperty || null;
       const fallbackUrl = env.SITE_URL || PLATFORM_DEFAULTS.siteUrl.replace(/^https?:\/\//, '');
       const rawDomain = prospectDomain || fallbackUrl;
-      const normalizedDomain = rawDomain.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+      const normalizedDomain = rawDomain
+        .replace(/^(sc-domain:|https?:\/\/)/, '')
+        .replace(/\/$/, '');
       const testUrl = `https://${normalizedDomain}`;
 
       const psiUrl = `${PAGESPEED_API.BASE_URL}?url=${encodeURIComponent(testUrl)}&strategy=mobile&key=${env.PAGESPEED_API_KEY}`;
@@ -275,7 +279,9 @@ function _normalizeGscSites(entries) {
     .map((site) => ({
       siteUrl: site.siteUrl,
       permissionLevel: site.permissionLevel || null,
-      domain: String(site.siteUrl).replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, ''),
+      domain: String(site.siteUrl)
+        .replace(/^(sc-domain:|https?:\/\/)/, '')
+        .replace(/\/$/, ''),
     }));
 }
 
@@ -302,13 +308,17 @@ function _summarizeConsolidated(raw) {
 }
 
 function _buildVariantCoverage(availableSites, hintDomain = '') {
-  const normalizedHint = String(hintDomain || '').replace(/^www\./, '').toLowerCase();
+  const normalizedHint = String(hintDomain || '')
+    .replace(/^www\./, '')
+    .toLowerCase();
   const siteUrls = new Set(_arr(availableSites).map((s) => String(s.siteUrl || '').toLowerCase()));
   const hasDomainProperty = siteUrls.has(`sc-domain:${normalizedHint}`);
-  const hasHttpsRoot = siteUrls.has(`https://${normalizedHint}/`) || siteUrls.has(`https://${normalizedHint}`);
+  const hasHttpsRoot =
+    siteUrls.has(`https://${normalizedHint}/`) || siteUrls.has(`https://${normalizedHint}`);
   const hasHttpsWww =
     siteUrls.has(`https://www.${normalizedHint}/`) || siteUrls.has(`https://www.${normalizedHint}`);
-  const hasHttpRoot = siteUrls.has(`http://${normalizedHint}/`) || siteUrls.has(`http://${normalizedHint}`);
+  const hasHttpRoot =
+    siteUrls.has(`http://${normalizedHint}/`) || siteUrls.has(`http://${normalizedHint}`);
   const hasHttpWww =
     siteUrls.has(`http://www.${normalizedHint}/`) || siteUrls.has(`http://www.${normalizedHint}`);
   return {
@@ -354,7 +364,9 @@ export async function handleAdminMyDiagnostic(c) {
   const legacyTokenKey = `${tenant?.siteId}:oauth:gsc:tokens`;
 
   const selectedBefore = await env.KV_ANALYTICS.get(selectedSiteKey).catch(() => null);
-  const cachedAvailableSites = await env.KV_ANALYTICS.get(availableSitesKey, 'json').catch(() => null);
+  const cachedAvailableSites = await env.KV_ANALYTICS.get(availableSitesKey, 'json').catch(
+    () => null
+  );
   const userTokenRaw = await env.KV_ANALYTICS.get(userTokenKey).catch(() => null);
   const legacyTokenRaw = await env.KV_ANALYTICS.get(legacyTokenKey).catch(() => null);
   let userTokenShape = null;
@@ -457,14 +469,21 @@ export async function handleAdminMyDiagnostic(c) {
   if (forceRefresh && accessToken && selectedResolved) {
     try {
       const consolidatedData = await fetchGSCData(selectedResolved, accessToken, days, env);
+      // Phase C2/C3: stamp schema version on the user-scoped consolidated
+      // payload so the cockpit reader can evict legacy payloads.
       await env.KV_ANALYTICS.put(
         consolidatedKey,
-        JSON.stringify({
-          data: consolidatedData,
-          cachedAt: Date.now(),
-          siteUrl: selectedResolved,
-          days,
-        }),
+        JSON.stringify(
+          stampConsolidatedPayload(
+            {
+              data: consolidatedData,
+              cachedAt: Date.now(),
+              siteUrl: selectedResolved,
+              days,
+            },
+            { source: 'admin-enrichment:forceRefresh' }
+          )
+        ),
         { expirationTtl: TTL.CONSOLIDATED_DATA }
       );
       refreshTriggered = true;

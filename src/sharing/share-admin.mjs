@@ -102,12 +102,8 @@ export async function handleAdminListShares(request, env, tenant = null) {
           lastAccessedAt: record.lastAccessedAt
             ? new Date(record.lastAccessedAt).toISOString()
             : null,
-          createdAt: record.createdAt
-            ? new Date(record.createdAt).toISOString()
-            : null,
-          expiresAt: record.expiresAt
-            ? new Date(record.expiresAt).toISOString()
-            : null,
+          createdAt: record.createdAt ? new Date(record.createdAt).toISOString() : null,
+          expiresAt: record.expiresAt ? new Date(record.expiresAt).toISOString() : null,
         });
       }
     }

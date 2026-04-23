@@ -15,6 +15,11 @@ const hasStorageState = fs.existsSync(STORAGE_STATE);
 
 export default defineConfig({
   testDir: './',
+  // Validates / regenerates storageState.json before any spec runs so that
+  // stale or purged production sessions do not cause 401/403 regressions.
+  // See tests/e2e/global-setup.mjs for env knobs (E2E_TEST_EMAIL,
+  // E2E_SKIP_SESSION_REFRESH, E2E_FORCE_SESSION_REFRESH).
+  globalSetup: path.join(configDir, 'global-setup.mjs'),
   use: {
     baseURL: BASE_URL,
     headless: !process.env.HEADED,

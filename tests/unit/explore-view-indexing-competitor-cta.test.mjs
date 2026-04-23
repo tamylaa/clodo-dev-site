@@ -32,7 +32,6 @@ function makeData(sectionOverrides = {}, opts = {}) {
         kpiTrend: null,
         siteStats: { totalPages: 10, totalQueries: 5, trafficTrend: 0 },
         geoData: { rows: [] },
-        wowDeltas: {},
         health: {},
         sparklineData: {},
         consolidatedData: { gsc: { queries: [] } },
@@ -53,7 +52,6 @@ function makeData(sectionOverrides = {}, opts = {}) {
                 exploreStatsBar: 'render',
                 exploreTrafficTrend: 'render',
                 exploreKeywordSparklines: 'render',
-                exploreWoW: 'render',
                 exploreKeywordTable: 'render',
                 exploreKeywordOpportunityMap: 'render',
                 exploreTopicClusters: 'hidden',     // hides triggerRefresh from clusters empty card

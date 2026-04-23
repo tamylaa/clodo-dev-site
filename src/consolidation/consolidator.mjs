@@ -9,13 +9,21 @@
 export async function consolidateData(extractionResults, env) {
   const { gsc, bing, cloudflare, shopify, firebase, vercel, netlify } = extractionResults;
 
-  const hasGsc = gsc && !gsc.error;
-  const hasBing = bing && !bing.error;
-  const hasCf = cloudflare && !cloudflare.error;
-  const hasShopify = shopify && !shopify.error && shopify.products;
-  const hasFirebase = firebase && !firebase.error && firebase.success !== false;
-  const hasVercel = vercel && !vercel.error && vercel.success !== false;
-  const hasNetlify = netlify && !netlify.error && netlify.success !== false;
+  // Phase C12: an extractor may return `{ status: 'skipped'|'failed', reason }`
+  // instead of bare `null` to preserve diagnostic context. Treat those shapes
+  // as "no data" here so the consolidator doesn't attempt to read data fields
+  // off a skip marker, while the marker itself is still surfaced through
+  // `buildSourceHealthEntry` → `metadata.sourceHealth[]`.
+  const isUsable = (r) =>
+    r && !r.error && r.status !== 'skipped' && r.status !== 'failed';
+
+  const hasGsc = isUsable(gsc);
+  const hasBing = isUsable(bing);
+  const hasCf = isUsable(cloudflare);
+  const hasShopify = isUsable(shopify) && shopify.products;
+  const hasFirebase = isUsable(firebase) && firebase.success !== false;
+  const hasVercel = isUsable(vercel) && vercel.success !== false;
+  const hasNetlify = isUsable(netlify) && netlify.success !== false;
 
   // ── Source summaries ──────────────────────────────────────────────────
   const gscSummary = hasGsc ? extractGSCSummary(gsc) : null;
@@ -141,10 +149,59 @@ export async function consolidateData(extractionResults, env) {
         hasNetlify && 'netlify',
         hasShopify && 'shopify',
       ].filter(Boolean),
+      // Per-source health snapshot — additive field for Phase A telemetry.
+      // Each entry: { source, status: 'ok' | 'skipped' | 'failed', reason? }
+      // - 'ok'      : extractor returned usable data
+      // - 'skipped' : no credentials configured / source not connected
+      // - 'failed'  : extractor threw or returned error-shaped payload
+      sourceHealth: [
+        buildSourceHealthEntry('gsc', gsc, hasGsc),
+        buildSourceHealthEntry('bing', bing, hasBing),
+        buildSourceHealthEntry('cloudflare', cloudflare, hasCf),
+        buildSourceHealthEntry('shopify', shopify, hasShopify),
+        buildSourceHealthEntry('firebase', firebase, hasFirebase),
+        buildSourceHealthEntry('vercel', vercel, hasVercel),
+        buildSourceHealthEntry('netlify', netlify, hasNetlify),
+      ],
     },
   };
 
   return consolidated;
+}
+
+/**
+ * Classify a single extractor's outcome for the sourceHealth array.
+ *
+ * Phase C12/C13: extractors may now opt into richer diagnostics by
+ * returning `{ status: 'skipped'|'failed', reason: '…' }` (or `{ error }`)
+ * instead of bare `null`. Legacy callers that still return `null` fall
+ * back to `skipped/not-connected` as before.
+ *
+ * @param {string} source - Extractor name (e.g. 'gsc').
+ * @param {*} result - Raw extractor result (may be null / undefined / object).
+ * @param {boolean} hasData - Whether the consolidator treated this source as usable.
+ * @returns {{source: string, status: 'ok'|'skipped'|'failed', reason?: string}}
+ */
+function buildSourceHealthEntry(source, result, hasData) {
+  if (hasData) {
+    return { source, status: 'ok' };
+  }
+  if (result && typeof result === 'object') {
+    // Richer shape: extractor explicitly declared its outcome + reason.
+    if (result.status === 'skipped' || result.status === 'failed') {
+      const entry = { source, status: result.status };
+      if (result.reason) entry.reason = String(result.reason);
+      return entry;
+    }
+    if (result.error) {
+      return {
+        source,
+        status: 'failed',
+        reason: typeof result.error === 'string' ? result.error : 'extractor-error',
+      };
+    }
+  }
+  return { source, status: 'skipped', reason: 'not-connected' };
 }
 
 // ─── GSC Summary ────────────────────────────────────────────────────────────
@@ -196,14 +253,26 @@ function extractGSCSummary(gsc) {
   const lowPerformingPages = (gsc.pages || [])
     .filter((p) => p.ctr < 0.02 && p.impressions > 50)
     .sort((a, b) => b.impressions - a.impressions)
-    .map((p) => ({ page: p.page, clicks: p.clicks, impressions: p.impressions, ctr: p.ctr, position: p.position }));
+    .map((p) => ({
+      page: p.page,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.ctr,
+      position: p.position,
+    }));
 
   const queries = gsc.queries || [];
   const highImpLowCtr = queries
     .filter((q) => q.impressions > 100 && q.ctr < 0.03)
     .sort((a, b) => b.impressions - a.impressions)
     .slice(0, 20)
-    .map((q) => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, ctr: q.ctr, position: q.position }));
+    .map((q) => ({
+      query: q.query,
+      clicks: q.clicks,
+      impressions: q.impressions,
+      ctr: q.ctr,
+      position: q.position,
+    }));
 
   const strikingDistance = queries
     .filter((q) => q.position >= 4 && q.position <= 15 && q.impressions > 50)

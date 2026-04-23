@@ -280,6 +280,11 @@ describe('enrichBatch', () => {
     // QUALIFICATION_THRESHOLD from outbound-constants is typically 40-50
     // So this should emit
     expect(emitPlatformEvent).toHaveBeenCalled();
+
+    const payload = emitPlatformEvent.mock.calls[0]?.[2];
+    expect(Array.isArray(payload?.auditedPages)).toBe(true);
+    expect(payload.auditedPages.length).toBeGreaterThan(0);
+    expect(payload.auditedPages[0]).toBe('/');
   });
 
   it('skips KV persistence silently when KV is missing', async () => {

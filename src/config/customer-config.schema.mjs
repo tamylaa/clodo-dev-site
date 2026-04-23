@@ -221,36 +221,36 @@ export const customerConfigDefaults = Object.freeze({
   // metadata. All fields must be vendor-neutral when populated.
   mobile: {
     // PWA web app manifest fields
-    platform: MOBILE_APP_PLATFORM.NONE,    // deployment model for this tenant
-    pwaEnabled: false,                     // serve /manifest.webmanifest and inject meta tags
-    pwaName: '',                           // maps to manifest "name" — branded app name
-    pwaShortName: '',                      // maps to manifest "short_name" (≤12 chars)
-    pwaDescription: '',                    // maps to manifest "description"
-    pwaThemeColor: '',                     // <meta name="theme-color"> + manifest theme_color
-    pwaBackgroundColor: '',                // manifest background_color (splash background)
+    platform: MOBILE_APP_PLATFORM.NONE, // deployment model for this tenant
+    pwaEnabled: false, // serve /manifest.webmanifest and inject meta tags
+    pwaName: '', // maps to manifest "name" — branded app name
+    pwaShortName: '', // maps to manifest "short_name" (≤12 chars)
+    pwaDescription: '', // maps to manifest "description"
+    pwaThemeColor: '', // <meta name="theme-color"> + manifest theme_color
+    pwaBackgroundColor: '', // manifest background_color (splash background)
     pwaDisplayMode: PWA_DISPLAY_MODE.STANDALONE,
     pwaOrientation: PWA_ORIENTATION.ANY,
-    pwaStartUrl: '/',                      // manifest start_url
-    pwaScope: '/',                         // manifest scope
+    pwaStartUrl: '/', // manifest start_url
+    pwaScope: '/', // manifest scope
     // Icon / splash assets (partner CDN URLs — do not embed vendor logos)
-    pwaIconUrl192: '',                     // 192×192 PNG app icon URL
-    pwaIconUrl512: '',                     // 512×512 PNG maskable app icon URL
-    pwaSplashScreenUrl: '',                // Apple splash screen image URL
+    pwaIconUrl192: '', // 192×192 PNG app icon URL
+    pwaIconUrl512: '', // 512×512 PNG maskable app icon URL
+    pwaSplashScreenUrl: '', // Apple splash screen image URL
     // Apple-specific PWA meta tags
-    appleWebAppTitle: '',                  // apple-mobile-web-app-title (default: pwaName)
-    appleWebAppStatusBarStyle: 'default',  // 'default' | 'black' | 'black-translucent'
-    appleWebAppCapable: false,             // apple-mobile-web-app-capable
+    appleWebAppTitle: '', // apple-mobile-web-app-title (default: pwaName)
+    appleWebAppStatusBarStyle: 'default', // 'default' | 'black' | 'black-translucent'
+    appleWebAppCapable: false, // apple-mobile-web-app-capable
     // Push notification branding (vendor-neutral sender identity)
-    pushSenderName: '',                    // Notification sender name shown to device OS
-    pushIconUrl: '',                       // Notification icon (overrides branding.logoUrl)
-    pushBadgeUrl: '',                      // Monochrome badge icon for Android
-    pushVapidPublicKey: '',                // VAPID public key (stored as Wrangler secret name)
+    pushSenderName: '', // Notification sender name shown to device OS
+    pushIconUrl: '', // Notification icon (overrides branding.logoUrl)
+    pushBadgeUrl: '', // Monochrome badge icon for Android
+    pushVapidPublicKey: '', // VAPID public key (stored as Wrangler secret name)
     // Native / cross-platform app store identity
-    appStoreId: '',                        // Apple App Store app ID (numeric)
-    playStoreId: '',                       // Google Play package name (e.g. 'com.acme.app')
-    appStoreName: '',                      // Display name in app store listings
-    appStoreDeveloper: '',                 // Developer account name (partner's own account)
-    appStoreIconUrl: '',                   // App store icon (partner CDN — not vendor CDN)
+    appStoreId: '', // Apple App Store app ID (numeric)
+    playStoreId: '', // Google Play package name (e.g. 'com.acme.app')
+    appStoreName: '', // Display name in app store listings
+    appStoreDeveloper: '', // Developer account name (partner's own account)
+    appStoreIconUrl: '', // App store icon (partner CDN — not vendor CDN)
     notes: '',
   },
 
@@ -556,11 +556,11 @@ export const customerConfigDefaults = Object.freeze({
   // partner-visible incident reporting config. Never reference vendor
   // infrastructure in statusPageUrl / incidentReportingUrl.
   operations: {
-    environment: 'production',     // 'production' | 'sandbox'
-    slaUptimeTarget: 99.9,         // SLA uptime % commitment (e.g. 99.9 = 99.9%)
-    slaResponseTimeMs: 5000,       // Response-time SLA target (ms)
-    maintenanceWindowCron: '',     // e.g. '0 3 * * 0' (Sunday 03:00 UTC)
-    alertEmail: '',                // Ops alert email for SLA breach notifications
+    environment: 'production', // 'production' | 'sandbox'
+    slaUptimeTarget: 99.9, // SLA uptime % commitment (e.g. 99.9 = 99.9%)
+    slaResponseTimeMs: 5000, // Response-time SLA target (ms)
+    maintenanceWindowCron: '', // e.g. '0 3 * * 0' (Sunday 03:00 UTC)
+    alertEmail: '', // Ops alert email for SLA breach notifications
   },
 
   // ── Compliance & Data Residency ────────────────────────────────────
@@ -570,23 +570,23 @@ export const customerConfigDefaults = Object.freeze({
   compliance: {
     // Data residency
     dataResidencyRegion: DATA_RESIDENCY_REGION.GLOBAL, // elected storage/processing region
-    dataResidencyEnforced: false,  // whether infra has confirmed enforcement
-    dataResidencyNotes: '',        // operator notes for contractual confirmations
+    dataResidencyEnforced: false, // whether infra has confirmed enforcement
+    dataResidencyNotes: '', // operator notes for contractual confirmations
     // DPA & legal
-    dpaUrl: '',                    // partner-branded DPA URL presented to end clients
-    dpaVersion: '',                // e.g. '2026-01'
-    dpaAcceptedAt: '',             // ISO timestamp when partner last accepted upstream DPA
-    privacyPolicyUrl: '',          // override for partner's end-client privacy policy URL
+    dpaUrl: '', // partner-branded DPA URL presented to end clients
+    dpaVersion: '', // e.g. '2026-01'
+    dpaAcceptedAt: '', // ISO timestamp when partner last accepted upstream DPA
+    privacyPolicyUrl: '', // override for partner's end-client privacy policy URL
     // Audit log export
-    auditLogRetentionDays: 90,     // how long config/admin audit entries are retained
-    auditLogExportEnabled: false,  // whether /api/compliance/audit-export is active
-    auditLogSiemFormat: 'jsonl',   // 'jsonl' | 'cef' — CEF = ArcSight/Splunk compatible
-    auditLogWebhookUrl: '',        // push audit events to partner SIEM endpoint
+    auditLogRetentionDays: 90, // how long config/admin audit entries are retained
+    auditLogExportEnabled: false, // whether /api/compliance/audit-export is active
+    auditLogSiemFormat: 'jsonl', // 'jsonl' | 'cef' — CEF = ArcSight/Splunk compatible
+    auditLogWebhookUrl: '', // push audit events to partner SIEM endpoint
     // Security posture evidence (shared under NDA for partner sales)
-    securityPostureUrl: '',        // partner-branded security overview / trust page URL
-    penTestReportUrl: '',          // URL to latest pen test summary (gated, NDA-protected)
-    soc2ReportUrl: '',             // SOC 2 Type II report URL for partner access
-    certificationNotes: '',        // ISO 27001 cert status, scope notes, NDA conditions
+    securityPostureUrl: '', // partner-branded security overview / trust page URL
+    penTestReportUrl: '', // URL to latest pen test summary (gated, NDA-protected)
+    soc2ReportUrl: '', // SOC 2 Type II report URL for partner access
+    certificationNotes: '', // ISO 27001 cert status, scope notes, NDA conditions
     // Incident comms
     incidentNotificationEmail: '', // who receives DPA breach / compliance incident notices
     notes: '',
@@ -598,20 +598,20 @@ export const customerConfigDefaults = Object.freeze({
   // Operators set these to enforce different caps for different client tiers.
   quotas: {
     // API rate limits (per IP per window, overrides global tier when > 0)
-    apiRequestsPerMinute: 0,       // /api/* — global default: 60
-    oauthRequestsPerMinute: 0,     // /api/oauth/* — global default: 30
-    billingRequestsPerMinute: 0,   // /my/billing/* — global default: 10
-    triggerRequestsPerMinute: 0,   // /trigger — global default: 5
-    auditRequestsPerHour: 0,       // /audit — global default: 10
+    apiRequestsPerMinute: 0, // /api/* — global default: 60
+    oauthRequestsPerMinute: 0, // /api/oauth/* — global default: 30
+    billingRequestsPerMinute: 0, // /my/billing/* — global default: 10
+    triggerRequestsPerMinute: 0, // /trigger — global default: 5
+    auditRequestsPerHour: 0, // /audit — global default: 10
 
     // Monthly usage caps (0 = unlimited / platform default)
-    monthlyAiCalls: 0,             // AI analysis calls per calendar month
-    monthlyTokens: 0,              // AI tokens consumed per calendar month
-    monthlyExtractionRuns: 0,      // Pipeline extraction runs per month
-    monthlyUrlInspections: 0,      // GSC URL inspection budget per month
+    monthlyAiCalls: 0, // AI analysis calls per calendar month
+    monthlyTokens: 0, // AI tokens consumed per calendar month
+    monthlyExtractionRuns: 0, // Pipeline extraction runs per month
+    monthlyUrlInspections: 0, // GSC URL inspection budget per month
 
     // Per-request limits
-    contentAuditMaxPages: 0,       // Max pages per content audit run (0 = pipeline default)
+    contentAuditMaxPages: 0, // Max pages per content audit run (0 = pipeline default)
   },
 });
 

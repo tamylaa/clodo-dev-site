@@ -56,7 +56,12 @@ export function rankPriorities(
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
     // Skip completed/dismissed insights (they appear separately in progress UI)
-    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
+    if (
+      status === 'completed' ||
+      status === 'verified' ||
+      status === 'dismissed' ||
+      status === 'expired'
+    ) {
       continue;
     }
 
@@ -89,8 +94,7 @@ export function rankPriorities(
     );
 
     // Unified priority score formula with mode-aware capability modifier
-    const score =
-      legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
+    const score = legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
 
     scored.push({
       type: 'insight',
@@ -129,102 +133,109 @@ export function rankPriorities(
     });
   }
 
-  // Score AI recommendations
-  for (const rec of aiRecs) {
-    const status = recStatusMap.get(rec.id)?.status || 'generated';
-    // Skip completed/dismissed
-    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
-      continue;
+  // Score AI recommendations (defensive check for null/undefined)
+  if (Array.isArray(aiRecs)) {
+    for (const rec of aiRecs) {
+      const status = recStatusMap.get(rec.id)?.status || 'generated';
+      // Skip completed/dismissed
+      if (
+        status === 'completed' ||
+        status === 'verified' ||
+        status === 'dismissed' ||
+        status === 'expired'
+      ) {
+        continue;
+      }
+
+      // Extract components for unified scoring
+      const rawClicks = extractEstimatedClicks(rec);
+      const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
+      const easeScore = calculateEaseScore(rec);
+      const confidenceScore = calculateConfidenceScore(rec, status);
+      const effort = rec.complexity || 'medium';
+      const capabilityScores = _resolveCapabilityScores(
+        rec,
+        estimatedClicks,
+        easeScore,
+        confidenceScore
+      );
+      const modeWeightedCapabilityScore = _weightedCapabilityScore(capabilityScores, modeProfile);
+      const modeGates = _computeModeGates({
+        confidenceScore,
+        effort,
+        reversibility: rec.reversibility,
+        modeProfile,
+      });
+      const legacyScore = estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25;
+      const capabilityMultiplier = 0.75 + (modeWeightedCapabilityScore / 100) * 0.5;
+
+      // Outcome-feedback multiplier
+      const outcomeMultiplier = _outcomeMultiplier(rec.category, outcomeScores);
+
+      // Unified priority score formula with mode-aware capability modifier
+      const score = legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
+
+      const derivedActions = _deriveRecommendationActions(rec);
+      const affectedPages = Array.isArray(rec.affectedPages)
+        ? rec.affectedPages
+        : Array.isArray(rec.context?.affectedPages)
+          ? rec.context.affectedPages
+          : [];
+      const fallbackPage = rec.page || rec.url || rec.context?.page || rec.context?.url || null;
+      const pageUrls = affectedPages.length > 0 ? affectedPages : fallbackPage ? [fallbackPage] : [];
+      const expectedOutcome = _deriveExpectedOutcome(rec);
+
+      scored.push({
+        type: 'ai',
+        id: rec.id,
+        title: (rec.title && rec.title.trim()) || `AI Recommendation: ${rec.id}`,
+        why: rec.explanation || rec.rationale,
+        severity: rec.priority, // Will be reassigned based on score percentiles
+        score,
+        legacyScore,
+        estimatedImpact: estimatedClicks,
+        effort,
+        effortTime:
+          rec.timeToImplement ||
+          (rec.complexity === 'low'
+            ? '15-30 min'
+            : rec.complexity === 'high'
+              ? '1-2 hours'
+              : '30-60 min'),
+        pageCount: pageUrls.length,
+        pageDetails: pageUrls.map((url) => ({
+          url,
+          path: String(url || '').replace(/^https?:\/\/[^/]+/, '') || '/',
+          whatToDo: derivedActions,
+          problem: rec.title,
+        })),
+        status,
+        actions: derivedActions,
+        evidence:
+          rec.evidence ||
+          rec.rationaleEvidence ||
+          (rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : ''),
+        // Preserve AI-specific metadata
+        keywordIntent: rec.keywordIntent || null,
+        category: rec.category || null,
+        businessValueScore: rec.businessValueScore || null,
+        expectedOutcome,
+        implementationSteps: rec.implementation_steps || null,
+        projectedImpact: rec.projectedImpact || null,
+        affectedKeywords: rec.affectedKeywords || [],
+        confidence: rec.projectedImpact?.confidence
+          ? Math.round(rec.projectedImpact.confidence * 100) + '%'
+          : null,
+        reversibility: rec.reversibility || null,
+        capabilityScores,
+        modeWeightedCapabilityScore: Math.round(modeWeightedCapabilityScore),
+        operatingMode: modeContext.mode,
+        modeRationale: modeContext.rationale,
+        modeGate: modeGates.gate,
+        dataSource: rec.dataSource || 'ai-engine',
+      });
     }
-
-    // Extract components for unified scoring
-    const rawClicks = extractEstimatedClicks(rec);
-    const estimatedClicks = Math.min(rawClicks, impactCeiling); // Clamp to plausible ceiling
-    const easeScore = calculateEaseScore(rec);
-    const confidenceScore = calculateConfidenceScore(rec, status);
-    const effort = rec.complexity || 'medium';
-    const capabilityScores = _resolveCapabilityScores(rec, estimatedClicks, easeScore, confidenceScore);
-    const modeWeightedCapabilityScore = _weightedCapabilityScore(capabilityScores, modeProfile);
-    const modeGates = _computeModeGates({
-      confidenceScore,
-      effort,
-      reversibility: rec.reversibility,
-      modeProfile,
-    });
-    const legacyScore = estimatedClicks * 0.4 + easeScore * 0.35 + confidenceScore * 0.25;
-    const capabilityMultiplier = 0.75 + (modeWeightedCapabilityScore / 100) * 0.5;
-
-    // Outcome-feedback multiplier
-    const outcomeMultiplier = _outcomeMultiplier(rec.category, outcomeScores);
-
-    // Unified priority score formula with mode-aware capability modifier
-    const score =
-      legacyScore * capabilityMultiplier * modeGates.multiplier * outcomeMultiplier;
-
-    const derivedActions = _deriveRecommendationActions(rec);
-    const affectedPages = Array.isArray(rec.affectedPages)
-      ? rec.affectedPages
-      : Array.isArray(rec.context?.affectedPages)
-        ? rec.context.affectedPages
-        : [];
-    const fallbackPage = rec.page || rec.url || rec.context?.page || rec.context?.url || null;
-    const pageUrls = affectedPages.length > 0
-      ? affectedPages
-      : fallbackPage
-        ? [fallbackPage]
-        : [];
-    const expectedOutcome = _deriveExpectedOutcome(rec);
-
-    scored.push({
-      type: 'ai',
-      id: rec.id,
-      title: (rec.title && rec.title.trim()) || `AI Recommendation: ${rec.id}`,
-      why: rec.explanation || rec.rationale,
-      severity: rec.priority, // Will be reassigned based on score percentiles
-      score,
-      legacyScore,
-      estimatedImpact: estimatedClicks,
-      effort,
-      effortTime:
-        rec.timeToImplement ||
-        (rec.complexity === 'low'
-          ? '15-30 min'
-          : rec.complexity === 'high'
-            ? '1-2 hours'
-            : '30-60 min'),
-      pageCount: pageUrls.length,
-      pageDetails: pageUrls.map((url) => ({
-        url,
-        path: String(url || '').replace(/^https?:\/\/[^/]+/, '') || '/',
-        whatToDo: derivedActions,
-        problem: rec.title,
-      })),
-      status,
-      actions: derivedActions,
-      evidence:
-        rec.evidence
-        || rec.rationaleEvidence
-        || (rec.currentMetrics ? JSON.stringify(rec.currentMetrics) : ''),
-      // Preserve AI-specific metadata
-      keywordIntent: rec.keywordIntent || null,
-      category: rec.category || null,
-      businessValueScore: rec.businessValueScore || null,
-      expectedOutcome,
-      implementationSteps: rec.implementation_steps || null,
-      projectedImpact: rec.projectedImpact || null,
-      affectedKeywords: rec.affectedKeywords || [],
-      confidence: rec.projectedImpact?.confidence
-        ? Math.round(rec.projectedImpact.confidence * 100) + '%'
-        : null,
-      reversibility: rec.reversibility || null,
-      capabilityScores,
-      modeWeightedCapabilityScore: Math.round(modeWeightedCapabilityScore),
-      operatingMode: modeContext.mode,
-      modeRationale: modeContext.rationale,
-      modeGate: modeGates.gate,
-      dataSource: rec.dataSource || 'ai-engine',
-    });
-  }
+  } // End of Array.isArray(aiRecs) check
 
   // Sort by score descending
   scored.sort((a, b) => b.score - a.score);
@@ -237,7 +248,9 @@ export function rankPriorities(
 }
 
 function _resolveModeContext(modeContextInput) {
-  const explicitMode = normalizeOperatingMode(modeContextInput?.mode || modeContextInput?.operatingMode);
+  const explicitMode = normalizeOperatingMode(
+    modeContextInput?.mode || modeContextInput?.operatingMode
+  );
   const fallbackMode =
     normalizeOperatingMode(modeContextInput?.fallbackMode) || DEFAULT_OPERATING_MODE;
   const resolved = resolveOperatingModeContext({
@@ -291,7 +304,11 @@ function _resolveCapabilityScores(item, estimatedClicks, easeScore, confidenceSc
   );
 
   // Trust evidence combines computed confidence with concrete evidence presence.
-  base.trustEvidence = _clamp(base.trustEvidence + confidenceScore * 3 + (item.evidence ? 8 : 0), 0, 100);
+  base.trustEvidence = _clamp(
+    base.trustEvidence + confidenceScore * 3 + (item.evidence ? 8 : 0),
+    0,
+    100
+  );
 
   for (const key of MODE_CAPABILITY_KEYS) {
     base[key] = _clamp(base[key], 0, 100);
@@ -508,11 +525,13 @@ function _deriveRecommendationActions(rec) {
 }
 
 function _deriveExpectedOutcome(rec) {
-  return rec.expected_outcome
-    || rec.expectedOutcome
-    || rec.projectedOutcome
-    || rec.projectedImpact?.summary
-    || null;
+  return (
+    rec.expected_outcome ||
+    rec.expectedOutcome ||
+    rec.projectedOutcome ||
+    rec.projectedImpact?.summary ||
+    null
+  );
 }
 
 /**

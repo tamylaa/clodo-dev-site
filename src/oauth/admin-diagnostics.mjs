@@ -284,11 +284,8 @@ export class OAuthDiagnostics {
   async _getErrorMetrics() {
     const summary = await this.auditLogger.getSummary();
     const errorRateNum =
-      summary.totalEvents > 0
-        ? (summary.failedEvents / summary.totalEvents) * 100
-        : 0;
-    const errorRateDisplay =
-      summary.totalEvents > 0 ? errorRateNum.toFixed(2) + '%' : 'N/A';
+      summary.totalEvents > 0 ? (summary.failedEvents / summary.totalEvents) * 100 : 0;
+    const errorRateDisplay = summary.totalEvents > 0 ? errorRateNum.toFixed(2) + '%' : 'N/A';
 
     return {
       successRate: summary.successRate,

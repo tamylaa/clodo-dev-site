@@ -157,11 +157,11 @@ export const JOURNEY_EVENTS = {
   DISCONNECT: 'disconnect',
   FORGET_ME: 'forget_me',
   // Outbound cold-email funnel
-  OUTBOUND_REPORT_VIEWED: 'outbound_report_viewed',   // user opened /report/:token from email
-  OUTBOUND_CTA_CLICKED: 'outbound_cta_clicked',       // user clicked CTA → /audit?ref=or_xxx
-  OUTBOUND_CONVERTED: 'outbound_converted',           // OAuth completed, attributed to outbound ref
+  OUTBOUND_REPORT_VIEWED: 'outbound_report_viewed', // user opened /report/:token from email
+  OUTBOUND_CTA_CLICKED: 'outbound_cta_clicked', // user clicked CTA → /audit?ref=or_xxx
+  OUTBOUND_CONVERTED: 'outbound_converted', // OAuth completed, attributed to outbound ref
   // Free-audit funnel
-  LEAD_CAPTURED: 'lead_captured',                     // user submitted email at /api/audit/confirm
+  LEAD_CAPTURED: 'lead_captured', // user submitted email at /api/audit/confirm
 };
 
 /**
@@ -175,7 +175,9 @@ export const JOURNEY_EVENTS = {
  * @returns {Promise<void>}
  */
 export async function insertJourneyEvent(env, payload) {
-  if (!env?.DB) {return;}
+  if (!env?.DB) {
+    return;
+  }
   try {
     await env.DB.prepare(
       `INSERT INTO journey_events (id, visitor_id, email, event, token, domain, created_at)

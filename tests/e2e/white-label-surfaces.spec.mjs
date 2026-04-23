@@ -109,6 +109,7 @@ test.describe('White-label surfaces', () => {
             billingResellerSummary: {
                 portal: {
                     mode: 'external',
+                    ready: true,
                     whiteLabeled: true,
                     partnerPortalUrl: 'https://billing.clientbrand.com',
                     partnerSupportEmail: 'billing@clientbrand.com',

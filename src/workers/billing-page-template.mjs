@@ -44,7 +44,9 @@ function buildPartnerBillingNotice(summary = {}, { isPublic = false, currencySym
   const partnerPricing = summary?.partnerPricing || {};
   const partnerPricingPolicy = partnerPricing?.policy || {};
   const partnerInvoicePreview = partnerPricing?.invoicePreview || {};
-  const riskFlags = Array.isArray(summary?.riskFlags) ? summary.riskFlags.filter(Boolean).slice(0, 2) : [];
+  const riskFlags = Array.isArray(summary?.riskFlags)
+    ? summary.riskFlags.filter(Boolean).slice(0, 2)
+    : [];
 
   const hasPartnerBillingContext =
     Boolean(portal.partnerPortalUrl) ||
@@ -80,11 +82,14 @@ function buildPartnerBillingNotice(summary = {}, { isPublic = false, currencySym
   const quoteSummaryHtml = quoteLineItems.length
     ? `<div class="partner-pricing-estimate">
       Estimated ${esc(partnerPricingPolicy?.billingCycleLabel || 'billing cycle')} subtotal: <strong>${esc(
-      formatMoneyFromCents(partnerInvoicePreview.subtotalCents || 0, currencySymbol)
-    )}</strong>
+        formatMoneyFromCents(partnerInvoicePreview.subtotalCents || 0, currencySymbol)
+      )}</strong>
     </div>
     <ul class="partner-pricing-lines">${quoteLineItems
-      .map((lineItem) => `<li>${esc(lineItem.label || 'Line item')} - ${esc(formatMoneyFromCents(lineItem.totalCents || 0, currencySymbol))}</li>`)
+      .map(
+        (lineItem) =>
+          `<li>${esc(lineItem.label || 'Line item')} - ${esc(formatMoneyFromCents(lineItem.totalCents || 0, currencySymbol))}</li>`
+      )
       .join('')}</ul>`
     : '';
 
@@ -95,16 +100,17 @@ function buildPartnerBillingNotice(summary = {}, { isPublic = false, currencySym
 
   const portalReadinessHtml =
     portal.mode === 'external' && !portal.ready
-      ? `<div class="partner-billing-warning">Portal configuration incomplete.${portal.partnerSupportEmail
-        ? ` Contact <a href="mailto:${esc(portal.partnerSupportEmail)}">${esc(portal.partnerSupportEmail)}</a>.`
-        : ''
-      }</div>`
+      ? `<div class="partner-billing-warning">Portal configuration incomplete.${
+          portal.partnerSupportEmail
+            ? ` Contact <a href="mailto:${esc(portal.partnerSupportEmail)}">${esc(portal.partnerSupportEmail)}</a>.`
+            : ''
+        }</div>`
       : '';
 
   const riskHtml = riskFlags.length
     ? `<ul class="partner-billing-risks">${riskFlags
-      .map((risk) => `<li>${esc(risk)}</li>`)
-      .join('')}</ul>`
+        .map((risk) => `<li>${esc(risk)}</li>`)
+        .join('')}</ul>`
     : '';
 
   return `
@@ -283,13 +289,15 @@ function buildBillingPage({
          <div class="card-per-mo tier-period-label" data-tier="${tierId}">billed monthly</div>`;
 
     const features = tierFeatures[tierId] || [];
-    const featureListHtml = features.map((f) => {
-      // "Everything in X, plus:" lines rendered as a tier-inheritance label, not a checkmark bullet
-      if (f.startsWith('Everything in ')) {
-        return `<li class="tier-inherit">${esc(f)}</li>`;
-      }
-      return `<li>${esc(f)}</li>`;
-    }).join('');
+    const featureListHtml = features
+      .map((f) => {
+        // "Everything in X, plus:" lines rendered as a tier-inheritance label, not a checkmark bullet
+        if (f.startsWith('Everything in ')) {
+          return `<li class="tier-inherit">${esc(f)}</li>`;
+        }
+        return `<li>${esc(f)}</li>`;
+      })
+      .join('');
 
     return `
     <div class="tier-card${isPopular ? ' popular' : ''}${isBest ? ' best' : ''}${isFree ? ' free-tier' : ''}" data-tier="${tierId}" ${isFree ? '' : `onclick="selectTier('${tierId}')"`}>
@@ -599,13 +607,14 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
 <header class="topbar">
   <div class="topbar-left"><span class="logo">&#x25C9;</span><span class="logo-text">${esc(brand.productName)}</span></div>
   <nav class="topbar-nav">
-    ${isPublic
-      ? `
+    ${
+      isPublic
+        ? `
     <a href="${workerUrl}/">Home</a>
     <a href="${workerUrl}/cockpit">Demo</a>
     <a href="${workerUrl}/pricing" class="active">Pricing</a>
     `
-      : `
+        : `
     <a href="${workerUrl}/my${sp}">Cockpit</a>
     <a href="${workerUrl}/my/settings${sp}">Settings</a>
     <a href="${workerUrl}${NAV_ITEMS.billing.path}${sp}" class="active">${NAV_ITEMS.billing.label}</a>
@@ -667,14 +676,15 @@ h1{font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
   </details>
 
   <!-- ═══ COUPON ═══ -->
-  ${isPublic
+  ${
+    isPublic
       ? ''
       : `<div class="coupon-row">
     <input class="coupon-input" id="coupon-input" type="text" placeholder="Have a coupon code?" maxlength="20">
     <button class="btn btn-outline" onclick="applyCoupon()">Apply</button>
   </div>
   <div id="coupon-result"></div>`
-    }
+  }
 
   <!-- ═══ PAY ═══ -->
   <div class="section-title" id="pay-section">&#x1F4B3; ${isPublic ? 'Get Started' : 'Pay with'}</div>
@@ -805,7 +815,8 @@ async function applyCoupon() {
 
 async function pay() {
   if (!state.purchaseType) return;
-  ${isPublic
+  ${
+    isPublic
       ? `
   // Public mode: redirect to sign-up, preserving selected plan in URL
   var params = new URLSearchParams();
@@ -816,7 +827,7 @@ async function pay() {
   return;
   `
       : ''
-    }
+  }
   var gateway = document.querySelector('input[name=gateway]:checked')?.value || 'razorpay';
   var overlay = document.getElementById('overlay');
   overlay.classList.add('show');

@@ -189,7 +189,6 @@ beforeEach(async () => {
         aiEngineStatus: data.aiEngineStatus || null,
         contentRewrites: data.contentRewrites || null,
         aiForecasts: data.aiForecasts || null,
-        wowDeltas: data.wowDeltas || null,
         intentAnalysis: data.intentAnalysis || null,
         serpAnalysis: data.serpAnalysis || null,
         indexingResults: data.indexingResults || null,

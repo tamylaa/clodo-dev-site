@@ -23,8 +23,8 @@
 // ── Constants ────────────────────────────────────────────────────────────────
 
 export const WEBHOOK_STATUS = Object.freeze({
-    ACTIVE: 'active',
-    PAUSED: 'paused',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
 });
 
 export const MAX_SUBSCRIPTIONS_PER_TENANT = 20;
@@ -38,15 +38,15 @@ const RETRYABLE_STATUS_CODES = Object.freeze([408, 425, 429, 500, 502, 503, 504]
 // ── Key Helpers ──────────────────────────────────────────────────────────────
 
 function subKey(tenantId, subId) {
-    return `webhook:sub:${tenantId}:${subId}`;
+  return `webhook:sub:${tenantId}:${subId}`;
 }
 
 function subListKey(tenantId) {
-    return `webhook:subs:${tenantId}`;
+  return `webhook:subs:${tenantId}`;
 }
 
 function logKey(subId, eventId) {
-    return `webhook:log:${subId}:${eventId}`;
+  return `webhook:log:${subId}:${eventId}`;
 }
 
 // ── Crypto Helpers ───────────────────────────────────────────────────────────
@@ -58,11 +58,11 @@ function logKey(subId, eventId) {
  * @returns {Promise<string>}
  */
 async function generateSecret() {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -71,11 +71,11 @@ async function generateSecret() {
  * @returns {string}
  */
 function generateSubId() {
-    const bytes = new Uint8Array(12);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -86,18 +86,18 @@ function generateSubId() {
  * @returns {Promise<string>} hex signature
  */
 export async function signWebhookPayload(secret, body) {
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
-        'raw',
-        enc.encode(secret),
-        { name: 'HMAC', hash: 'SHA-256' },
-        false,
-        ['sign']
-    );
-    const sigBuffer = await crypto.subtle.sign('HMAC', keyMaterial, enc.encode(body));
-    return Array.from(new Uint8Array(sigBuffer))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuffer = await crypto.subtle.sign('HMAC', keyMaterial, enc.encode(body));
+  return Array.from(new Uint8Array(sigBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 // ── Subscription CRUD ────────────────────────────────────────────────────────
@@ -110,34 +110,34 @@ export async function signWebhookPayload(secret, body) {
  * @returns {Promise<object[]>} Array of subscription objects (secret omitted)
  */
 export async function listWebhookSubscriptions(kv, tenantId) {
-    const listRaw = await kv.get(subListKey(tenantId));
-    if (!listRaw) {
-        return [];
-    }
-    let ids;
-    try {
-        ids = JSON.parse(listRaw);
-    } catch {
-        return [];
-    }
-    if (!Array.isArray(ids) || ids.length === 0) {
-        return [];
-    }
-    const entries = await Promise.all(
-        ids.map(async (id) => {
-            const raw = await kv.get(subKey(tenantId, id));
-            if (!raw) return null;
-            try {
-                const sub = JSON.parse(raw);
-                // Never return the secret after creation
-                const { secret: _omit, ...safe } = sub;
-                return safe;
-            } catch {
-                return null;
-            }
-        })
-    );
-    return entries.filter(Boolean);
+  const listRaw = await kv.get(subListKey(tenantId));
+  if (!listRaw) {
+    return [];
+  }
+  let ids;
+  try {
+    ids = JSON.parse(listRaw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return [];
+  }
+  const entries = await Promise.all(
+    ids.map(async (id) => {
+      const raw = await kv.get(subKey(tenantId, id));
+      if (!raw) return null;
+      try {
+        const sub = JSON.parse(raw);
+        // Never return the secret after creation
+        const { secret: _omit, ...safe } = sub;
+        return safe;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return entries.filter(Boolean);
 }
 
 /**
@@ -150,55 +150,58 @@ export async function listWebhookSubscriptions(kv, tenantId) {
  *   `secret` is the HMAC signing secret — shown once on creation.
  */
 export async function createWebhookSubscription(kv, tenantId, input) {
-    // Guard: max subscriptions
-    const existing = await listWebhookSubscriptions(kv, tenantId);
-    if (existing.length >= MAX_SUBSCRIPTIONS_PER_TENANT) {
-        throw Object.assign(new Error('Maximum number of webhook subscriptions reached.'), {
-            code: 'QUOTA_EXCEEDED',
-            status: 429,
-        });
-    }
+  // Guard: max subscriptions
+  const existing = await listWebhookSubscriptions(kv, tenantId);
+  if (existing.length >= MAX_SUBSCRIPTIONS_PER_TENANT) {
+    throw Object.assign(new Error('Maximum number of webhook subscriptions reached.'), {
+      code: 'QUOTA_EXCEEDED',
+      status: 429,
+    });
+  }
 
-    // Validate URL
-    const url = String(input.url || '').trim();
-    if (!/^https:\/\/.+/.test(url)) {
-        throw Object.assign(new Error('Webhook URL must be an HTTPS endpoint.'), {
-            code: 'INVALID_URL',
-            status: 400,
-        });
-    }
+  // Validate URL
+  const url = String(input.url || '').trim();
+  if (!/^https:\/\/.+/.test(url)) {
+    throw Object.assign(new Error('Webhook URL must be an HTTPS endpoint.'), {
+      code: 'INVALID_URL',
+      status: 400,
+    });
+  }
 
-    // Validate events filter
-    const events = Array.isArray(input.events) && input.events.length > 0
-        ? input.events.filter((e) => typeof e === 'string' && e.trim()).map((e) => e.trim())
-        : ['*'];
+  // Validate events filter
+  const events =
+    Array.isArray(input.events) && input.events.length > 0
+      ? input.events.filter((e) => typeof e === 'string' && e.trim()).map((e) => e.trim())
+      : ['*'];
 
-    const id = generateSubId();
-    const secret = await generateSecret();
-    const now = new Date().toISOString();
+  const id = generateSubId();
+  const secret = await generateSecret();
+  const now = new Date().toISOString();
 
-    const sub = {
-        id,
-        tenantId,
-        url,
-        events,
-        description: String(input.description || '').trim().slice(0, 200),
-        status: WEBHOOK_STATUS.ACTIVE,
-        createdAt: now,
-        updatedAt: now,
-        secret,
-    };
+  const sub = {
+    id,
+    tenantId,
+    url,
+    events,
+    description: String(input.description || '')
+      .trim()
+      .slice(0, 200),
+    status: WEBHOOK_STATUS.ACTIVE,
+    createdAt: now,
+    updatedAt: now,
+    secret,
+  };
 
-    await kv.put(subKey(tenantId, id), JSON.stringify(sub));
+  await kv.put(subKey(tenantId, id), JSON.stringify(sub));
 
-    // Update the subscription list
-    const listRaw = await kv.get(subListKey(tenantId));
-    const ids = listRaw ? JSON.parse(listRaw) : [];
-    ids.push(id);
-    await kv.put(subListKey(tenantId), JSON.stringify(ids));
+  // Update the subscription list
+  const listRaw = await kv.get(subListKey(tenantId));
+  const ids = listRaw ? JSON.parse(listRaw) : [];
+  ids.push(id);
+  await kv.put(subListKey(tenantId), JSON.stringify(ids));
 
-    const { secret: returnedSecret, ...safeSubForList } = sub;
-    return { subscription: safeSubForList, secret: returnedSecret };
+  const { secret: returnedSecret, ...safeSubForList } = sub;
+  return { subscription: safeSubForList, secret: returnedSecret };
 }
 
 /**
@@ -211,39 +214,39 @@ export async function createWebhookSubscription(kv, tenantId, input) {
  * @returns {Promise<object>} Updated subscription (no secret)
  */
 export async function updateWebhookSubscription(kv, tenantId, subId, patch) {
-    const raw = await kv.get(subKey(tenantId, subId));
-    if (!raw) {
-        throw Object.assign(new Error('Webhook subscription not found.'), {
-            code: 'NOT_FOUND',
-            status: 404,
-        });
-    }
-    const sub = JSON.parse(raw);
+  const raw = await kv.get(subKey(tenantId, subId));
+  if (!raw) {
+    throw Object.assign(new Error('Webhook subscription not found.'), {
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+  }
+  const sub = JSON.parse(raw);
 
-    if (patch.url !== undefined) {
-        const url = String(patch.url).trim();
-        if (!/^https:\/\/.+/.test(url)) {
-            throw Object.assign(new Error('Webhook URL must be an HTTPS endpoint.'), {
-                code: 'INVALID_URL',
-                status: 400,
-            });
-        }
-        sub.url = url;
+  if (patch.url !== undefined) {
+    const url = String(patch.url).trim();
+    if (!/^https:\/\/.+/.test(url)) {
+      throw Object.assign(new Error('Webhook URL must be an HTTPS endpoint.'), {
+        code: 'INVALID_URL',
+        status: 400,
+      });
     }
-    if (Array.isArray(patch.events) && patch.events.length > 0) {
-        sub.events = patch.events.filter((e) => typeof e === 'string' && e.trim()).map((e) => e.trim());
-    }
-    if (patch.description !== undefined) {
-        sub.description = String(patch.description).trim().slice(0, 200);
-    }
-    if (patch.status === WEBHOOK_STATUS.PAUSED || patch.status === WEBHOOK_STATUS.ACTIVE) {
-        sub.status = patch.status;
-    }
-    sub.updatedAt = new Date().toISOString();
+    sub.url = url;
+  }
+  if (Array.isArray(patch.events) && patch.events.length > 0) {
+    sub.events = patch.events.filter((e) => typeof e === 'string' && e.trim()).map((e) => e.trim());
+  }
+  if (patch.description !== undefined) {
+    sub.description = String(patch.description).trim().slice(0, 200);
+  }
+  if (patch.status === WEBHOOK_STATUS.PAUSED || patch.status === WEBHOOK_STATUS.ACTIVE) {
+    sub.status = patch.status;
+  }
+  sub.updatedAt = new Date().toISOString();
 
-    await kv.put(subKey(tenantId, sub.id), JSON.stringify(sub));
-    const { secret: _omit, ...safe } = sub;
-    return safe;
+  await kv.put(subKey(tenantId, sub.id), JSON.stringify(sub));
+  const { secret: _omit, ...safe } = sub;
+  return safe;
 }
 
 /**
@@ -255,39 +258,39 @@ export async function updateWebhookSubscription(kv, tenantId, subId, patch) {
  * @returns {Promise<void>}
  */
 export async function deleteWebhookSubscription(kv, tenantId, subId) {
-    const raw = await kv.get(subKey(tenantId, subId));
-    if (!raw) {
-        throw Object.assign(new Error('Webhook subscription not found.'), {
-            code: 'NOT_FOUND',
-            status: 404,
-        });
-    }
-    await kv.delete(subKey(tenantId, subId));
+  const raw = await kv.get(subKey(tenantId, subId));
+  if (!raw) {
+    throw Object.assign(new Error('Webhook subscription not found.'), {
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+  }
+  await kv.delete(subKey(tenantId, subId));
 
-    const listRaw = await kv.get(subListKey(tenantId));
-    if (listRaw) {
-        const ids = JSON.parse(listRaw).filter((id) => id !== subId);
-        await kv.put(subListKey(tenantId), JSON.stringify(ids));
-    }
+  const listRaw = await kv.get(subListKey(tenantId));
+  if (listRaw) {
+    const ids = JSON.parse(listRaw).filter((id) => id !== subId);
+    await kv.put(subListKey(tenantId), JSON.stringify(ids));
+  }
 }
 
 // ── Event Name Mapping ───────────────────────────────────────────────────────
 
 /** Canonical → partner-safe event name map (mirrors communications.mjs) */
 const PARTNER_SAFE_EVENT_MAP = Object.freeze({
-    'outbound.email_sent': 'message.sent',
-    'outbound.email_opened': 'message.opened',
-    'outbound.email_clicked': 'message.clicked',
-    'outbound.email_replied': 'message.replied',
-    'outbound.email_bounced': 'message.bounced',
-    'outbound.email_complained': 'message.complained',
-    'outbound.unsubscribed': 'message.unsubscribed',
-    'digest.sent': 'digest.sent',
-    'trial.expiring': 'trial.expiring',
-    'user.signup': 'account.created',
-    'user.converted': 'account.converted',
-    'plan.upgraded': 'billing.plan_upgraded',
-    'plan.downgraded': 'billing.plan_downgraded',
+  'outbound.email_sent': 'message.sent',
+  'outbound.email_opened': 'message.opened',
+  'outbound.email_clicked': 'message.clicked',
+  'outbound.email_replied': 'message.replied',
+  'outbound.email_bounced': 'message.bounced',
+  'outbound.email_complained': 'message.complained',
+  'outbound.unsubscribed': 'message.unsubscribed',
+  'digest.sent': 'digest.sent',
+  'trial.expiring': 'trial.expiring',
+  'user.signup': 'account.created',
+  'user.converted': 'account.converted',
+  'plan.upgraded': 'billing.plan_upgraded',
+  'plan.downgraded': 'billing.plan_downgraded',
 });
 
 /**
@@ -299,15 +302,16 @@ const PARTNER_SAFE_EVENT_MAP = Object.freeze({
  * @returns {string}
  */
 export function resolveOutboundEventName(canonicalEvent, webhookCommunicationsConfig = {}) {
-    const mode = webhookCommunicationsConfig.eventNameMode ?? 'partner_safe';
-    const namespace = String(webhookCommunicationsConfig.eventNamespace ?? 'partner').trim() || 'partner';
+  const mode = webhookCommunicationsConfig.eventNameMode ?? 'partner_safe';
+  const namespace =
+    String(webhookCommunicationsConfig.eventNamespace ?? 'partner').trim() || 'partner';
 
-    if (mode !== 'partner_safe') {
-        return canonicalEvent;
-    }
+  if (mode !== 'partner_safe') {
+    return canonicalEvent;
+  }
 
-    const mapped = PARTNER_SAFE_EVENT_MAP[canonicalEvent] ?? canonicalEvent;
-    return `${namespace}.${mapped}`;
+  const mapped = PARTNER_SAFE_EVENT_MAP[canonicalEvent] ?? canonicalEvent;
+  return `${namespace}.${mapped}`;
 }
 
 /**
@@ -321,28 +325,28 @@ export function resolveOutboundEventName(canonicalEvent, webhookCommunicationsCo
  * @returns {object}
  */
 export function buildWebhookPayload(eventName, data, webhookCommunicationsConfig = {}, deliveryId) {
-    const hideVendor = webhookCommunicationsConfig.hideVendorMetadata !== false;
-    const senderName = String(webhookCommunicationsConfig.publicSenderName ?? '').trim();
-    const baseUrl = String(webhookCommunicationsConfig.publicBaseUrl ?? '').trim();
+  const hideVendor = webhookCommunicationsConfig.hideVendorMetadata !== false;
+  const senderName = String(webhookCommunicationsConfig.publicSenderName ?? '').trim();
+  const baseUrl = String(webhookCommunicationsConfig.publicBaseUrl ?? '').trim();
 
-    const payload = {
-        id: deliveryId,
-        event: eventName,
-        timestamp: new Date().toISOString(),
-        data: sanitizeWebhookPayload(data),
-    };
+  const payload = {
+    id: deliveryId,
+    event: eventName,
+    timestamp: new Date().toISOString(),
+    data: sanitizeWebhookPayload(data),
+  };
 
-    if (!hideVendor) {
-        payload._source = 'visibility-analytics';
-    }
-    if (senderName) {
-        payload.sender = senderName;
-    }
-    if (baseUrl) {
-        payload.origin = baseUrl;
-    }
+  if (!hideVendor) {
+    payload._source = 'visibility-analytics';
+  }
+  if (senderName) {
+    payload.sender = senderName;
+  }
+  if (baseUrl) {
+    payload.origin = baseUrl;
+  }
 
-    return sanitizeWebhookPayload(payload);
+  return sanitizeWebhookPayload(payload);
 }
 
 /**
@@ -352,56 +356,56 @@ export function buildWebhookPayload(eventName, data, webhookCommunicationsConfig
  * @returns {object}
  */
 export function sanitizeWebhookPayload(payload) {
-    const MAX_DEPTH = 8;
+  const MAX_DEPTH = 8;
 
-    function sanitizeValue(value, depth) {
-        if (depth > MAX_DEPTH) {
-            return '[truncated]';
-        }
-        if (value === null) {
-            return null;
-        }
-        if (Array.isArray(value)) {
-            return value
-                .map((entry) => sanitizeValue(entry, depth + 1))
-                .filter((entry) => entry !== undefined);
-        }
-        if (value instanceof Date) {
-            return value.toISOString();
-        }
-
-        const valueType = typeof value;
-        if (valueType === 'string') {
-            return value.length > 5_000 ? value.slice(0, 5_000) : value;
-        }
-        if (valueType === 'number') {
-            return Number.isFinite(value) ? value : null;
-        }
-        if (valueType === 'boolean') {
-            return value;
-        }
-        if (valueType === 'bigint') {
-            return value.toString();
-        }
-        if (valueType === 'object') {
-            const result = {};
-            for (const [key, nested] of Object.entries(value)) {
-                const sanitized = sanitizeValue(nested, depth + 1);
-                if (sanitized !== undefined) {
-                    result[key] = sanitized;
-                }
-            }
-            return result;
-        }
-
-        return undefined;
+  function sanitizeValue(value, depth) {
+    if (depth > MAX_DEPTH) {
+      return '[truncated]';
+    }
+    if (value === null) {
+      return null;
+    }
+    if (Array.isArray(value)) {
+      return value
+        .map((entry) => sanitizeValue(entry, depth + 1))
+        .filter((entry) => entry !== undefined);
+    }
+    if (value instanceof Date) {
+      return value.toISOString();
     }
 
-    const sanitizedRoot = sanitizeValue(payload, 0);
-    if (!sanitizedRoot || typeof sanitizedRoot !== 'object' || Array.isArray(sanitizedRoot)) {
-        return {};
+    const valueType = typeof value;
+    if (valueType === 'string') {
+      return value.length > 5_000 ? value.slice(0, 5_000) : value;
     }
-    return sanitizedRoot;
+    if (valueType === 'number') {
+      return Number.isFinite(value) ? value : null;
+    }
+    if (valueType === 'boolean') {
+      return value;
+    }
+    if (valueType === 'bigint') {
+      return value.toString();
+    }
+    if (valueType === 'object') {
+      const result = {};
+      for (const [key, nested] of Object.entries(value)) {
+        const sanitized = sanitizeValue(nested, depth + 1);
+        if (sanitized !== undefined) {
+          result[key] = sanitized;
+        }
+      }
+      return result;
+    }
+
+    return undefined;
+  }
+
+  const sanitizedRoot = sanitizeValue(payload, 0);
+  if (!sanitizedRoot || typeof sanitizedRoot !== 'object' || Array.isArray(sanitizedRoot)) {
+    return {};
+  }
+  return sanitizedRoot;
 }
 
 // ── Delivery ─────────────────────────────────────────────────────────────────
@@ -419,76 +423,74 @@ export function sanitizeWebhookPayload(payload) {
  * @returns {Promise<{ attempted: number, delivered: number }>}
  */
 export async function deliverWebhookEvent(
-    kv,
-    tenantId,
-    canonicalEvent,
-    data,
-    webhookCommunicationsConfig = {},
-    ctx = null
+  kv,
+  tenantId,
+  canonicalEvent,
+  data,
+  webhookCommunicationsConfig = {},
+  ctx = null
 ) {
-    const subscriptions = await listWebhookSubscriptions(kv, tenantId);
-    const active = subscriptions.filter((s) => s.status === WEBHOOK_STATUS.ACTIVE);
-    if (active.length === 0) {
-        return { attempted: 0, delivered: 0 };
+  const subscriptions = await listWebhookSubscriptions(kv, tenantId);
+  const active = subscriptions.filter((s) => s.status === WEBHOOK_STATUS.ACTIVE);
+  if (active.length === 0) {
+    return { attempted: 0, delivered: 0 };
+  }
+
+  const outboundEvent = resolveOutboundEventName(canonicalEvent, webhookCommunicationsConfig);
+  const deliveryId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const payload = buildWebhookPayload(outboundEvent, data, webhookCommunicationsConfig, deliveryId);
+  const body = JSON.stringify(payload);
+
+  // Filter subscriptions by event pattern
+  const matched = active.filter((s) => {
+    if (!Array.isArray(s.events) || s.events.includes('*')) return true;
+    return s.events.some((e) => e === outboundEvent || e === canonicalEvent);
+  });
+
+  if (matched.length === 0) {
+    return { attempted: 0, delivered: 0 };
+  }
+
+  // Retrieve secrets (need full subscription objects with secret)
+  const matchedWithSecrets = await Promise.all(
+    matched.map(async (s) => {
+      const raw = await kv.get(subKey(tenantId, s.id));
+      return raw ? JSON.parse(raw) : null;
+    })
+  );
+
+  let delivered = 0;
+  const deliveryWork = matchedWithSecrets.filter(Boolean).map(async (sub) => {
+    const signature = await signWebhookPayload(sub.secret, body);
+    const success = await attemptDelivery(sub.url, body, signature, deliveryId);
+    if (success) delivered++;
+
+    // Write delivery log (best-effort, non-fatal)
+    try {
+      await kv.put(
+        logKey(sub.id, deliveryId),
+        JSON.stringify({
+          subId: sub.id,
+          tenantId,
+          event: outboundEvent,
+          deliveryId,
+          timestamp: new Date().toISOString(),
+          success,
+        }),
+        { expirationTtl: DELIVERY_LOG_TTL_SECONDS }
+      );
+    } catch {
+      // log write failure is non-fatal
     }
+  });
 
-    const outboundEvent = resolveOutboundEventName(canonicalEvent, webhookCommunicationsConfig);
-    const deliveryId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-    const payload = buildWebhookPayload(outboundEvent, data, webhookCommunicationsConfig, deliveryId);
-    const body = JSON.stringify(payload);
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(Promise.allSettled(deliveryWork));
+    return { attempted: matched.length, delivered: 0 }; // background — count unavailable
+  }
 
-    // Filter subscriptions by event pattern
-    const matched = active.filter((s) => {
-        if (!Array.isArray(s.events) || s.events.includes('*')) return true;
-        return s.events.some((e) => e === outboundEvent || e === canonicalEvent);
-    });
-
-    if (matched.length === 0) {
-        return { attempted: 0, delivered: 0 };
-    }
-
-    // Retrieve secrets (need full subscription objects with secret)
-    const matchedWithSecrets = await Promise.all(
-        matched.map(async (s) => {
-            const raw = await kv.get(subKey(tenantId, s.id));
-            return raw ? JSON.parse(raw) : null;
-        })
-    );
-
-    let delivered = 0;
-    const deliveryWork = matchedWithSecrets
-        .filter(Boolean)
-        .map(async (sub) => {
-            const signature = await signWebhookPayload(sub.secret, body);
-            const success = await attemptDelivery(sub.url, body, signature, deliveryId);
-            if (success) delivered++;
-
-            // Write delivery log (best-effort, non-fatal)
-            try {
-                await kv.put(
-                    logKey(sub.id, deliveryId),
-                    JSON.stringify({
-                        subId: sub.id,
-                        tenantId,
-                        event: outboundEvent,
-                        deliveryId,
-                        timestamp: new Date().toISOString(),
-                        success,
-                    }),
-                    { expirationTtl: DELIVERY_LOG_TTL_SECONDS }
-                );
-            } catch {
-                // log write failure is non-fatal
-            }
-        });
-
-    if (ctx?.waitUntil) {
-        ctx.waitUntil(Promise.allSettled(deliveryWork));
-        return { attempted: matched.length, delivered: 0 }; // background — count unavailable
-    }
-
-    await Promise.allSettled(deliveryWork);
-    return { attempted: matched.length, delivered };
+  await Promise.allSettled(deliveryWork);
+  return { attempted: matched.length, delivered };
 }
 
 /**
@@ -501,50 +503,50 @@ export async function deliverWebhookEvent(
  * @returns {Promise<boolean>}
  */
 async function attemptDelivery(url, body, signature, deliveryId) {
-    for (let attempt = 0; attempt < MAX_DELIVERY_RETRIES; attempt++) {
-        try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-            let res;
-            try {
-                res = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Webhook-Signature': `sha256=${signature}`,
-                        'X-Webhook-Delivery': deliveryId,
-                        'User-Agent': 'VisibilityAnalytics-Webhook/1.0',
-                    },
-                    body,
-                    redirect: 'manual', // never follow redirects from untrusted endpoints
-                    signal: controller.signal,
-                });
-            } finally {
-                clearTimeout(timer);
-            }
+  for (let attempt = 0; attempt < MAX_DELIVERY_RETRIES; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Webhook-Signature': `sha256=${signature}`,
+            'X-Webhook-Delivery': deliveryId,
+            'User-Agent': 'VisibilityAnalytics-Webhook/1.0',
+          },
+          body,
+          redirect: 'manual', // never follow redirects from untrusted endpoints
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
-            if (res.status >= 200 && res.status < 300) {
-                return true;
-            }
-            if (!RETRYABLE_STATUS_CODES.includes(res.status) || attempt >= MAX_DELIVERY_RETRIES - 1) {
-                return false;
-            }
-        } catch {
-            if (attempt >= MAX_DELIVERY_RETRIES - 1) {
-                return false;
-            }
-        }
-
-        await waitForRetry(attempt);
+      if (res.status >= 200 && res.status < 300) {
+        return true;
+      }
+      if (!RETRYABLE_STATUS_CODES.includes(res.status) || attempt >= MAX_DELIVERY_RETRIES - 1) {
+        return false;
+      }
+    } catch {
+      if (attempt >= MAX_DELIVERY_RETRIES - 1) {
+        return false;
+      }
     }
 
-    return false;
+    await waitForRetry(attempt);
+  }
+
+  return false;
 }
 
 function waitForRetry(attempt) {
-    const delay = Math.min(
-        DELIVERY_MAX_BACKOFF_MS,
-        DELIVERY_INITIAL_BACKOFF_MS * Math.pow(2, Math.max(0, attempt))
-    );
-    return new Promise((resolve) => setTimeout(resolve, delay));
+  const delay = Math.min(
+    DELIVERY_MAX_BACKOFF_MS,
+    DELIVERY_INITIAL_BACKOFF_MS * Math.pow(2, Math.max(0, attempt))
+  );
+  return new Promise((resolve) => setTimeout(resolve, delay));
 }

@@ -64,10 +64,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
         apiKey: env.EMAIL_API_KEY,
         fromAddress: emailIdentity.fromAddress || contacts.email?.fromAddress || '',
         fromName: communications.email?.senderDisplayName || emailIdentity.fromName || '',
-        subject:
-          alertTemplate.subject ||
-          emailIdentity.subject ||
-          '',
+        subject: alertTemplate.subject || emailIdentity.subject || '',
         replyTo: communications.email?.replyToAddress || emailIdentity.replyTo || '',
       };
 
@@ -147,10 +144,7 @@ export async function dispatchNotifications(env, recommendations, consolidatedDa
           enabled: communications.push.enabled,
           provider: communications.push.provider,
           gatewayUrl:
-            contacts.push?.gatewayUrl ||
-            contacts.push?.endpointUrl ||
-            env.PUSH_GATEWAY_URL ||
-            '',
+            contacts.push?.gatewayUrl || contacts.push?.endpointUrl || env.PUSH_GATEWAY_URL || '',
           apiKey: contacts.push?.apiKey || env.PUSH_GATEWAY_API_KEY || '',
           appId: communications.push.mobileAppId || contacts.push?.appId || '',
         },

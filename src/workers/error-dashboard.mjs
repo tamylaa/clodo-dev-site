@@ -110,14 +110,15 @@ tr:hover{background:#1e293b}
   <button class="danger" onclick="if(confirm('Clear errors older than 7 days?'))fetch('/admin/errors/clear',{method:'POST',headers:{'Authorization':document.querySelector('[data-token]')?.dataset.token||prompt('Admin token:')}}).then(r=>r.json()).then(d=>{alert(d.message);location.reload()})">Clear Old</button>
   <span class="count">${errors.length} error${errors.length === 1 ? '' : 's'}</span>
 </div>
-${errors.length === 0
-      ? '<div class="empty">No errors recorded. System healthy.</div>'
-      : `
+${
+  errors.length === 0
+    ? '<div class="empty">No errors recorded. System healthy.</div>'
+    : `
 <table>
 <thead><tr><th>Severity</th><th>Time</th><th>Context</th><th>Message</th><th>Request ID</th><th>User</th></tr></thead>
 <tbody>${rows}</tbody>
 </table>`
-    }
+}
 </body>
 </html>`;
 }

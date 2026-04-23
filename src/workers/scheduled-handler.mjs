@@ -12,7 +12,10 @@ import { createAnalyticsOrchestrator } from '../ai/analytics-orchestrator.mjs';
 import { createAnalyticsFeatureFlags } from '../ai/feature-flags.mjs';
 import { parseContactsFromEnv } from '../notifications/index.js';
 import { createActionTracker } from '../ai/action-tracker.mjs';
-import { resolveTenantContextForSite, listAllTenants } from '@internal/cloudflare-wl-platform/tenancy';
+import {
+  resolveTenantContextForSite,
+  listAllTenants,
+} from '@internal/cloudflare-wl-platform/tenancy';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
 import { CONTENT_AUDIT_LIMITS } from '../config/content-audit-limits.mjs';
 import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
@@ -109,7 +112,9 @@ async function _pushTenantAuthAuditStream(tenant, executionId) {
  * Non-throwing — alerting must never crash the pipeline.
  */
 async function _sendPipelineAlert(env, summary) {
-  if (!summary.errors || summary.errors.length === 0) {return;}
+  if (!summary.errors || summary.errors.length === 0) {
+    return;
+  }
 
   const alertPayload = {
     text: `🚨 *Analytics Cron Alert* — ${summary.errors.length} error(s) in execution \`${summary.executionId}\``,
@@ -146,7 +151,9 @@ async function _sendPipelineAlert(env, summary) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(alertPayload),
       });
-      if (resp.ok) {return;}
+      if (resp.ok) {
+        return;
+      }
       log.warn(`[Alert] Slack webhook returned ${resp.status}`);
     } catch (err) {
       log.warn(`[Alert] Slack webhook failed: ${err.message}`);
@@ -247,6 +254,98 @@ async function _replayDLQ(env) {
   return { replayed, failed, deleted };
 }
 
+// ─── Outbound CRM Backfill Sweep ─────────────────────────────────────────────
+
+/**
+ * Re-emit OUTBOUND_PROSPECT_ENRICHED for qualified prospects that were never
+ * emitted (or whose emit failed silently because the marketing handler was
+ * broken at the time — e.g. the 2026-04-22 missing-table incident).
+ *
+ * Deduplicates per-prospect via the `emit:outbound:<id>` KV flag, so it is
+ * idempotent and safe to run on every cron tick. Each call processes at most
+ * `limit` prospects. Designed to drain the backfill tail within ~1 week at
+ * hourly cadence without breaking KV/subrequest budget.
+ *
+ * @param {object} env
+ * @param {{ limit?: number }} [options]
+ * @returns {Promise<{ considered: number, emitted: number, forwarded: number, skipped: number, errors: number }>}
+ */
+async function _sweepQualifiedUnemitted(env, options = {}) {
+  const out = { considered: 0, emitted: 0, forwarded: 0, skipped: 0, errors: 0 };
+  if (!env?.DB || !env?.KV_ANALYTICS) return out;
+
+  const limit = Math.max(1, Math.min(options.limit || 25, 100));
+
+  // Pull a pool slightly larger than `limit` so that prospects already flagged
+  // (emit:outbound:<id>) don't starve the sweep — we filter the flag per row.
+  const rows = await env.DB.prepare(
+    `SELECT id, domain, company_name, contact_email, contact_name, contact_title,
+            source, score, industry, employee_range,
+            raw_data, tech_stack, prev_tech_stack, description
+     FROM lead_sources
+     WHERE status = 'qualified' AND contact_email IS NOT NULL
+     ORDER BY score DESC, id ASC
+     LIMIT ?`
+  ).bind(limit * 4).all();
+
+  const pool = rows?.results || [];
+  if (pool.length === 0) return out;
+
+  const { PLATFORM_EVENTS, emitPlatformEvent } = await import('../platform/event-bus.mjs');
+  const { buildOutboundPayload } = await import('../outbound/outbound-payload.mjs');
+
+  for (const p of pool) {
+    if (out.emitted + out.errors >= limit) break;
+
+    const flagKey = `emit:outbound:${p.id}`;
+    let alreadyFlagged = null;
+    try {
+      alreadyFlagged = await env.KV_ANALYTICS.get(flagKey);
+    } catch {
+      /* ignore — treat as unflagged */
+    }
+    if (alreadyFlagged) {
+      out.skipped++;
+      continue;
+    }
+
+    out.considered++;
+
+    const payload = buildOutboundPayload(p, { batchId: `backfill-sweep-${Date.now()}` });
+
+    try {
+      const eventResult = await emitPlatformEvent(
+        env,
+        PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+        payload,
+        { email: p.contact_email, node: 'visibility-analytics' },
+        { kvPersist: false }
+      );
+
+      out.emitted++;
+      if (eventResult?.forwarded) out.forwarded++;
+
+      // Persist the flag only when forwarding actually succeeded. If marketing
+      // rejected/timed-out, leave the flag unset so the next sweep retries.
+      // 90-day TTL is generous but bounded — matches the per-prospect lifecycle.
+      if (eventResult?.forwarded) {
+        try {
+          await env.KV_ANALYTICS.put(flagKey, String(Date.now()), {
+            expirationTtl: 90 * 24 * 3600,
+          });
+        } catch {
+          /* non-fatal */
+        }
+      }
+    } catch (err) {
+      out.errors++;
+      log.warn(`[Backfill] Emit failed for prospect ${p.id} (${p.domain}): ${err.message}`);
+    }
+  }
+
+  return out;
+}
+
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
 // ─── Campaign Feedback Loop ───────────────────────────────────────────────────
@@ -263,7 +362,9 @@ async function _replayDLQ(env) {
  * @param {object} env — Worker env (must have DB and KV_ANALYTICS)
  */
 async function _computeOutboundBatchStats(env) {
-  if (!env?.DB || !env?.KV_ANALYTICS) {return;}
+  if (!env?.DB || !env?.KV_ANALYTICS) {
+    return;
+  }
 
   const [batchRows, sourceRows] = await Promise.all([
     env.DB.prepare(
@@ -297,10 +398,7 @@ async function _computeOutboundBatchStats(env) {
   // Per-source conversion rates for the scoring pipeline
   // Rate is stored as a float (0-1) so the scorer can apply it as a multiplier.
   const conversionSummary = Object.fromEntries(
-    (sourceRows.results || []).map((r) => [
-      r.source,
-      r.total > 0 ? r.converted / r.total : 0,
-    ])
+    (sourceRows.results || []).map((r) => [r.source, r.total > 0 ? r.converted / r.total : 0])
   );
 
   await Promise.all([
@@ -309,11 +407,9 @@ async function _computeOutboundBatchStats(env) {
       JSON.stringify(conversionSummary),
       { expirationTtl: TTL.OUTBOUND_WARMUP }
     ),
-    env.KV_ANALYTICS.put(
-      'outbound:campaign:batch-stats',
-      JSON.stringify(batchStats),
-      { expirationTtl: TTL.OUTBOUND_WARMUP }
-    ),
+    env.KV_ANALYTICS.put('outbound:campaign:batch-stats', JSON.stringify(batchStats), {
+      expirationTtl: TTL.OUTBOUND_WARMUP,
+    }),
   ]);
 }
 
@@ -462,8 +558,14 @@ export async function scheduled(event, env, ctx) {
             reason: `error:${streamErr.message}`,
           };
           summary.authAuditStream.errors += 1;
-          summary.errors.push({ tenant: tenantId, phase: 'auth-audit-stream', error: streamErr.message });
-          log.warn(`[Scheduled:${tenant.siteId}] Auth-audit SIEM stream failed: ${streamErr.message}`);
+          summary.errors.push({
+            tenant: tenantId,
+            phase: 'auth-audit-stream',
+            error: streamErr.message,
+          });
+          log.warn(
+            `[Scheduled:${tenant.siteId}] Auth-audit SIEM stream failed: ${streamErr.message}`
+          );
         }
 
         summary.authAuditStream.attempted += authAuditStream.attempted ? 1 : 0;
@@ -489,8 +591,9 @@ export async function scheduled(event, env, ctx) {
         if (domainAutomation.reason === 'error') {
           summary.domainAutomation.errors += 1;
         }
-        summary.domainAutomation.transitions +=
-          Array.isArray(domainAutomation.transitions) ? domainAutomation.transitions.length : 0;
+        summary.domainAutomation.transitions += Array.isArray(domainAutomation.transitions)
+          ? domainAutomation.transitions.length
+          : 0;
 
         log.log(`[Scheduled] ── Tenant: ${tenant.siteId} (${tenant.domain}) ──`);
         await _runScheduledForTenant(tenant, cron, executionId, logger);
@@ -586,6 +689,24 @@ export async function scheduled(event, env, ctx) {
     } catch (err) {
       log.error(`[Scheduled] Prospect enrichment failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-enrichment', error: err.message });
+    }
+
+    // ── CRM backfill sweep — re-emit OUTBOUND_PROSPECT_ENRICHED for qualified ──
+    // prospects that were never emitted (or whose emit failed silently due to a
+    // downstream marketing outage). The marketing worker dedups per-email, and we
+    // dedup per-prospect via the `emit:outbound:<id>` KV flag, so this is safe to
+    // run every cron tick. Cap small per tick to stay within KV/subrequest budget.
+    try {
+      const sweepResult = await _sweepQualifiedUnemitted(env, { limit: 25 });
+      if (sweepResult.considered > 0) {
+        log.log(
+          `[Scheduled] Backfill sweep: considered=${sweepResult.considered}, emitted=${sweepResult.emitted}, forwarded=${sweepResult.forwarded}, skipped=${sweepResult.skipped}, errors=${sweepResult.errors}`
+        );
+      }
+      summary.backfillSweep = sweepResult;
+    } catch (err) {
+      log.error(`[Scheduled] Backfill sweep failed: ${err.message}`);
+      summary.errors.push({ phase: 'outbound-backfill-sweep', error: err.message });
     }
 
     // ── Score decay — degrade stale prospect scores (weekly only) ──
@@ -722,7 +843,9 @@ export async function scheduled(event, env, ctx) {
  * @param {object} env — Worker env (must have KV_ANALYTICS)
  */
 async function _sweepUserOAuthHealth(env) {
-  if (!env?.KV_ANALYTICS) {return;}
+  if (!env?.KV_ANALYTICS) {
+    return;
+  }
 
   const prefix = 'user:';
   const tokenSuffix = ':oauth:gsc:tokens';
@@ -737,7 +860,9 @@ async function _sweepUserOAuthHealth(env) {
     cursor = listResult.cursor;
 
     for (const key of listResult.keys) {
-      if (!key.name.endsWith(tokenSuffix)) {continue;}
+      if (!key.name.endsWith(tokenSuffix)) {
+        continue;
+      }
 
       let tokenData;
       try {
@@ -745,10 +870,16 @@ async function _sweepUserOAuthHealth(env) {
       } catch {
         continue;
       }
-      if (!tokenData) {continue;}
+      if (!tokenData) {
+        continue;
+      }
 
-      const isLegacyFormat = !tokenData.encryptedTokens &&
-        (tokenData.refresh_token || tokenData.refreshToken || tokenData.access_token || tokenData.accessToken);
+      const isLegacyFormat =
+        !tokenData.encryptedTokens &&
+        (tokenData.refresh_token ||
+          tokenData.refreshToken ||
+          tokenData.access_token ||
+          tokenData.accessToken);
 
       if (isLegacyFormat) {
         legacy++;
@@ -788,7 +919,7 @@ async function _sweepUserOAuthHealth(env) {
   );
   if (degraded > 0) {
     console.warn(
-      `[Scheduled] ⚠️  ${degraded} user(s) have permanently degraded GSC tokens and need to reconnect: ${degradedUsers.map(u => u.email).join(', ')}`
+      `[Scheduled] ⚠️  ${degraded} user(s) have permanently degraded GSC tokens and need to reconnect: ${degradedUsers.map((u) => u.email).join(', ')}`
     );
   }
 
@@ -904,9 +1035,8 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
       // Measure agent queue items whose contracts have resolved
       try {
-        const { listInFlight, transitionStatus, getItem } = await import(
-          '../agent/execution-queue.mjs'
-        );
+        const { listInFlight, transitionStatus, getItem } =
+          await import('../agent/execution-queue.mjs');
         const { EXECUTION_STATUS } = await import('../config/agent-execution-constants.mjs');
         const { createActionContractEngine } = await import('../ai/action-contract.mjs');
         const contractEngine = createActionContractEngine(tenant.env);
@@ -936,7 +1066,8 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
 
       // Record growth plan progress snapshot using latest consolidated data
       try {
-        const { createVisibilityGrowthPlanner } = await import('../ai/visibility-growth-planner.mjs');
+        const { createVisibilityGrowthPlanner } =
+          await import('../ai/visibility-growth-planner.mjs');
         const planner = createVisibilityGrowthPlanner(tenant.env);
         const scope = tenant.siteId || 'default-site';
         const consolidated = await tenant.kvGet('latest-consolidated', 'json');
@@ -986,9 +1117,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       const d1 = tenant.env?.D1_DB;
       if (d1) {
         try {
-          const activeSubs = await d1.prepare(
-            `SELECT user_id, plan FROM subscriptions WHERE status = 'active' AND expires_at > ?`
-          )
+          const activeSubs = await d1
+            .prepare(
+              `SELECT user_id, plan FROM subscriptions WHERE status = 'active' AND expires_at > ?`
+            )
             .bind(Date.now())
             .all();
 
@@ -1002,17 +1134,26 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
             }
             const allowance = tierDef.limits.aiCredits;
             try {
-              await addCredits(d1, row.user_id, allowance, 'adjustment', 'Monthly tier credit allowance', {
-                tier: row.plan,
-                month: new Date().toISOString().slice(0, 7),
-              });
+              await addCredits(
+                d1,
+                row.user_id,
+                allowance,
+                'adjustment',
+                'Monthly tier credit allowance',
+                {
+                  tier: row.plan,
+                  month: new Date().toISOString().slice(0, 7),
+                }
+              );
               granted++;
             } catch (creditErr) {
               log.warn(`[CreditReplenish] Failed for ${row.user_id}: ${creditErr.message}`);
             }
           }
 
-          log.log(`[Scheduled:${tenant.siteId}] ✓ Monthly credits granted to ${granted}/${rows.length} subscribers`);
+          log.log(
+            `[Scheduled:${tenant.siteId}] ✓ Monthly credits granted to ${granted}/${rows.length} subscribers`
+          );
         } catch (replenishErr) {
           log.warn(`[CreditReplenish] Replenishment query failed: ${replenishErr.message}`);
         }
@@ -1155,17 +1296,29 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const siteUrl = tenant.getSiteUrl();
         if (pageUrls.length < SITEMAP_HEALTH_THRESHOLDS.GSC_SPARSE_THRESHOLD && siteUrl) {
           try {
-            const sitemapUrls = await fetchSitemapUrls(siteUrl, CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES);
+            const sitemapUrls = await fetchSitemapUrls(
+              siteUrl,
+              CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES
+            );
             if (sitemapUrls.length > 0) {
               const gscSet = new Set(pageUrls);
               for (const u of sitemapUrls) {
-                if (!gscSet.has(u)) {pageUrls.push(u);}
-                if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {break;}
+                if (!gscSet.has(u)) {
+                  pageUrls.push(u);
+                }
+                if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {
+                  break;
+                }
               }
-              log.log(`[Scheduled:${tenant.siteId}] Sitemap bootstrap: ${sitemapUrls.length} URLs found, using ${pageUrls.length} total`);
+              log.log(
+                `[Scheduled:${tenant.siteId}] Sitemap bootstrap: ${sitemapUrls.length} URLs found, using ${pageUrls.length} total`
+              );
             }
           } catch (sitemapBootstrapErr) {
-            log.warn(`[Scheduled:${tenant.siteId}] Sitemap URL bootstrap failed (non-fatal):`, sitemapBootstrapErr.message);
+            log.warn(
+              `[Scheduled:${tenant.siteId}] Sitemap URL bootstrap failed (non-fatal):`,
+              sitemapBootstrapErr.message
+            );
           }
         }
 
@@ -1222,7 +1375,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
           try {
             sitemapHealth = await fetchSitemapHealth(siteUrlForHealth);
           } catch (smErr) {
-            log.warn(`[Scheduled:${tenant.siteId}] Sitemap health fetch failed (non-fatal):`, smErr.message);
+            log.warn(
+              `[Scheduled:${tenant.siteId}] Sitemap health fetch failed (non-fatal):`,
+              smErr.message
+            );
           }
         }
 
@@ -1433,7 +1589,9 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
       return;
     }
 
-    const dailyTotals = Array.isArray(extractedData.gsc.dailyTotals) ? extractedData.gsc.dailyTotals : [];
+    const dailyTotals = Array.isArray(extractedData.gsc.dailyTotals)
+      ? extractedData.gsc.dailyTotals
+      : [];
     const queries = Array.isArray(extractedData.gsc.queries) ? extractedData.gsc.queries : [];
 
     let consolidatedSummary = null;
@@ -1456,7 +1614,8 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
       clicks:
         dailyTotals.length > 0
           ? dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0)
-          : consolidatedSummary?.totalClicks || queries.reduce((sum, q) => sum + (q.clicks || 0), 0),
+          : consolidatedSummary?.totalClicks ||
+          queries.reduce((sum, q) => sum + (q.clicks || 0), 0),
       ctr:
         dailyTotals.length > 0
           ? (() => {
@@ -1464,11 +1623,11 @@ async function measureActionImpacts(actionTracker, extractedData, env, tenant = 
             const totalClk = dailyTotals.reduce((sum, d) => sum + (d.clicks || 0), 0);
             return totalImp > 0 ? totalClk / totalImp : 0;
           })()
-          : consolidatedSummary?.avgCTR ??
-          consolidatedSummary?.avgCtr ??
-          (queries.length
-            ? queries.reduce((sum, q) => sum + (q.ctr || 0), 0) / queries.length
-            : 0),
+          : (consolidatedSummary?.avgCTR ??
+            consolidatedSummary?.avgCtr ??
+            (queries.length
+              ? queries.reduce((sum, q) => sum + (q.ctr || 0), 0) / queries.length
+              : 0)),
       position:
         consolidatedSummary?.avgPosition ||
         (queries.length
@@ -1514,7 +1673,8 @@ async function getActionsNeedingImpactMeasurement(env, tenant = null) {
           if (
             [RECOMMENDATION_STATUS.COMPLETED, RECOMMENDATION_STATUS.VERIFIED].includes(
               rec.status
-            ) && !rec.impactMeasured
+            ) &&
+            !rec.impactMeasured
           ) {
             actions.push(rec);
           }

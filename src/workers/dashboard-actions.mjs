@@ -227,10 +227,12 @@ function _normPath(url) {
   try {
     return new URL(url).pathname.replace(/\/+$/, '') || '/';
   } catch {
-    return String(url || '')
-      .split('?')[0]
-      .split('#')[0]
-      .replace(/\/+$/, '') || '/';
+    return (
+      String(url || '')
+        .split('?')[0]
+        .split('#')[0]
+        .replace(/\/+$/, '') || '/'
+    );
   }
 }
 
@@ -255,14 +257,26 @@ async function _verifyRecommendationProof(rec, env) {
       }
       const issues = Array.isArray(page.issues) ? page.issues.map((i) => i.type) : [];
       if (recTitle.includes('canonical') && issues.includes('canonical_points_to_redirect')) {
-        pageIssueChecks.push({ page: page.url, check: 'canonical_points_to_redirect', passed: false });
+        pageIssueChecks.push({
+          page: page.url,
+          check: 'canonical_points_to_redirect',
+          passed: false,
+        });
       }
       if (recTitle.includes('hreflang') && issues.includes('hreflang_missing_x_default')) {
-        pageIssueChecks.push({ page: page.url, check: 'hreflang_missing_x_default', passed: false });
+        pageIssueChecks.push({
+          page: page.url,
+          check: 'hreflang_missing_x_default',
+          passed: false,
+        });
       }
       if (recTitle.includes('verification') || recTitle.includes('ownership')) {
         const hasTag = Boolean(page?.elements?.hasGoogleSiteVerification);
-        pageIssueChecks.push({ page: page.url, check: 'google_site_verification_tag', passed: hasTag });
+        pageIssueChecks.push({
+          page: page.url,
+          check: 'google_site_verification_tag',
+          passed: hasTag,
+        });
       }
     }
   } catch {
@@ -507,7 +521,10 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
       // Capture baseline at ACTION START — this is the "before" snapshot
       // so we can measure actual impact of the user's changes
       try {
-        const _daSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const _daSiteId =
+          (url.searchParams.get('site') || '')
+            .replace(/^(sc-domain:|https?:\/\/)/, '')
+            .replace(/\/$/, '') || 'default';
         const existingBaseline = await env.KV_HISTORY.get(`baseline:${_daSiteId}:${recId}`, 'json');
         if (!existingBaseline) {
           const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
@@ -626,8 +643,14 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
 
       // Phase 5: capture granular baseline for impact attribution (fallback — in case start didn't capture it)
       try {
-        const _daSiteIdComplete = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
-        const existingBaseline = await env.KV_HISTORY.get(`baseline:${_daSiteIdComplete}:${rawId}`, 'json');
+        const _daSiteIdComplete =
+          (url.searchParams.get('site') || '')
+            .replace(/^(sc-domain:|https?:\/\/)/, '')
+            .replace(/\/$/, '') || 'default';
+        const existingBaseline = await env.KV_HISTORY.get(
+          `baseline:${_daSiteIdComplete}:${rawId}`,
+          'json'
+        );
         if (!existingBaseline) {
           const { captureGranularBaseline } = await import('../feedback/impact-tracker.mjs');
           const consolidatedData =
@@ -649,10 +672,9 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
             ? RECOMMENDATION_STATUS.VERIFIED
             : RECOMMENDATION_STATUS.COMPLETED,
           verification,
-          message:
-            verification?.passed
-              ? RECOMMENDATION_PROOF_COPY.VERIFIED_MESSAGE
-              : RECOMMENDATION_PROOF_COPY.COMPLETE_MESSAGE,
+          message: verification?.passed
+            ? RECOMMENDATION_PROOF_COPY.VERIFIED_MESSAGE
+            : RECOMMENDATION_PROOF_COPY.COMPLETE_MESSAGE,
         }),
         {
           headers: { 'Content-Type': 'application/json' },
@@ -742,9 +764,12 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
         dismissedAt: new Date().toISOString(),
         reason: body.reason || 'not_relevant',
       });
-      return new Response(JSON.stringify({ success: true, status: RECOMMENDATION_STATUS.DISMISSED }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ success: true, status: RECOMMENDATION_STATUS.DISMISSED }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // GET /dashboard/actions/lifecycle/:id — Get full lifecycle for a recommendation
@@ -762,7 +787,10 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
       let impact = null;
       try {
         const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-        const _daLifecycleSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const _daLifecycleSiteId =
+          (url.searchParams.get('site') || '')
+            .replace(/^(sc-domain:|https?:\/\/)/, '')
+            .replace(/\/$/, '') || 'default';
         impact = await getRecommendationImpact(recId, env, _daLifecycleSiteId);
       } catch {
         /* */
@@ -845,7 +873,10 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
       let impact = null;
       try {
         const { getRecommendationImpact } = await import('../feedback/impact-tracker.mjs');
-        const _daTimelineSiteId = (url.searchParams.get('site') || '').replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+        const _daTimelineSiteId =
+          (url.searchParams.get('site') || '')
+            .replace(/^(sc-domain:|https?:\/\/)/, '')
+            .replace(/\/$/, '') || 'default';
         impact = await getRecommendationImpact(recId, env, _daTimelineSiteId);
       } catch {
         /* */
@@ -1185,7 +1216,8 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
+          siteUrl:
+            (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env),
         };
 
@@ -1226,13 +1258,22 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
             // Bootstrap from sitemap when GSC data is sparse (new/unindexed sites).
             if (pageUrls.length < SITEMAP_HEALTH_THRESHOLDS.GSC_SPARSE_THRESHOLD && env.SITE_URL) {
               try {
-                const sitemapUrls = await fetchSitemapUrls(env.SITE_URL, CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES);
+                const sitemapUrls = await fetchSitemapUrls(
+                  env.SITE_URL,
+                  CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES
+                );
                 const gscSet = new Set(pageUrls);
                 for (const u of sitemapUrls) {
-                  if (!gscSet.has(u)) {pageUrls.push(u);}
-                  if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {break;}
+                  if (!gscSet.has(u)) {
+                    pageUrls.push(u);
+                  }
+                  if (pageUrls.length >= CONTENT_AUDIT_LIMITS.AUTO_CRAWL_MAX_PAGES) {
+                    break;
+                  }
                 }
-              } catch { /* sitemap bootstrap non-critical */ }
+              } catch {
+                /* sitemap bootstrap non-critical */
+              }
             }
             if (pageUrls.length === 0 && env.SITE_URL) {
               pageUrls = [env.SITE_URL];
@@ -1284,7 +1325,10 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
             { expirationTtl: TTL.CONSOLIDATED_DATA }
           );
         } catch (prErr) {
-          logger.warn('[TriggerAnalysis] Platform readiness build failed (non-fatal):', prErr.message);
+          logger.warn(
+            '[TriggerAnalysis] Platform readiness build failed (non-fatal):',
+            prErr.message
+          );
         }
 
         return new Response(
@@ -1332,7 +1376,8 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
         const configManager = createAnalyticsConfigManager(env);
         const siteConfig = await configManager.getSiteConfig('default-site');
         const workflowParams = {
-          siteUrl: (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
+          siteUrl:
+            (tenant ? tenant.getSiteUrl?.() : null) || siteConfig.siteUrl || env.SITE_URL || '',
           contacts: siteConfig.contacts || parseContactsFromEnv(env),
         };
 
@@ -1415,7 +1460,7 @@ export async function handleDashboardActions(request, env, ctx, tenant = null) {
                     durationMs: Date.now() - bgStart,
                   }),
                   { expirationTtl: 300 }
-                ).catch(() => { });
+                ).catch(() => {});
                 await recordPipelineRun(env.KV_ANALYTICS, {
                   source: 'dashboard',
                   workflow: 'analysis-only',

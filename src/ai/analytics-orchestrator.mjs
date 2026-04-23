@@ -1,4 +1,5 @@
 ﻿import { TTL } from '../config/ttl.mjs';
+import { stampConsolidatedPayload } from '../config/consolidated-cache.mjs';
 import {
   runExtraction as _runExtraction,
   runQuickExtraction as _runQuickExtraction,
@@ -496,11 +497,20 @@ export class AnalyticsOrchestrator {
     }
 
     // Phase 5: Inject learning memory into prompt context
+    // Phase C10: for new users (no learning memory in KV yet), still attach
+    // an empty `historicalEffectiveness` marker so the prompt builder's
+    // "first analysis cycle" branch fires deterministically instead of
+    // silently omitting the section.
     try {
       const learningMemory = await loadLearningMemory(this.env);
+      enrichedData = enrichWithLearningContext(
+        enrichedData,
+        learningMemory || { totalRecommendationsAnalyzed: 0, firstRun: true }
+      );
       if (learningMemory) {
-        enrichedData = enrichWithLearningContext(enrichedData, learningMemory);
-        console.log('[Orchestrator] âœ“ Learning memory injected into AI prompt context');
+        console.log('[Orchestrator] ✓ Learning memory injected into AI prompt context');
+      } else {
+        console.log('[Orchestrator] ✓ Learning memory first-run marker injected');
       }
     } catch (err) {
       console.warn('[Orchestrator] Learning memory load failed:', err.message);
@@ -805,7 +815,10 @@ export class AnalyticsOrchestrator {
       }
 
       // 1. Run any pending impact measurements (recommendations)
-      const _siteId = this._getSiteUrl().replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '') || 'default';
+      const _siteId =
+        this._getSiteUrl()
+          .replace(/^(sc-domain:|https?:\/\/)/, '')
+          .replace(/\/$/, '') || 'default';
       const measurements = await runScheduledMeasurements(consolidatedData, this.env, _siteId);
       if (measurements.measured > 0) {
         console.log(
@@ -867,7 +880,7 @@ export class AnalyticsOrchestrator {
         if (agentRun.proposed > 0 || agentRun.executed > 0) {
           console.log(
             `[Orchestrator] Agent: ${agentRun.proposed} proposed, ` +
-            `${agentRun.executed} executed, ${agentRun.pendingApproval} pending`,
+            `${agentRun.executed} executed, ${agentRun.pendingApproval} pending`
           );
         }
       } catch (err) {
@@ -926,8 +939,14 @@ export class AnalyticsOrchestrator {
   async storeIntelligenceForDashboard(consolidatedData, clusters, opportunities, trends) {
     try {
       const ttl = { expirationTtl: TTL.AI_RECOMMENDATIONS }; // 7 days
+      // Phase C2/C3: stamp schema version + provenance on the consolidated
+      // payload so readers can evict legacy/variant-mismatched payloads
+      // instead of silently rendering with a stale shape.
+      const stamped = stampConsolidatedPayload(consolidatedData, {
+        source: 'analytics-orchestrator:storeIntelligenceForDashboard',
+      });
       await Promise.all([
-        this._kvPut('latest-consolidated', JSON.stringify(consolidatedData), ttl),
+        this._kvPut('latest-consolidated', JSON.stringify(stamped), ttl),
         this._kvPut('latest-clusters', JSON.stringify(clusters), ttl),
         this._kvPut('latest-opportunities', JSON.stringify(opportunities), ttl),
         this._kvPut('latest-trends', JSON.stringify(trends), ttl),

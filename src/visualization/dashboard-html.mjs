@@ -183,15 +183,16 @@ export function buildDashboardHTML(d, cssString, jsString, branding = {}) {
     </div>
 
     <!-- Content Audit -->
-    ${d.contentAuditHTML
-      ? `
+    ${
+      d.contentAuditHTML
+        ? `
     <div class="section">
       <div class="section-title" onclick="toggleSection(this)">🔍 Content Audit — Page-Level SEO Analysis</div>
       <div class="section-body">
         ${d.contentAuditHTML}
       </div>
     </div>`
-      : ''
+        : ''
     }
 
     <!-- AI Engine — Premium Capabilities -->

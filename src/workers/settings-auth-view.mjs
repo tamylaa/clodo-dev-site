@@ -3,39 +3,39 @@
  */
 
 import {
-    AUTH_AUDIT_EXPORT_FORMAT_VALUES,
-    AUTH_SESSION_SAME_SITE_VALUES,
-    AUTH_SSO_MODE_VALUES,
-    MFA_ENFORCEMENT_MODE_VALUES,
+  AUTH_AUDIT_EXPORT_FORMAT_VALUES,
+  AUTH_SESSION_SAME_SITE_VALUES,
+  AUTH_SSO_MODE_VALUES,
+  MFA_ENFORCEMENT_MODE_VALUES,
 } from '../config/auth-identity.mjs';
 import { escapeHtml } from '../utils/sanitize.mjs';
 
 function formatStatusLabel(value, fallback = 'Unconfigured') {
-    const normalized = String(value || fallback)
-        .replace(/_/g, ' ')
-        .trim();
-    if (!normalized) {
-        return fallback;
-    }
-    return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+  const normalized = String(value || fallback)
+    .replace(/_/g, ' ')
+    .trim();
+  if (!normalized) {
+    return fallback;
+  }
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 export function renderAuthIdentitySection({
-    authIdentityModel = {
-        sso: { configured: false, ready: false, modeLabel: 'OAuth baseline' },
-        branding: { mfaRequired: false },
-        accessControl: { roleCount: 0, customRoles: [], customPermissions: [] },
-        audit: { exportFormat: 'jsonl' },
-    },
-    instanceAuthIdentity = {},
-    canManageInstanceBranding = false,
-    authIdentityRiskNotice = '',
-    authNextStepItems = '',
-    authIdentityCustomRolesJson = '[]',
-    authIdentityCustomPermissionsText = '',
-    tenantSiteId = '',
+  authIdentityModel = {
+    sso: { configured: false, ready: false, modeLabel: 'OAuth baseline' },
+    branding: { mfaRequired: false },
+    accessControl: { roleCount: 0, customRoles: [], customPermissions: [] },
+    audit: { exportFormat: 'jsonl' },
+  },
+  instanceAuthIdentity = {},
+  canManageInstanceBranding = false,
+  authIdentityRiskNotice = '',
+  authNextStepItems = '',
+  authIdentityCustomRolesJson = '[]',
+  authIdentityCustomPermissionsText = '',
+  tenantSiteId = '',
 } = {}) {
-    return `
+  return `
     <div class="section" id="auth-identity-section">
       <div class="section-header">
         <span class="section-title">🔐 Auth &amp; Identity Control</span>

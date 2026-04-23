@@ -302,8 +302,7 @@ function computePriorityCalibration(batches, impacts) {
       measured: measuredRecs.length,
       successful: successfulRecs.length,
       actionRate: pct(
-        recs.filter((r) => r.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(r.status))
-          .length,
+        recs.filter((r) => r.actedAt || ACTIONED_RECOMMENDATION_STATUSES.includes(r.status)).length,
         recs.length
       ),
       successRate:
@@ -379,14 +378,14 @@ function buildLearningMemory(lifecycle, effectiveness, calibration) {
     overallSuccessRate:
       lifecycle.completed > 0
         ? round(
-          (Object.values(effectiveness).reduce((s, c) => s + c.successful, 0) /
-            Math.max(
-              1,
-              Object.values(effectiveness).reduce((s, c) => s + c.measured, 0)
-            )) *
-          100,
-          1
-        )
+            (Object.values(effectiveness).reduce((s, c) => s + c.successful, 0) /
+              Math.max(
+                1,
+                Object.values(effectiveness).reduce((s, c) => s + c.measured, 0)
+              )) *
+              100,
+            1
+          )
         : null,
     rankedCategories,
     priorityInsights,

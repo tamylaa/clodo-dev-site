@@ -30,12 +30,26 @@ const VALID_PRIORITIES = Object.freeze(['critical', 'high', 'medium', 'low']);
  * already-normalized values. Any unknown field passes through automatically.
  */
 const VALIDATED_REC_FIELDS = new Set([
-  'id', 'priority', 'category', 'title', 'description',
-  'affectedPages', 'affectedKeywords', 'currentMetrics',
-  'specificChange', 'implementation_steps', 'expected_outcome',
-  'explanation', 'keywordIntent', 'businessValueScore',
-  'projectedImpact', 'evidence', 'complexity', 'timeToImplement',
-  'examples', 'recommendations',
+  'id',
+  'priority',
+  'category',
+  'title',
+  'description',
+  'affectedPages',
+  'affectedKeywords',
+  'currentMetrics',
+  'specificChange',
+  'implementation_steps',
+  'expected_outcome',
+  'explanation',
+  'keywordIntent',
+  'businessValueScore',
+  'projectedImpact',
+  'evidence',
+  'complexity',
+  'timeToImplement',
+  'examples',
+  'recommendations',
 ]);
 
 /** Numeric weight per priority level, used for sort ordering. */
@@ -285,9 +299,7 @@ function validateRecommendations(recs) {
     // This acts as a safety valve: any new field the AI returns survives validation
     ...(rec.examples ? { examples: rec.examples } : {}),
     ...(rec.recommendations ? { subRecommendations: rec.recommendations } : {}),
-    ...Object.fromEntries(
-      Object.entries(rec).filter(([k]) => !VALIDATED_REC_FIELDS.has(k))
-    ),
+    ...Object.fromEntries(Object.entries(rec).filter(([k]) => !VALIDATED_REC_FIELDS.has(k))),
   }));
 }
 

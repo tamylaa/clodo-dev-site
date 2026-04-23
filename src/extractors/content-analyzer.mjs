@@ -305,11 +305,7 @@ function extractSEOElements(html, url, xRobotsTag = null, lastModifiedHeader = n
             .map((n) => ({
               type: n['@type'],
               name: n.name || null,
-              sameAs: n.sameAs
-                ? Array.isArray(n.sameAs)
-                  ? n.sameAs
-                  : [n.sameAs]
-                : null,
+              sameAs: n.sameAs ? (Array.isArray(n.sameAs) ? n.sameAs : [n.sameAs]) : null,
             }));
           if (graphEntities.length) schemaEntry.graphEntities = graphEntities;
         }
@@ -479,8 +475,8 @@ function extractSEOElements(html, url, xRobotsTag = null, lastModifiedHeader = n
     html.match(/"author"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]{1,100})"/i) ||
     html.match(/"author"\s*:\s*"([^"]{1,100})"/i);
   elements.authorName =
-    (metaAuthorMatch?.[1] || itempropAuthorMatch?.[1] || jsonLdAuthorMatch?.[1] || null)
-      ?.trim() || null;
+    (metaAuthorMatch?.[1] || itempropAuthorMatch?.[1] || jsonLdAuthorMatch?.[1] || null)?.trim() ||
+    null;
   elements.hasAuthorMarkup = Boolean(elements.authorName);
 
   // ── Content Freshness Signals (E-E-A-T) ───────────────────────────
@@ -805,7 +801,13 @@ function detectSEOIssues(el, url, finalUrl) {
   // Google Search Console verification tag
   // Only flag on root-like pages to avoid noise on every article.
   if (!el.hasGoogleSiteVerification) {
-    const urlPath = (() => { try { return new URL(url).pathname; } catch { return url; } })();
+    const urlPath = (() => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return url;
+      }
+    })();
     const isRootLike = urlPath === '/' || urlPath === '' || /^\/[a-z]{2}\/?$/.test(urlPath);
     if (isRootLike) {
       issues.push({

@@ -18,4 +18,7 @@ export const COCKPIT_CACHE = Object.freeze({
   FIRST_CONNECT_STATUS_SUFFIX: ':first-connect-enrichment-status',
   FIRST_CONNECT_LOCK_SUFFIX: ':first-connect-enrichment-lock',
   FIRST_CONNECT_LOCK_TTL_SECONDS: 120,
+
+  // UI Display Limits
+  TOP_PRIORITIES_COUNT: 5, // Number of priority recommendations shown by default in mission tabs
 });

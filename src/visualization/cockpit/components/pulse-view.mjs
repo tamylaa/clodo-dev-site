@@ -574,36 +574,36 @@ function _buildPeriodComparisonStrip(periodKPIs, timeContext) {
     </div>
     <div class="pcs-grid">
       ${_buildPeriodComparisonMetric({
-        metric: 'clicks',
-        label: 'Clicks',
-        current: periodKPIs.clicks,
-        previous: previous.clicks,
-        delta: periodKPIs.clicksDelta,
-      })}
+    metric: 'clicks',
+    label: 'Clicks',
+    current: periodKPIs.clicks,
+    previous: previous.clicks,
+    delta: periodKPIs.clicksDelta,
+  })}
       ${_buildPeriodComparisonMetric({
-        metric: 'impressions',
-        label: 'Impressions',
-        current: periodKPIs.impressions,
-        previous: previous.impressions,
-        delta: periodKPIs.impressionsDelta,
-      })}
+    metric: 'impressions',
+    label: 'Impressions',
+    current: periodKPIs.impressions,
+    previous: previous.impressions,
+    delta: periodKPIs.impressionsDelta,
+  })}
       ${_buildPeriodComparisonMetric({
-        metric: 'ctr',
-        label: 'CTR',
-        current: periodKPIs.ctr,
-        previous: previous.ctr,
-        delta: periodKPIs.ctrDelta,
-        formatter: (value) => formatCTR(value),
-      })}
+    metric: 'ctr',
+    label: 'CTR',
+    current: periodKPIs.ctr,
+    previous: previous.ctr,
+    delta: periodKPIs.ctrDelta,
+    formatter: (value) => formatCTR(value),
+  })}
       ${_buildPeriodComparisonMetric({
-        metric: 'position',
-        label: 'Avg Position',
-        current: periodKPIs.position,
-        previous: previous.position,
-        delta: periodKPIs.positionDelta,
-        lowerIsBetter: true,
-        formatter: (value) => (Number.isFinite(value) ? value.toFixed(1) : '—'),
-      })}
+    metric: 'position',
+    label: 'Avg Position',
+    current: periodKPIs.position,
+    previous: previous.position,
+    delta: periodKPIs.positionDelta,
+    lowerIsBetter: true,
+    formatter: (value) => (Number.isFinite(value) ? value.toFixed(1) : '—'),
+  })}
     </div>
   </section>`;
 }

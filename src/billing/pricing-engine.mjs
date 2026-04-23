@@ -77,17 +77,7 @@ export const TIERS = {
       refreshInterval: 'daily',
       dataRetention: 365,
       integrations: ['gsc', 'pagespeed', 'bing', 'cloudflare', 'firebase'],
-      features: [
-        'cockpit',
-        'pulse',
-        'action',
-        'explore',
-        'ai',
-        'alerts',
-        'export',
-        'api',
-        'share',
-      ],
+      features: ['cockpit', 'pulse', 'action', 'explore', 'ai', 'alerts', 'export', 'api', 'share'],
     },
   },
 

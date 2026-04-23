@@ -274,8 +274,8 @@ export class ShopLifecycle {
       return;
     }
 
-    await this.kv.delete(`shop:${this.shopId}:scheduled_paused`).catch(() => { });
-    await this.kv.delete(`shop:${this.shopId}:uninstalled`).catch(() => { });
+    await this.kv.delete(`shop:${this.shopId}:scheduled_paused`).catch(() => {});
+    await this.kv.delete(`shop:${this.shopId}:uninstalled`).catch(() => {});
   }
 
   async _emitLifecycleEvent(eventType, payload) {
@@ -289,7 +289,7 @@ export class ShopLifecycle {
           shop: this.shopId,
         },
         { kvPersist: true }
-      ).catch(() => { });
+      ).catch(() => {});
       return;
     }
 
@@ -313,7 +313,7 @@ export class ShopLifecycle {
           identity: { shop: this.shopId || null },
         }),
       })
-    ).catch(() => { });
+    ).catch(() => {});
   }
 
   async _purgeShopKv(options = {}) {
@@ -347,11 +347,11 @@ export class ShopLifecycle {
 
     if (this.kv) {
       await Promise.allSettled([...prefixedKeySet].map((key) => this.kv.delete(key)));
-      await this.kv.delete(`subscription:${this.shopId}`).catch(() => { });
+      await this.kv.delete(`subscription:${this.shopId}`).catch(() => {});
     }
 
     if (this.kvSessions) {
-      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => { });
+      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => {});
     }
 
     if (this.r2Analytics) {
@@ -437,7 +437,7 @@ export class ShopLifecycle {
 
     await this._pauseAutomation(purgeAt, `uninstall:${reason}`);
     if (this.kvSessions) {
-      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => { });
+      await this.kvSessions.delete(`shop-session:${this.shopId}`).catch(() => {});
     }
     await this._setScheduledPauseKV(purgeAt, reason);
 

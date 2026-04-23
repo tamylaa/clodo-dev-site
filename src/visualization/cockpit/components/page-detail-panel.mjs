@@ -8,7 +8,7 @@ import { esc } from '../utils/escaping.mjs';
 import { t } from '../../../i18n/index.mjs';
 
 export function buildPageDetailPanel() {
-    return `<!-- ═══════ PAGE DETAIL PANEL ═══════ -->
+  return `<!-- ═══════ PAGE DETAIL PANEL ═══════ -->
 <div class="page-detail-panel" id="page-detail-panel" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pdp-title">
   <div class="pdp-overlay" onclick="closePageDetail()"></div>
   <div class="pdp-content">
@@ -35,7 +35,7 @@ export function buildPageDetailPanel() {
  * Aggregates data from __COCKPIT_DATA__.ranked by matching pageDetails URLs.
  */
 export function getPageDetailPanelJS() {
-    return `
+  return `
 (function() {
   'use strict';
 

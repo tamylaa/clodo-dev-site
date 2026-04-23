@@ -291,7 +291,8 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const tenantId = identity.tenantId || options.tenantId || '';
   const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
   const pqlDelta = PQL_WEIGHTS[eventType] || 0;
-  const publicEventName = options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
+  const publicEventName =
+    options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
 
   const event = {
     id: eventId,
@@ -428,7 +429,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
 
   // ── 4. Flush accumulated metrics in a single KV write ──────────
   if (kvPersist) {
-    _flushMetrics(env, metrics).catch(() => { });
+    _flushMetrics(env, metrics).catch(() => {});
   }
 
   return { eventId, persisted, forwarded };
@@ -494,9 +495,8 @@ export async function resolveShopToEmail(env, shop, tenantId = '') {
     const prefix = tenantId ? `${tenantId}:` : '';
     const record = await env.KV_ANALYTICS.get(`${prefix}identity:shop:${shop}`, 'json');
     // Backward compat: try unscoped key if tenant-scoped key not found
-    const effectiveRecord = record || (tenantId
-      ? await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json')
-      : null);
+    const effectiveRecord =
+      record || (tenantId ? await env.KV_ANALYTICS.get(`identity:shop:${shop}`, 'json') : null);
     if (!effectiveRecord) {
       return null;
     }

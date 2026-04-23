@@ -65,13 +65,16 @@ function getEmailConfig(env, tenant = null, communications = null) {
   }
 
   const brand = resolveBrand(env, tenant);
-  const resolvedCommunications = communications || resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
+  const resolvedCommunications =
+    communications ||
+    resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
   return {
     provider,
     apiKey,
     domain: env.EMAIL_DOMAIN || '',
     fromAddress: env.EMAIL_FROM || env.NOTIFICATION_FROM || brand.emailFromAddr,
-    fromName: env.EMAIL_FROM_NAME || resolvedCommunications.email.senderDisplayName || brand.emailFromName,
+    fromName:
+      env.EMAIL_FROM_NAME || resolvedCommunications.email.senderDisplayName || brand.emailFromName,
     replyTo: resolvedCommunications.email.replyToAddress || brand.supportEmail || '',
   };
 }
@@ -84,7 +87,10 @@ function getCockpitUrl(env, tenant = null) {
 
 function getCommunicationsConfig(env, tenant = null) {
   const brand = resolveBrand(env, tenant);
-  return resolveCommunications(tenant?.config?.communications || {}, tenant?.config?.branding || brand);
+  return resolveCommunications(
+    tenant?.config?.communications || {},
+    tenant?.config?.branding || brand
+  );
 }
 
 function escapeEmailHtml(value) {
@@ -100,11 +106,17 @@ function renderEmailTemplateFromContext(template = {}, context = {}) {
   let text = String(template.text || '');
 
   if (context?.copy?.headline) {
-    html = html.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i, `$1${escapeEmailHtml(context.copy.headline)}$3`);
+    html = html.replace(
+      /(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i,
+      `$1${escapeEmailHtml(context.copy.headline)}$3`
+    );
     text = `${context.copy.headline}\n\n${text}`;
   }
   if (context?.copy?.introText) {
-    html = html.replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/i, `$1${escapeEmailHtml(context.copy.introText)}$3`);
+    html = html.replace(
+      /(<p\b[^>]*>)([\s\S]*?)(<\/p>)/i,
+      `$1${escapeEmailHtml(context.copy.introText)}$3`
+    );
     text = `${context.copy.introText}\n\n${text}`;
   }
 
@@ -118,7 +130,10 @@ function renderEmailTemplateFromContext(template = {}, context = {}) {
       .map((line) => `<div>${escapeEmailHtml(line)}</div>`)
       .join('');
     const customFooterHtml = `<tr><td style="padding:20px 0;text-align:center;font-size:12px;color:#64748b;line-height:1.8;">${footerLines || '<div>Reply to this message to reach your support team directly.</div>'}</td></tr>`;
-    html = html.replace(/<tr><td style="padding:24px 0;text-align:center;font-size:12px;color:#64748b;line-height:1\.8;">[\s\S]*?<\/td><\/tr>/i, customFooterHtml);
+    html = html.replace(
+      /<tr><td style="padding:24px 0;text-align:center;font-size:12px;color:#64748b;line-height:1\.8;">[\s\S]*?<\/td><\/tr>/i,
+      customFooterHtml
+    );
     if (context?.footer?.footerText || context?.footer?.legalFooterText) {
       text = `${text}\n\n${[context.footer.footerText, context.footer.legalFooterText].filter(Boolean).join('\n')}`;
     }
@@ -217,7 +232,11 @@ async function getProspect(env, email) {
  * Send welcome email immediately after first GSC connection + trial activation.
  * Called from oauth-handler.mjs.
  */
-export async function sendWelcomeEmail(env, email, { credits = 20, trialActivated = true, tenant = null } = {}) {
+export async function sendWelcomeEmail(
+  env,
+  email,
+  { credits = 20, trialActivated = true, tenant = null } = {}
+) {
   const communications = getCommunicationsConfig(env, tenant);
   const config = getEmailConfig(env, tenant, communications);
   if (!config) {
@@ -288,7 +307,7 @@ export async function processLifecycleEmails(env, tenant = null) {
     if (Array.isArray(raw)) {
       prospectList = raw;
     }
-  } catch { } /* silent: KV read failure — proceed with empty prospect list */
+  } catch {} /* silent: KV read failure — proceed with empty prospect list */
 
   if (prospectList.length === 0) {
     console.log('[UserComms] No prospects to process');
@@ -329,7 +348,15 @@ export async function processLifecycleEmails(env, tenant = null) {
           continue;
         }
 
-        const result = await _sendDripEmail(env, config, email, stage, baseUrl, communications, tenant);
+        const result = await _sendDripEmail(
+          env,
+          config,
+          email,
+          stage,
+          baseUrl,
+          communications,
+          tenant
+        );
         if (result.sent) {
           sent++;
         }
@@ -399,7 +426,15 @@ export async function getEmailPreferences(env, email) {
 // INTERNAL — Drip email senders
 // ═══════════════════════════════════════════════════════════════════
 
-async function _sendDripEmail(env, config, email, stage, baseUrl, communications = null, tenant = null) {
+async function _sendDripEmail(
+  env,
+  config,
+  email,
+  stage,
+  baseUrl,
+  communications = null,
+  tenant = null
+) {
   const cockpitUrl = `${baseUrl}/my`;
   const billingUrl = `${baseUrl}/my/billing`;
   const settingsUrl = `${baseUrl}/my/settings`;
@@ -416,7 +451,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl, communications
         const gsc = consolidated?.gsc || consolidated?.gscData || {};
         topKeywords = (gsc.queries || []).slice(0, 5);
         totalImpressions = gsc.totalImpressions || gsc.summary?.impressions || 0;
-      } catch { } /* silent: analytics data unavailable — use empty defaults */
+      } catch {} /* silent: analytics data unavailable — use empty defaults */
       template = buildDay1Email({ email, cockpitUrl, topKeywords, totalImpressions });
       break;
     }
@@ -430,7 +465,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl, communications
           creditsUsed = creds.totalUsed || 0;
           creditsRemaining = creds.balance || 0;
         }
-      } catch { } /* silent: credit data unavailable — use defaults */
+      } catch {} /* silent: credit data unavailable — use defaults */
       template = buildDay3Email({ email, cockpitUrl, settingsUrl, creditsUsed, creditsRemaining });
       break;
     }
@@ -448,7 +483,7 @@ async function _sendDripEmail(env, config, email, stage, baseUrl, communications
         }
         const creds = await env.KV_ANALYTICS.get(`credits:${email}`, 'json');
         creditsRemaining = creds?.balance || 0;
-      } catch { } /* silent: subscription/credit data unavailable — use defaults */
+      } catch {} /* silent: subscription/credit data unavailable — use defaults */
       template = buildDay7Email({
         email,
         cockpitUrl,
@@ -485,7 +520,14 @@ async function _sendDripEmail(env, config, email, stage, baseUrl, communications
   }
 }
 
-async function _checkTrialExpiring(env, config, email, baseUrl, communications = null, tenant = null) {
+async function _checkTrialExpiring(
+  env,
+  config,
+  email,
+  baseUrl,
+  communications = null,
+  tenant = null
+) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || sub.plan !== 'trial' || sub.status !== 'active') {
@@ -541,7 +583,14 @@ async function _checkTrialExpiring(env, config, email, baseUrl, communications =
   }
 }
 
-async function _checkPlanExpired(env, config, email, baseUrl, communications = null, tenant = null) {
+async function _checkPlanExpired(
+  env,
+  config,
+  email,
+  baseUrl,
+  communications = null,
+  tenant = null
+) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || !sub.expiresAt) {
@@ -632,7 +681,14 @@ async function _checkCreditLow(env, config, email, baseUrl, communications = nul
   }
 }
 
-async function _checkReEngagement(env, config, email, baseUrl, communications = null, tenant = null) {
+async function _checkReEngagement(
+  env,
+  config,
+  email,
+  baseUrl,
+  communications = null,
+  tenant = null
+) {
   try {
     const sub = await env.KV_ANALYTICS.get(`subscription:${email}`, 'json');
     if (!sub || !sub.expiresAt) {

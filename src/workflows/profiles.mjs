@@ -77,6 +77,12 @@ const PROFILES = {
       'backlink-analysis',
       'ai-recommendations',
       'improvement-tracking',
+      // Phase C7: impact-tracker must run on every refresh so scheduled
+      // measurements + check-ins stay in sync with the latest consolidated
+      // data. Previously only the admin `full-analytics` cron ran this;
+      // user-triggered refreshes silently skipped feedback-loop, leaving
+      // impact records stale and "check in" notifications unsent.
+      'feedback-loop',
       'notifications',
     ],
     options: {

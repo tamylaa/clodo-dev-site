@@ -49,9 +49,8 @@ export async function handleAdminUsers(c) {
     _getPlatformCosts(c.env),
   ]);
 
-  const snapshot = tenantSnapshot.status === 'fulfilled'
-    ? tenantSnapshot.value
-    : { prospects: [], events: [] };
+  const snapshot =
+    tenantSnapshot.status === 'fulfilled' ? tenantSnapshot.value : { prospects: [], events: [] };
   const prospects = snapshot.prospects;
   const events = snapshot.events;
   const costs = platformCosts.status === 'fulfilled' ? platformCosts.value : [];
@@ -348,14 +347,15 @@ function renderDashboard(prospects, events, costs, tenantIds) {
     ${eventRows ? `<table><thead><tr><th>Time</th><th>Tenant</th><th>User</th><th>Event</th><th>Detail</th></tr></thead><tbody>${eventRows}</tbody></table>` : '<div class="empty">No events recorded yet. Events will appear after users interact with /my.</div>'}
   </div>
 
-  ${costs.length
+  ${
+    costs.length
       ? `
   <div class="section">
     <h2>Platform API Costs (30 days)</h2>
     <table><thead><tr><th>API Type</th><th>Provider</th><th>Calls</th><th>Cost</th></tr></thead><tbody>${costRows}</tbody></table>
   </div>`
       : ''
-    }
+  }
 
 </body>
 </html>`;
@@ -380,7 +380,14 @@ function renderUserDrillDown(email, prospect, journey, tenantSiteId) {
   const firstSeen = prospect?.firstConnectedAt || null;
   const lastSeen = prospect?.lastConnectedAt || null;
   const firstSeenDisplay = firstSeen
-    ? new Date(firstSeen).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
+    ? new Date(firstSeen).toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      })
     : 'unknown';
 
   return `<!DOCTYPE html>

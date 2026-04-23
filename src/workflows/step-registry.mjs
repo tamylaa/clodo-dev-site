@@ -18,6 +18,7 @@
  * @module workflows/step-registry
  */
 
+import { stampConsolidatedPayload } from '../config/consolidated-cache.mjs';
 import { TTL } from '../config/ttl.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -110,11 +111,18 @@ const STEPS = [
         return (await ctx.kvGet('latest-consolidated', 'json')) || {};
       }
       const consolidated = await orch.runConsolidation(extractResult);
-      // Persist to KV so downstream workflows (analysis-only) can pick it up
+      // Persist to KV so downstream workflows (analysis-only) can pick it up.
+      // Phase C2/C3: stamp schema version for reader-side eviction of legacy payloads.
       try {
-        await ctx.kvPut('latest-consolidated', JSON.stringify(consolidated), {
-          expirationTtl: TTL.CONSOLIDATED_DATA,
-        });
+        await ctx.kvPut(
+          'latest-consolidated',
+          JSON.stringify(
+            stampConsolidatedPayload(consolidated, { source: 'step-registry:consolidate' })
+          ),
+          {
+            expirationTtl: TTL.CONSOLIDATED_DATA,
+          }
+        );
       } catch (err) {
         console.warn('[Consolidate] Failed to store consolidated data to KV:', err.message);
       }

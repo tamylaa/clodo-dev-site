@@ -8,18 +8,18 @@
 import { escapeHtml } from '../utils/sanitize.mjs';
 
 export function renderBrandingSection({
-    brand = {},
-    displayedBranding = {},
-    displayedBrandingCount = 0,
-    deployMode = 'dedicated',
-    currentHost = '',
-    workerUrl = '',
-    siteDomain = '',
-    canManageInstanceBranding = false,
-    activeBrandScope = 'personal',
-    ownerSummary = 'Not configured yet',
+  brand = {},
+  displayedBranding = {},
+  displayedBrandingCount = 0,
+  deployMode = 'dedicated',
+  currentHost = '',
+  workerUrl = '',
+  siteDomain = '',
+  canManageInstanceBranding = false,
+  activeBrandScope = 'personal',
+  ownerSummary = 'Not configured yet',
 } = {}) {
-    return `
+  return `
     <!-- Branding & White-Label Section -->
     <div class="section" id="branding-section">
       <div class="section-header">

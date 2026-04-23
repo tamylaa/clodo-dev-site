@@ -482,8 +482,8 @@ export class ActionTracker {
           change: currentMetrics.impressions - baselineMetrics.impressions,
           changePercent: baselineMetrics.impressions
             ? ((currentMetrics.impressions - baselineMetrics.impressions) /
-              baselineMetrics.impressions) *
-            100
+                baselineMetrics.impressions) *
+              100
             : 0,
         },
         clicks: {
@@ -508,7 +508,7 @@ export class ActionTracker {
           change: baselineMetrics.position - currentMetrics.position, // Lower position number is better
           changePercent: baselineMetrics.position
             ? ((baselineMetrics.position - currentMetrics.position) / baselineMetrics.position) *
-            100
+              100
             : 0,
         },
       },

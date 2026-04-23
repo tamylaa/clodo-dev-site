@@ -356,7 +356,7 @@ async function getLiveRate(env, targetCurrency) {
     if (cached && cached.rate && Date.now() - cached.fetchedAt < FX_CACHE_TTL * 1000) {
       return cached.rate;
     }
-  } catch { } /* silent: FX cache miss is non-critical, proceed to live fetch */
+  } catch {} /* silent: FX cache miss is non-critical, proceed to live fetch */
 
   // 2. Fetch live rate — primary: frankfurter.app
   let rate = null;
@@ -401,7 +401,7 @@ async function getLiveRate(env, targetCurrency) {
         JSON.stringify({ rate, fetchedAt: Date.now(), source: 'live' }),
         { expirationTtl: FX_CACHE_TTL * 2 }
       );
-    } catch { } /* silent: FX rate cache write failure is non-critical */
+    } catch {} /* silent: FX rate cache write failure is non-critical */
   }
 
   return rate;
@@ -578,15 +578,14 @@ function _normalizePricingRule(rawRule, index) {
       tiers: _normalizeBadgeMap(badgeOverrides.tiers),
     },
     notes:
-      typeof rule.notes === 'string'
-        ? rule.notes.trim().slice(0, 160).replace(/[<>]/g, '')
-        : '',
+      typeof rule.notes === 'string' ? rule.notes.trim().slice(0, 160).replace(/[<>]/g, '') : '',
   };
 }
 
 function sanitizePricingControls(raw) {
   const input = raw && typeof raw === 'object' ? raw : {};
-  const policy = input.displayPolicy && typeof input.displayPolicy === 'object' ? input.displayPolicy : {};
+  const policy =
+    input.displayPolicy && typeof input.displayPolicy === 'object' ? input.displayPolicy : {};
   const rules = Array.isArray(input.rules) ? input.rules : [];
 
   return {
@@ -770,7 +769,9 @@ function _applyPricingControls(pricing, controls, countryCode, pricingContext = 
 
       if (periodId !== 'monthly' && overrideDiscount != null) {
         discount = _normalizeDiscount(overrideDiscount);
-        const monthlyAmount = Math.round((pricing.periods.monthly?.amount || amount) * legacyTierMultiplier);
+        const monthlyAmount = Math.round(
+          (pricing.periods.monthly?.amount || amount) * legacyTierMultiplier
+        );
         amount = Math.max(0, Math.round(monthlyAmount * periodPricing.months * (1 - discount)));
       }
 
@@ -785,7 +786,10 @@ function _applyPricingControls(pricing, controls, countryCode, pricingContext = 
     }
 
     for (const [packId, pack] of Object.entries(pricing.creditPacks || {})) {
-      const packMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.credits, packId), 1);
+      const packMultiplier = _normalizeMultiplier(
+        _getMapValue(rule.multipliers?.credits, packId),
+        1
+      );
       const nextAmount = Math.max(0, Math.round(pack.pricing.amount * packMultiplier));
       pack.pricing.amount = nextAmount;
       pack.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);
@@ -800,7 +804,10 @@ function _applyPricingControls(pricing, controls, countryCode, pricingContext = 
       if (!addon.pricing || addon.pricing.amount <= 0) {
         continue;
       }
-      const addonMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.addons, addonId), 1);
+      const addonMultiplier = _normalizeMultiplier(
+        _getMapValue(rule.multipliers?.addons, addonId),
+        1
+      );
       const nextAmount = Math.max(0, Math.round(addon.pricing.amount * addonMultiplier));
       addon.pricing.amount = nextAmount;
       addon.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);
@@ -810,7 +817,10 @@ function _applyPricingControls(pricing, controls, countryCode, pricingContext = 
       if (!addon.pricing || addon.pricing.amount <= 0) {
         continue;
       }
-      const addonMultiplier = _normalizeMultiplier(_getMapValue(rule.multipliers?.addons, addonId), 1);
+      const addonMultiplier = _normalizeMultiplier(
+        _getMapValue(rule.multipliers?.addons, addonId),
+        1
+      );
       const nextAmount = Math.max(0, Math.round(addon.pricing.amount * addonMultiplier));
       addon.pricing.amount = nextAmount;
       addon.pricing.display = formatCurrency(nextAmount / cc.subunits, cc);

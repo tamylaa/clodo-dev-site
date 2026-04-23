@@ -70,7 +70,6 @@ describe('Traffic Trend Chart Fixes (Round 5)', () => {
         kpiTrend: { hasData: true, days: fakeDays },
         siteStats: { totalPages: 10, totalQueries: 5, trafficTrend: 0 },
         geoData: { rows: [] },
-        wowDeltas: {},
         health: {},
         sparklineData: {},
         consolidatedData: {},

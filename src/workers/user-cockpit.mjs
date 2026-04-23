@@ -38,7 +38,20 @@ import {
 } from './cockpit-extraction-state.mjs';
 import { CockpitQueryParamsSchema } from '../validation/schemas.mjs';
 import { buildContracts } from '../contracts/index.mjs';
+import {
+  createRenderTelemetry,
+  attachRenderTelemetry,
+  seedPipelineIssues,
+} from '../visualization/cockpit/utils/render-telemetry.mjs';
 import { TTL, TTL_MS } from '../config/ttl.mjs';
+import { SafeKvWrite } from '../config/kv-write-wrapper.mjs';
+import { KV_FAMILIES } from '../config/my-kv-keys.mjs';
+import {
+  CONSOLIDATED_SCHEMA_VERSION,
+  classifyConsolidatedPayload,
+  CONSOLIDATED_CLASSIFICATION,
+} from '../config/consolidated-cache.mjs';
+import { ISSUE_KIND } from '../visualization/cockpit/utils/render-telemetry.mjs';
 import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { resolveCommunications } from '../config/communications.mjs';
 import { GSC_API } from '../config/api-constants.mjs';
@@ -54,10 +67,7 @@ import {
   scheduleTenantAnalysisSync,
 } from '../tenancy/site-tenant-resolution.mjs';
 import { normalizeContentAuditForRead } from './content-audit-compat.mjs';
-import {
-  extractRecommendations,
-  hasListLikeRecommendations,
-} from './cockpit-ai-normalization.mjs';
+import { extractRecommendations, hasListLikeRecommendations } from './cockpit-ai-normalization.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
@@ -261,15 +271,21 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       }
     }
 
-    const [tokenResult, settingsResult, cacheResult, selectedSiteResult, firstRunSeenResult, availableSitesResult] =
-      await Promise.allSettled([
-        oauth.getAccessToken('gsc'),
-        env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
-        forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(consolidatedCacheKey, 'json'),
-        hasExplicitSiteSelection ? Promise.resolve(null) : env.KV_ANALYTICS.get(selectedSiteKey),
-        env.KV_ANALYTICS.get(`${userKvPrefix}:first-run-seen`),
-        env.KV_ANALYTICS.get(availableSitesKey, 'json'),
-      ]);
+    const [
+      tokenResult,
+      settingsResult,
+      cacheResult,
+      selectedSiteResult,
+      firstRunSeenResult,
+      availableSitesResult,
+    ] = await Promise.allSettled([
+      oauth.getAccessToken('gsc'),
+      env.KV_ANALYTICS.get(`user-settings:${tenant.siteId}:${sessionUser.email}`, 'json'),
+      forceRefresh ? Promise.resolve(null) : env.KV_ANALYTICS.get(consolidatedCacheKey, 'json'),
+      hasExplicitSiteSelection ? Promise.resolve(null) : env.KV_ANALYTICS.get(selectedSiteKey),
+      env.KV_ANALYTICS.get(`${userKvPrefix}:first-run-seen`),
+      env.KV_ANALYTICS.get(availableSitesKey, 'json'),
+    ]);
 
     let accessToken = tokenResult.status === 'fulfilled' ? tokenResult.value : null;
     const initialTokenError =
@@ -306,7 +322,30 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       userTenant,
       userSettings.personalization?.branding || userSettings.branding || {}
     );
-    const cachedEntry = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
+    const cachedEntryRaw = cacheResult.status === 'fulfilled' ? cacheResult.value : null;
+    // Phase C3/C4: validate consolidated cache schema. Legacy (v1/unversioned)
+    // payloads are rejected and evicted in the background so the next render
+    // fetches fresh, correctly-shaped data. Telemetry issues are seeded on
+    // the render collector once it exists (below).
+    const cacheClassification = classifyConsolidatedPayload(cachedEntryRaw);
+    const cachedEntry =
+      cacheClassification.classification === CONSOLIDATED_CLASSIFICATION.CURRENT
+        ? cachedEntryRaw
+        : null;
+    if (
+      cachedEntryRaw &&
+      cacheClassification.classification !== CONSOLIDATED_CLASSIFICATION.CURRENT &&
+      cacheClassification.classification !== CONSOLIDATED_CLASSIFICATION.MISSING
+    ) {
+      // Fire-and-forget eviction so a flaky delete never blocks render.
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(
+          env.KV_ANALYTICS.delete(consolidatedCacheKey).catch(() => {
+            /* silent: best-effort eviction */
+          })
+        );
+      }
+    }
     let firstRunSeen = firstRunSeenResult.status === 'fulfilled' ? firstRunSeenResult.value : null;
     let persistedSelectedSite =
       selectedSiteResult.status === 'fulfilled' ? selectedSiteResult.value : null;
@@ -601,9 +640,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
         if (sites.length > 0) {
           availableSites = sites;
-          env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
-            expirationTtl: TTL.OAUTH_TOKEN,
-          }).catch(() => { }); /* silent: cache write is non-critical */
+          new SafeKvWrite(env, { source: 'user-cockpit' }).write(
+            availableSitesKey, sites, KV_FAMILIES.AVAILABLE_SITES, { ttl: TTL.OAUTH_TOKEN },
+          ).catch(() => { }); /* silent: cache write is non-critical */
         }
 
         if (sites.length === 0) {
@@ -677,9 +716,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               const sites = _normalizeSiteEntries(sitesData.siteEntry || []);
               if (sites.length > 0) {
                 availableSites = sites;
-                env.KV_ANALYTICS.put(availableSitesKey, JSON.stringify(sites), {
-                  expirationTtl: TTL.OAUTH_TOKEN,
-                }).catch(() => { }); /* silent: cache write is non-critical */
+                new SafeKvWrite(env, { source: 'user-cockpit' }).write(
+                  availableSitesKey, sites, KV_FAMILIES.AVAILABLE_SITES, { ttl: TTL.OAUTH_TOKEN },
+                ).catch(() => { }); /* silent: cache write is non-critical */
               }
 
               if (hasExplicitSiteSelection) {
@@ -692,13 +731,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
                 siteUrl = sites[0].siteUrl;
                 recoveredFromFallback = true;
               } else if (sites.length > 1) {
-                return serveSitePickerPage(
-                  request,
-                  env,
-                  sites,
-                  brand,
-                  persistedSelectedSite || ''
-                );
+                return serveSitePickerPage(request, env, sites, brand, persistedSelectedSite || '');
               }
             }
             if (recoveredFromFallback) {
@@ -803,11 +836,33 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               (async () => {
                 try {
                   const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-                  const data = await fetchGSCData(siteUrl, accessToken, days, env);
-                  await env.KV_ANALYTICS.put(
+                  const gscData = await fetchGSCData(siteUrl, accessToken, days, env);
+                  // Phase C13: run raw GSC output through the consolidator so the
+                  // cached payload carries the v2 shape (metadata.sourceHealth[],
+                  // dailyTrends, deviceBreakdown, geoBreakdown, etc.). Without
+                  // this the user-scoped KV key silently held raw extractor data
+                  // and readers emitted empty panels.
+                  const { consolidateData } = await import('../consolidation/consolidator.mjs');
+                  const data = await consolidateData({
+                    gsc: gscData,
+                    bing: null,
+                    cloudflare: null,
+                    firebase: null,
+                    vercel: null,
+                    netlify: null,
+                    shopify: null,
+                  }, env);
+                  const kvWriter = new SafeKvWrite(env, { source: 'user-cockpit-bg' });
+                  await kvWriter.write(
                     consolidatedCacheKey,
-                    JSON.stringify({ data, cachedAt: Date.now(), siteUrl, days }),
-                    { expirationTtl: TTL.CONSOLIDATED_DATA }
+                    { data, cachedAt: Date.now(), siteUrl, days },
+                    KV_FAMILIES.CONSOLIDATED,
+                    {
+                      ttl: TTL.CONSOLIDATED_DATA,
+                      // Phase C2: stamp current consolidated schema version so the
+                      // reader can evict legacy v1 payloads on the next load.
+                      schemaVersion: CONSOLIDATED_SCHEMA_VERSION,
+                    },
                   );
                   logger.info(
                     `[UserCockpit] ✓ Background GSC fetch complete for ${sessionUser.email}`
@@ -869,7 +924,22 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
         try {
           const { fetchGSCData } = await import('./gsc-fetcher.mjs');
-          consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
+          const gscData = await fetchGSCData(siteUrl, accessToken, days, env);
+          // Phase C13: synchronous GSC path must also route raw extractor
+          // output through the consolidator so the rendered cockpit + cached
+          // payload carry `metadata.sourceHealth[]` and the v2 shape. Prior
+          // behavior assigned raw GSC to `consolidatedData`, producing empty
+          // downstream panels and a `schemaVersion: v1` wrapper when cached.
+          const { consolidateData } = await import('../consolidation/consolidator.mjs');
+          consolidatedData = await consolidateData({
+            gsc: gscData,
+            bing: null,
+            cloudflare: null,
+            firebase: null,
+            vercel: null,
+            netlify: null,
+            shopify: null,
+          }, env);
         } finally {
           await releaseExtractionLock(env, userKvPrefix, extractionVariantKey, lock.token);
         }
@@ -1019,10 +1089,16 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
       // Cache fresh data for subsequent requests
       try {
-        await env.KV_ANALYTICS.put(
+        const kvWriter = new SafeKvWrite(env, { source: 'user-cockpit' });
+        await kvWriter.write(
           consolidatedCacheKey,
-          JSON.stringify({ data: consolidatedData, cachedAt: Date.now(), siteUrl, days }),
-          { expirationTtl: TTL.AI_RECOMMENDATIONS }
+          { data: consolidatedData, cachedAt: Date.now(), siteUrl, days },
+          KV_FAMILIES.CONSOLIDATED,
+          {
+            ttl: TTL.AI_RECOMMENDATIONS,
+            // Phase C2: stamp current consolidated schema version for reader-side eviction.
+            schemaVersion: CONSOLIDATED_SCHEMA_VERSION,
+          },
         );
       } catch (cacheErr) {
         logger.warn('[UserCockpit] Failed to cache consolidated data:', cacheErr.message);
@@ -1136,13 +1212,19 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
       const _tkvGet = analyticsTenant.kvGet
         ? (k, t) => analyticsTenant.kvGet(k, t)
-        : siteMatches ? (k, t) => env.KV_ANALYTICS.get(k, t) : () => Promise.resolve(null);
+        : siteMatches
+          ? (k, t) => env.KV_ANALYTICS.get(k, t)
+          : () => Promise.resolve(null);
       const _tHistGet = analyticsTenant.historyGet
         ? (k, t) => analyticsTenant.historyGet(k, t)
-        : siteMatches ? (k, t) => env.KV_HISTORY?.get(k, t) : () => Promise.resolve(null);
+        : siteMatches
+          ? (k, t) => env.KV_HISTORY?.get(k, t)
+          : () => Promise.resolve(null);
       const _tHistList = analyticsTenant.historyList
         ? (o) => analyticsTenant.historyList(o)
-        : siteMatches ? (o) => env.KV_HISTORY?.list(o) : () => Promise.resolve({ keys: [] });
+        : siteMatches
+          ? (o) => env.KV_HISTORY?.list(o)
+          : () => Promise.resolve({ keys: [] });
 
       if (!siteMatches) {
         logger.warn(
@@ -1269,9 +1351,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
       // ── Load Agent execution queue data for Agent tab ───────────────
       try {
-        const { listActive, getLedger, computeCumulativeImpact } = await import(
-          '../agent/execution-queue.mjs'
-        );
+        const { listActive, getLedger, computeCumulativeImpact } =
+          await import('../agent/execution-queue.mjs');
         const agentScope = siteDomain || userEmail;
         const [active, ledger] = await Promise.all([
           listActive(env.KV_ANALYTICS, agentScope),
@@ -1375,16 +1456,19 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
                 summary: _extractHeadline(aiResponse.response),
                 recommendations: extractRecommendations(aiResponse.response),
               };
-              await env.KV_ANALYTICS.put(
+              const kvWriter = new SafeKvWrite(env, { source: 'user-cockpit-ai' });
+              await kvWriter.write(
                 `${userKvPrefix}:latest-ai-result`,
-                JSON.stringify(enrichedResult),
-                { expirationTtl: TTL.AI_WELCOME_RESULT }
+                enrichedResult,
+                KV_FAMILIES.AI_RESULT,
+                { ttl: TTL.AI_WELCOME_RESULT },
               );
               // Mark AI analysis as completed for this user
-              await env.KV_ANALYTICS.put(
+              await kvWriter.write(
                 `${userKvPrefix}:ai-analysis-status`,
-                JSON.stringify({ completed: true, completedAt: new Date().toISOString() }),
-                { expirationTtl: TTL.COUPON_USAGE } // Keep for a year
+                { completed: true, completedAt: new Date().toISOString() },
+                KV_FAMILIES.AI_STATUS,
+                { ttl: TTL.COUPON_USAGE }, // Keep for a year
               );
               logger.info(`[UserCockpit] ✓ AI enrichment complete for ${userEmail}`);
             }
@@ -1406,17 +1490,24 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       tenant?.config?.branding || {}
     );
 
-    const setupBanner = buildSetupStatusBanner(workerUrl, siteUrl, userEmail, {
-      gsc: hasGsc,
-      bing: Boolean(userSettings.bingApiKey),
-      cloudflare: hasCloudflare,
-      firebase: hasFirebase,
-      vercel: hasVercel,
-      netlify: hasNetlify,
-      ai: Boolean(userSettings.aiApiKey),
-      pageSpeed: Boolean(userSettings.pageSpeedApiKey),
-      contentAudit: false,
-    }, brand, cockpitCommunications);
+    const setupBanner = buildSetupStatusBanner(
+      workerUrl,
+      siteUrl,
+      userEmail,
+      {
+        gsc: hasGsc,
+        bing: Boolean(userSettings.bingApiKey),
+        cloudflare: hasCloudflare,
+        firebase: hasFirebase,
+        vercel: hasVercel,
+        netlify: hasNetlify,
+        ai: Boolean(userSettings.aiApiKey),
+        pageSpeed: Boolean(userSettings.pageSpeedApiKey),
+        contentAudit: false,
+      },
+      brand,
+      cockpitCommunications
+    );
 
     const subStatus = await checkSubscriptionStatus(env, userEmail);
     const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
@@ -1663,6 +1754,53 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     // Overlay appState onto the analyticsData so the renderer can access it
     contractData.appState = appState;
 
+    // ── 7b. Attach render telemetry (Phase A observability) ────────────
+    // Zero-cost when no issues exist; seeds pipeline signals from
+    // consolidator sourceHealth + insights engine detector stats so the
+    // data-health-strip and debug-overlay have something to render.
+    try {
+      const telemetry = createRenderTelemetry();
+      seedPipelineIssues(telemetry, {
+        consolidated: consolidatedData,
+        insights: insightsEngine,
+      });
+      // Phase C4: surface cache-schema eviction to the render health strip
+      // and debug overlay so operators can spot when v1/unversioned payloads
+      // were just evicted from the user's slot.
+      if (
+        cacheClassification.classification === CONSOLIDATED_CLASSIFICATION.LEGACY_V1 ||
+        cacheClassification.classification === CONSOLIDATED_CLASSIFICATION.UNVERSIONED
+      ) {
+        telemetry.recordIssue(ISSUE_KIND.CACHE_V1_EVICTED, {
+          key: consolidatedCacheKey,
+          classification: cacheClassification.classification,
+          schemaVersion: cacheClassification.schemaVersion,
+        });
+      } else if (
+        cacheClassification.classification === CONSOLIDATED_CLASSIFICATION.UNKNOWN_VERSION
+      ) {
+        telemetry.recordIssue(ISSUE_KIND.CACHE_VARIANT_MISMATCH, {
+          key: consolidatedCacheKey,
+          schemaVersion: cacheClassification.schemaVersion,
+        });
+      }
+      attachRenderTelemetry(contractData, telemetry);
+      // Also persist to KV (non-blocking) for admin post-mortems. Only
+      // writes when there is at least one pipeline issue recorded.
+      if (ctx?.waitUntil) {
+        ctx.waitUntil(
+          persistRenderDiagnostics(env, userEmail, telemetry, {
+            siteUrl,
+            siteDomain,
+          }).catch(() => {
+            /* silent: telemetry is best-effort */
+          })
+        );
+      }
+    } catch (telemetryErr) {
+      logger.warn('[UserCockpit] telemetry attach failed (non-fatal):', telemetryErr?.message);
+    }
+
     // Try loading precomputed insight data (skips CPU-intensive pipeline)
     const precomputeVariantKey = buildCockpitVariantKey(siteUrl, days);
     let precomputed = null;
@@ -1733,5 +1871,530 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       error: error?.message || 'unknown',
     }).catch(() => { }); /* silent: telemetry */
     return serveAuthGatePage(request, { errorMessage: 'Something went wrong. Please try again.' });
+  }
+}
+
+// ─── Render diagnostics persistence (Phase A6/A7) ────────────────────────────
+
+/**
+ * KV key family for render-diagnostics blobs.
+ * One blob per user email, ring-buffered to RENDER_DIAGNOSTICS_KEEP snapshots.
+ */
+const RENDER_DIAGNOSTICS_KEY = (email) => `render-diagnostics:${email}`;
+const RENDER_DIAGNOSTICS_TTL = 86400 * 7; // 7 days
+const RENDER_DIAGNOSTICS_KEEP = 10;
+
+/**
+ * Persist a telemetry snapshot to KV for later admin retrieval.
+ * Best-effort — callers MUST swallow errors.
+ *
+ * Only writes when the snapshot contains at least one section record or
+ * at least one issue, to avoid burning KV write quota on empty renders.
+ *
+ * @param {object} env
+ * @param {string} email
+ * @param {import('../visualization/cockpit/utils/render-telemetry.mjs').RenderTelemetry} telemetry
+ * @param {{siteUrl?:string, siteDomain?:string}} [meta]
+ * @returns {Promise<boolean>} true if written
+ */
+export async function persistRenderDiagnostics(env, email, telemetry, meta = {}) {
+  if (!env?.KV_ANALYTICS || !email || !telemetry?.snapshot) {
+    return false;
+  }
+  const snapshot = telemetry.snapshot();
+  if (
+    (!Array.isArray(snapshot.sections) || snapshot.sections.length === 0) &&
+    (!Array.isArray(snapshot.issues) || snapshot.issues.length === 0)
+  ) {
+    return false;
+  }
+
+  const key = RENDER_DIAGNOSTICS_KEY(email);
+  let existing = null;
+  try {
+    existing = await env.KV_ANALYTICS.get(key, 'json');
+  } catch {
+    existing = null;
+  }
+
+  const entry = {
+    at: snapshot.createdAt,
+    siteUrl: meta.siteUrl || null,
+    siteDomain: meta.siteDomain || null,
+    counts: snapshot.counts,
+    sections: snapshot.sections,
+    issues: snapshot.issues,
+  };
+
+  const ring = Array.isArray(existing?.entries) ? existing.entries : [];
+  const next = {
+    updatedAt: snapshot.createdAt,
+    entries: [entry, ...ring].slice(0, RENDER_DIAGNOSTICS_KEEP),
+  };
+
+  try {
+    await env.KV_ANALYTICS.put(key, JSON.stringify(next), {
+      expirationTtl: RENDER_DIAGNOSTICS_TTL,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Admin handler: GET /api/admin/render-diagnostics?email=<email>
+ *
+ * Auth: requires a session with `role === 'admin'`. Returns the most recent
+ * N snapshots (ring buffer) for the given user.
+ *
+ * @param {Request} request
+ * @param {object} env
+ * @returns {Promise<Response>}
+ */
+export async function handleRenderDiagnosticsAdmin(request, env) {
+  try {
+    const sessionUser = await getSessionUser(request, env);
+    if (!sessionUser || sessionUser.role !== 'admin') {
+      return new Response(JSON.stringify({ error: 'unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const url = new URL(request.url);
+    const targetEmail = url.searchParams.get('email');
+    if (!targetEmail) {
+      return new Response(JSON.stringify({ error: 'email query param required' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    let blob = null;
+    try {
+      blob = await env.KV_ANALYTICS.get(RENDER_DIAGNOSTICS_KEY(targetEmail), 'json');
+    } catch (err) {
+      return new Response(JSON.stringify({ error: 'kv-read-failed', detail: err?.message }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new Response(
+      JSON.stringify({
+        email: targetEmail,
+        updatedAt: blob?.updatedAt || null,
+        entries: Array.isArray(blob?.entries) ? blob.entries : [],
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  } catch (error) {
+    return new Response(JSON.stringify({ error: 'internal', detail: error?.message }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
+
+// ─── A9 admin observability surface ──────────────────────────────────────────
+//
+// Three endpoints below close the "I cannot see what live users see" gap that
+// blocked Phase A9 final sign-off. All require a session with `role==='admin'`.
+//
+//   GET  /api/admin/users/cockpit-cache?cursor=&limit=
+//        → enumerate user-scoped consolidated cache keys with classification
+//   GET  /api/admin/users/:email/consolidated
+//        → read + classify a single user's user:<email>:latest-consolidated
+//   POST /api/admin/users/:email/warm
+//        → admin-triggered GSC fetch + consolidator-wrap + cache write
+//          (mirrors the same path a live `/my` visit takes; uses the user's
+//           stored OAuth refresh token — no impersonation, no rendering)
+
+const ADMIN_USER_KEY_PREFIX = 'user:';
+const ADMIN_USER_KEY_SUFFIX = ':latest-consolidated';
+const ADMIN_LIST_DEFAULT_LIMIT = 50;
+const ADMIN_LIST_MAX_LIMIT = 200;
+
+function _adminAuthFail(reason = 'unauthorized', status = 401) {
+  return new Response(JSON.stringify({ error: reason }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function _adminJsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function _requireAdminSession(request, env) {
+  const sessionUser = await getSessionUser(request, env);
+  if (!sessionUser || sessionUser.role !== 'admin') {
+    return { ok: false, response: _adminAuthFail('unauthorized', 401) };
+  }
+  return { ok: true, sessionUser };
+}
+
+/**
+ * Extract the user email from a `user:<email>:latest-consolidated` key.
+ * Returns null if the key does not match the expected shape.
+ */
+function _extractEmailFromConsolidatedKey(key) {
+  if (typeof key !== 'string') return null;
+  if (!key.startsWith(ADMIN_USER_KEY_PREFIX)) return null;
+  if (!key.endsWith(ADMIN_USER_KEY_SUFFIX)) return null;
+  return key.slice(ADMIN_USER_KEY_PREFIX.length, key.length - ADMIN_USER_KEY_SUFFIX.length);
+}
+
+/**
+ * Admin handler: GET /api/admin/users/cockpit-cache?cursor=&limit=
+ *
+ * Enumerates `user:<email>:latest-consolidated` KV keys, reads each payload,
+ * and returns its classification (current / legacy-v1 / unversioned /
+ * unknown-version / corrupt) along with provenance fields. Lets ops answer
+ * "which users are still on stale v1 cache?" without a single `/my` visit.
+ *
+ * Read-only. No payload bodies returned (only metadata) — keeps response
+ * compact and avoids PII overflow when paginating.
+ *
+ * @param {Request} request
+ * @param {object} env
+ * @returns {Promise<Response>}
+ */
+export async function handleAdminUserCockpitCacheList(request, env) {
+  try {
+    const auth = await _requireAdminSession(request, env);
+    if (!auth.ok) return auth.response;
+
+    const url = new URL(request.url);
+    const cursor = url.searchParams.get('cursor') || undefined;
+    const rawLimit = parseInt(url.searchParams.get('limit') || '', 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(rawLimit, ADMIN_LIST_MAX_LIMIT)
+      : ADMIN_LIST_DEFAULT_LIMIT;
+
+    const kv = env.KV_ANALYTICS;
+    if (!kv || typeof kv.list !== 'function') {
+      return _adminJsonResponse({ error: 'kv-not-bound' }, 500);
+    }
+
+    let listing;
+    try {
+      listing = await kv.list({ prefix: ADMIN_USER_KEY_PREFIX, limit, cursor });
+    } catch (err) {
+      return _adminJsonResponse({ error: 'kv-list-failed', detail: err?.message }, 500);
+    }
+
+    const consolidatedKeys = (listing?.keys || []).filter((k) =>
+      typeof k?.name === 'string' && k.name.endsWith(ADMIN_USER_KEY_SUFFIX)
+    );
+
+    const entries = await Promise.all(
+      consolidatedKeys.map(async (k) => {
+        const email = _extractEmailFromConsolidatedKey(k.name);
+        let value = null;
+        let readError = null;
+        try {
+          value = await kv.get(k.name, 'json');
+        } catch (err) {
+          readError = err?.message || String(err);
+        }
+        const { classification, schemaVersion } = classifyConsolidatedPayload(value);
+        return {
+          email,
+          key: k.name,
+          classification,
+          schemaVersion,
+          writtenBy: value?._writtenBy || value?.source || null,
+          writtenAt: value?._writtenAt || value?.cachedAt || null,
+          siteUrl: value?.siteUrl || null,
+          days: value?.days || null,
+          // Best-effort byte size (re-stringify is cheap and avoids leaking content).
+          bytes: value ? JSON.stringify(value).length : 0,
+          readError,
+        };
+      })
+    );
+
+    // Aggregate counters for at-a-glance ops dashboards.
+    const counts = entries.reduce((acc, e) => {
+      acc[e.classification] = (acc[e.classification] || 0) + 1;
+      return acc;
+    }, {});
+
+    return _adminJsonResponse({
+      scannedKeys: listing?.keys?.length || 0,
+      consolidatedEntries: entries.length,
+      counts,
+      entries,
+      cursor: listing?.cursor || null,
+      listComplete: Boolean(listing?.list_complete),
+    });
+  } catch (error) {
+    return _adminJsonResponse({ error: 'internal', detail: error?.message }, 500);
+  }
+}
+
+/**
+ * Admin handler: GET /api/admin/users/:email/consolidated
+ *
+ * Reads `user:<email>:latest-consolidated`, classifies it, and returns
+ * provenance fields plus a small content snapshot (sourceHealth + counts)
+ * for triage. The full payload is omitted by default to keep responses
+ * compact; pass `?full=1` to include it (admin-only, still gated).
+ *
+ * @param {Request} request
+ * @param {object} env
+ * @returns {Promise<Response>}
+ */
+export async function handleAdminUserConsolidatedRead(request, env) {
+  try {
+    const auth = await _requireAdminSession(request, env);
+    if (!auth.ok) return auth.response;
+
+    const url = new URL(request.url);
+    // Email is provided either via path param (Hono :email) or ?email= for
+    // back-compat. Path param is preferred.
+    const targetEmail =
+      url.pathname.match(/\/api\/admin\/users\/([^/]+)\/consolidated/)?.[1] ||
+      url.searchParams.get('email');
+    if (!targetEmail) {
+      return _adminJsonResponse({ error: 'email path segment required' }, 400);
+    }
+    const email = decodeURIComponent(targetEmail);
+    const includeFull = url.searchParams.get('full') === '1';
+
+    const key = `${ADMIN_USER_KEY_PREFIX}${email}${ADMIN_USER_KEY_SUFFIX}`;
+    let value = null;
+    try {
+      value = await env.KV_ANALYTICS.get(key, 'json');
+    } catch (err) {
+      return _adminJsonResponse({ error: 'kv-read-failed', detail: err?.message }, 500);
+    }
+
+    const { classification, schemaVersion } = classifyConsolidatedPayload(value);
+    const inner = value?.data || value || {};
+    const sourceHealth = Array.isArray(inner?.metadata?.sourceHealth)
+      ? inner.metadata.sourceHealth
+      : [];
+
+    const summary = {
+      email,
+      key,
+      classification,
+      schemaVersion,
+      isCurrent: classification === CONSOLIDATED_CLASSIFICATION.CURRENT,
+      writtenBy: value?._writtenBy || value?.source || null,
+      writtenAt: value?._writtenAt || value?.cachedAt || null,
+      siteUrl: value?.siteUrl || null,
+      days: value?.days || null,
+      bytes: value ? JSON.stringify(value).length : 0,
+      sourceHealth: sourceHealth.map((s) => ({
+        source: s.source,
+        status: s.status,
+        reason: s.reason || null,
+      })),
+    };
+    if (includeFull) {
+      summary.payload = value;
+    }
+    return _adminJsonResponse(summary);
+  } catch (error) {
+    return _adminJsonResponse({ error: 'internal', detail: error?.message }, 500);
+  }
+}
+
+/**
+ * Admin handler: POST /api/admin/users/:email/warm
+ *
+ * Triggers a synchronous GSC fetch + consolidator-wrap + KV write for the
+ * target user, using the user's stored OAuth refresh token. Mirrors the
+ * background path inside `handleUserCockpit`. No HTML rendering; the next
+ * `/my` visit picks up the freshly-warmed cache.
+ *
+ * Useful for:
+ *   - Validating Phase A9 / C13 schema invariants without waiting on the
+ *     user to log in.
+ *   - Forcibly healing a user whose cached payload is stuck on legacy-v1.
+ *   - Reproducing a user's pipeline state for support triage.
+ *
+ * Returns 409 if the user has no GSC OAuth token on file (cannot warm
+ * without their consent / connection).
+ *
+ * @param {Request} request
+ * @param {object} env
+ * @param {object} tenant - platform tenant (will be re-scoped to the target user)
+ * @returns {Promise<Response>}
+ */
+export async function handleAdminUserCockpitWarm(request, env, tenant) {
+  try {
+    const auth = await _requireAdminSession(request, env);
+    if (!auth.ok) return auth.response;
+
+    const url = new URL(request.url);
+    const targetEmail =
+      url.pathname.match(/\/api\/admin\/users\/([^/]+)\/warm/)?.[1] ||
+      url.searchParams.get('email');
+    if (!targetEmail) {
+      return _adminJsonResponse({ error: 'email path segment required' }, 400);
+    }
+    const email = decodeURIComponent(targetEmail);
+
+    const requestedSiteUrl = url.searchParams.get('site') || null;
+    const days = parseInt(url.searchParams.get('days') || '90', 10);
+
+    // Build a user-scoped tenant context so per-user OAuth tokens resolve
+    // correctly. Mirrors the pattern in `admin-enrichment.mjs` and
+    // `handleUserCockpit`.
+    const userTenant =
+      tenant?.withSiteId ? tenant.withSiteId(userSiteId(email)) : tenant;
+    if (!userTenant) {
+      return _adminJsonResponse({ error: 'tenant-context-missing' }, 500);
+    }
+
+    const { OAuthIntegration } = await import('../oauth/oauth-integration.mjs');
+    const oauth = new OAuthIntegration(env, userTenant);
+
+    let accessToken = null;
+    let accessTokenError = null;
+    try {
+      accessToken = await oauth.getAccessToken('gsc');
+    } catch (err) {
+      accessTokenError = err?.message || 'unknown_error';
+    }
+
+    if (!accessToken) {
+      // Try the legacy-token repair path used by handleUserCockpit.
+      const repair = await repairUserScopedTokenFromLegacy(env, {
+        tenantSiteId: tenant?.siteId,
+        email,
+        provider: 'gsc',
+      }).catch(() => ({ repaired: false, reason: 'repair_failed' }));
+      if (repair.repaired) {
+        try {
+          accessToken = await oauth.getAccessToken('gsc');
+        } catch (retryErr) {
+          accessTokenError = retryErr?.message || accessTokenError;
+        }
+      }
+      if (!accessToken) {
+        return _adminJsonResponse(
+          {
+            error: 'gsc-not-connected',
+            detail: accessTokenError || 'no OAuth token on file',
+          },
+          409
+        );
+      }
+    }
+
+    // Resolve site URL: explicit override → user's selected-site KV → first
+    // available site from live GSC sites list.
+    const userKvPrefix = `user:${email}`;
+    const selectedSiteKey = `${userKvPrefix}:selected-site`;
+    let siteUrl = requestedSiteUrl;
+    if (!siteUrl) {
+      try {
+        siteUrl = await env.KV_ANALYTICS.get(selectedSiteKey);
+      } catch {
+        siteUrl = null;
+      }
+    }
+    if (!siteUrl) {
+      try {
+        const resp = await fetch(GSC_API.BASE_URL, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          const first = (data?.siteEntry || []).find(
+            (s) => s.permissionLevel && s.permissionLevel !== 'siteUnverifiedUser'
+          );
+          siteUrl = first?.siteUrl || null;
+        }
+      } catch {
+        siteUrl = null;
+      }
+    }
+    if (!siteUrl) {
+      return _adminJsonResponse(
+        { error: 'no-site-resolved', detail: 'pass ?site=<url> or set selected-site' },
+        409
+      );
+    }
+
+    // Run the same fetch + consolidator + write path as handleUserCockpit's
+    // background branch (~L838-L870). Synchronous here because admin warmup
+    // is request-scoped and we want to return the result inline.
+    const { fetchGSCData } = await import('./gsc-fetcher.mjs');
+    const { consolidateData } = await import('../consolidation/consolidator.mjs');
+
+    const startedAt = Date.now();
+    let gscData = null;
+    try {
+      gscData = await fetchGSCData(siteUrl, accessToken, days, env);
+    } catch (err) {
+      return _adminJsonResponse(
+        { error: 'gsc-fetch-failed', detail: err?.message || String(err) },
+        502
+      );
+    }
+
+    const consolidated = await consolidateData({
+      gsc: gscData,
+      bing: null,
+      cloudflare: null,
+      firebase: null,
+      vercel: null,
+      netlify: null,
+      shopify: null,
+    }, env);
+
+    const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
+    const writer = new SafeKvWrite(env, { source: 'admin-warm' });
+    const writeResult = await writer.write(
+      consolidatedCacheKey,
+      { data: consolidated, cachedAt: Date.now(), siteUrl, days },
+      KV_FAMILIES.CONSOLIDATED,
+      {
+        ttl: TTL.CONSOLIDATED_DATA,
+        schemaVersion: CONSOLIDATED_SCHEMA_VERSION,
+      }
+    );
+
+    const elapsedMs = Date.now() - startedAt;
+    const sourceHealth = Array.isArray(consolidated?.metadata?.sourceHealth)
+      ? consolidated.metadata.sourceHealth
+      : [];
+
+    return _adminJsonResponse({
+      ok: true,
+      email,
+      siteUrl,
+      days,
+      elapsedMs,
+      cacheKey: consolidatedCacheKey,
+      writeOk: writeResult?.ok !== false,
+      writeError: writeResult?.error || null,
+      sourceHealth: sourceHealth.map((s) => ({
+        source: s.source,
+        status: s.status,
+        reason: s.reason || null,
+      })),
+    });
+  } catch (error) {
+    return _adminJsonResponse({ error: 'internal', detail: error?.message }, 500);
   }
 }

@@ -1,452 +1,1047 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Marketing Command Center</title>
   <style>
     /* ── Reset & Base ──────────────────────────────────────────── */
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-    :root {
-      --bg:       #0a0a1a;
-      --surface:  #12122a;
-      --card:     #1a1a36;
-      --border:   #2a2a4a;
-      --text:     #d0d0e8;
-      --muted:    #6a6a8e;
-      --accent:   #00cc66;
-      --accent2:  #4fc3f7;
-      --warn:     #ffb74d;
-      --danger:   #ff5370;
-      --purple:   #c792ea;
-      --radius:   10px;
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
     }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    a { color: var(--accent2); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+
+    :root {
+      --bg: #0a0a1a;
+      --surface: #12122a;
+      --card: #1a1a36;
+      --border: #2a2a4a;
+      --text: #d0d0e8;
+      --muted: #6a6a8e;
+      --accent: #00cc66;
+      --accent2: #4fc3f7;
+      --warn: #ffb74d;
+      --danger: #ff5370;
+      --purple: #c792ea;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    a {
+      color: var(--accent2);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
 
     /* ── Header ────────────────────────────────────────────────── */
-    .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; gap: 1.2rem; position: sticky; top: 0; z-index: 100; }
-    .header h1 { font-size: 1.25rem; color: var(--accent); font-weight: 700; }
-    .header .nav { display: flex; gap: 0.3rem; margin-left: 2rem; }
-    .header .nav button { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 0.35rem 0.9rem; cursor: pointer; font-size: 0.82rem; transition: all 0.15s; }
-    .header .nav button:hover, .header .nav button.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
-    .header .status { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
-    .header .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-    .header .status .dot.ok { background: var(--accent); }
-    .header .status .dot.err { background: var(--danger); }
-    .header .back { color: var(--muted); font-size: 0.85rem; }
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1.2rem;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header h1 {
+      font-size: 1.25rem;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .header .nav {
+      display: flex;
+      gap: 0.3rem;
+      margin-left: 2rem;
+    }
+
+    .header .nav button {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 0.35rem 0.9rem;
+      cursor: pointer;
+      font-size: 0.82rem;
+      transition: all 0.15s;
+    }
+
+    .header .nav button:hover,
+    .header .nav button.active {
+      background: var(--accent);
+      color: #000;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .header .status {
+      margin-left: auto;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .header .status .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .header .status .dot.ok {
+      background: var(--accent);
+    }
+
+    .header .status .dot.err {
+      background: var(--danger);
+    }
+
+    .header .back {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
 
     /* ── Layout ────────────────────────────────────────────────── */
-    .container { max-width: 1400px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
-    .page { display: none; }
-    .page.active { display: block; }
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem 2rem 3rem;
+    }
+
+    .page {
+      display: none;
+    }
+
+    .page.active {
+      display: block;
+    }
 
     /* ── KPI Row ───────────────────────────────────────────────── */
-    .kpi-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem 1.2rem; position: relative; overflow: hidden; }
-    .kpi::before { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%; }
-    .kpi.green::before  { background: var(--accent); }
-    .kpi.blue::before   { background: var(--accent2); }
-    .kpi.orange::before { background: var(--warn); }
-    .kpi.red::before    { background: var(--danger); }
-    .kpi.purple::before { background: var(--purple); }
-    .kpi .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.35rem; }
-    .kpi .value { font-size: 1.65rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
-    .kpi .sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.1rem 1.2rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+    }
+
+    .kpi.green::before {
+      background: var(--accent);
+    }
+
+    .kpi.blue::before {
+      background: var(--accent2);
+    }
+
+    .kpi.orange::before {
+      background: var(--warn);
+    }
+
+    .kpi.red::before {
+      background: var(--danger);
+    }
+
+    .kpi.purple::before {
+      background: var(--purple);
+    }
+
+    .kpi .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .kpi .value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi .sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+    }
 
     /* ── Section ───────────────────────────────────────────────── */
-    .section { margin-bottom: 2rem; }
-    .section-title { font-size: 1rem; font-weight: 600; color: var(--muted); margin-bottom: 1rem; display: flex; align-items: center; gap: 0.6rem; }
-    .section-title .icon { font-size: 1.1rem; }
+    .section {
+      margin-bottom: 2rem;
+    }
+
+    .section-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .section-title .icon {
+      font-size: 1.1rem;
+    }
 
     /* ── Grid Layouts ──────────────────────────────────────────── */
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; }
-    @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 900px) {
+
+      .grid-2,
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
 
     /* ── Card ──────────────────────────────────────────────────── */
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.3rem 1.4rem; }
-    .card h3 { font-size: 0.9rem; color: var(--accent2); margin-bottom: 1rem; font-weight: 600; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.3rem 1.4rem;
+    }
+
+    .card h3 {
+      font-size: 0.9rem;
+      color: var(--accent2);
+      margin-bottom: 1rem;
+      font-weight: 600;
+    }
 
     /* ── Chart ─────────────────────────────────────────────────── */
-    .chart-container { width: 100%; height: 200px; position: relative; }
-    .chart-container svg { width: 100%; height: 100%; }
-    .chart-container .no-data { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
+    .chart-container {
+      width: 100%;
+      height: 200px;
+      position: relative;
+    }
+
+    .chart-container svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .chart-container .no-data {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
 
     /* ── Funnel ────────────────────────────────────────────────── */
-    .funnel { display: flex; flex-direction: column; gap: 0.5rem; }
-    .funnel-step { display: flex; align-items: center; gap: 0.8rem; }
-    .funnel-bar-wrap { flex: 1; height: 32px; background: var(--border); border-radius: 6px; position: relative; overflow: hidden; }
-    .funnel-bar { height: 100%; border-radius: 6px; transition: width 0.6s ease; min-width: 2px; }
-    .funnel-bar.lead     { background: linear-gradient(90deg, #4fc3f7, #29b6f6); }
-    .funnel-bar.trial    { background: linear-gradient(90deg, #ffb74d, #ffa726); }
-    .funnel-bar.customer { background: linear-gradient(90deg, #00cc66, #00b050); }
-    .funnel-bar.churned  { background: linear-gradient(90deg, #ff5370, #e53935); }
-    .funnel-label { width: 80px; font-size: 0.82rem; color: var(--muted); text-align: right; }
-    .funnel-count { width: 50px; font-size: 0.9rem; font-weight: 600; color: #fff; }
+    .funnel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .funnel-step {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    .funnel-bar-wrap {
+      flex: 1;
+      height: 32px;
+      background: var(--border);
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .funnel-bar {
+      height: 100%;
+      border-radius: 6px;
+      transition: width 0.6s ease;
+      min-width: 2px;
+    }
+
+    .funnel-bar.lead {
+      background: linear-gradient(90deg, #4fc3f7, #29b6f6);
+    }
+
+    .funnel-bar.trial {
+      background: linear-gradient(90deg, #ffb74d, #ffa726);
+    }
+
+    .funnel-bar.customer {
+      background: linear-gradient(90deg, #00cc66, #00b050);
+    }
+
+    .funnel-bar.churned {
+      background: linear-gradient(90deg, #ff5370, #e53935);
+    }
+
+    .funnel-label {
+      width: 80px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    .funnel-count {
+      width: 50px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #fff;
+    }
 
     /* ── Table ─────────────────────────────────────────────────── */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    th { text-align: left; padding: 0.6rem 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); }
-    td { padding: 0.55rem 0.8rem; border-bottom: 1px solid #1f1f3a; color: var(--text); }
-    tr:hover td { background: #1f1f3a; }
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 0.6rem 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 0.55rem 0.8rem;
+      border-bottom: 1px solid #1f1f3a;
+      color: var(--text);
+    }
+
+    tr:hover td {
+      background: #1f1f3a;
+    }
 
     /* ── Badge / Pill ──────────────────────────────────────────── */
-    .pill { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
-    .pill-green   { background: #00cc6622; color: var(--accent); }
-    .pill-blue    { background: #4fc3f722; color: var(--accent2); }
-    .pill-orange  { background: #ffb74d22; color: var(--warn); }
-    .pill-red     { background: #ff537022; color: var(--danger); }
-    .pill-purple  { background: #c792ea22; color: var(--purple); }
-    .pill-gray    { background: #6a6a8e22; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 600;
+    }
+
+    .pill-green {
+      background: #00cc6622;
+      color: var(--accent);
+    }
+
+    .pill-blue {
+      background: #4fc3f722;
+      color: var(--accent2);
+    }
+
+    .pill-orange {
+      background: #ffb74d22;
+      color: var(--warn);
+    }
+
+    .pill-red {
+      background: #ff537022;
+      color: var(--danger);
+    }
+
+    .pill-purple {
+      background: #c792ea22;
+      color: var(--purple);
+    }
+
+    .pill-gray {
+      background: #6a6a8e22;
+      color: var(--muted);
+    }
+
+    /* ── Toolbar / Pager ───────────────────────────────────────── */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .toolbar .spacer {
+      flex: 1;
+    }
+
+    .toolbar .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .toolbar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .toolbar select {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.3rem 0.55rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .toolbar select:focus {
+      outline: 1px solid var(--accent2);
+    }
+
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding: 0.75rem 0.2rem 0.1rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .pager .range {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pager .controls {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+    }
+
+    .pager button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.85rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pager button:hover:not(:disabled) {
+      background: var(--border);
+      border-color: var(--accent2);
+      color: #fff;
+    }
+
+    .pager button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .pager .page-indicator {
+      padding: 0.35rem 0.7rem;
+      color: var(--text);
+      font-weight: 600;
+    }
 
     /* ── Sparklines ────────────────────────────────────────────── */
-    .sparkline { display: flex; align-items: flex-end; gap: 2px; height: 32px; }
-    .sparkline .bar { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; min-width: 3px; transition: height 0.3s; opacity: 0.7; }
+    .sparkline {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 32px;
+    }
+
+    .sparkline .bar {
+      flex: 1;
+      background: var(--accent);
+      border-radius: 2px 2px 0 0;
+      min-width: 3px;
+      transition: height 0.3s;
+      opacity: 0.7;
+    }
 
     /* ── Activity Feed ─────────────────────────────────────────── */
-    .feed { display: flex; flex-direction: column; gap: 0.6rem; max-height: 320px; overflow-y: auto; }
-    .feed-item { display: flex; gap: 0.7rem; padding: 0.5rem 0; border-bottom: 1px solid #1f1f3a; }
-    .feed-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; flex-shrink: 0; }
-    .feed-icon.email { background: #4fc3f722; color: var(--accent2); }
-    .feed-icon.notif { background: #ffb74d22; color: var(--warn); }
-    .feed-icon.share { background: #00cc6622; color: var(--accent); }
-    .feed-text { font-size: 0.8rem; color: var(--text); }
-    .feed-time { font-size: 0.7rem; color: var(--muted); }
+    .feed {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .feed-item {
+      display: flex;
+      gap: 0.7rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #1f1f3a;
+    }
+
+    .feed-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      flex-shrink: 0;
+    }
+
+    .feed-icon.email {
+      background: #4fc3f722;
+      color: var(--accent2);
+    }
+
+    .feed-icon.notif {
+      background: #ffb74d22;
+      color: var(--warn);
+    }
+
+    .feed-icon.share {
+      background: #00cc6622;
+      color: var(--accent);
+    }
+
+    .feed-text {
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .feed-time {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
 
     /* ── Loading / Error ───────────────────────────────────────── */
-    .loading { text-align: center; padding: 3rem; color: var(--muted); }
-    .loading .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 0.5rem; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .error-msg { background: #ff537015; border: 1px solid #ff537044; border-radius: 8px; padding: 1rem; color: var(--danger); font-size: 0.85rem; margin: 1rem 0; }
+    .loading {
+      text-align: center;
+      padding: 3rem;
+      color: var(--muted);
+    }
+
+    .loading .spinner {
+      display: inline-block;
+      width: 24px;
+      height: 24px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 0.5rem;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .error-msg {
+      background: #ff537015;
+      border: 1px solid #ff537044;
+      border-radius: 8px;
+      padding: 1rem;
+      color: var(--danger);
+      font-size: 0.85rem;
+      margin: 1rem 0;
+    }
 
     /* ── Score bar ──────────────────────────────────────────────── */
-    .score-bar { display: inline-flex; align-items: center; gap: 0.4rem; }
-    .score-track { width: 60px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
-    .score-fill { height: 100%; border-radius: 3px; }
+    .score-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .score-track {
+      width: 60px;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .score-fill {
+      height: 100%;
+      border-radius: 3px;
+    }
 
     /* ── Empty state ───────────────────────────────────────────── */
-    .empty { text-align: center; padding: 2rem; color: var(--muted); font-size: 0.85rem; }
+    .empty {
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
 
     /* ── Tooltip ────────────────────────────────────────────────── */
-    .tooltip { position: absolute; background: #222244; border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.7rem; font-size: 0.75rem; color: #fff; pointer-events: none; z-index: 200; white-space: nowrap; }
+    .tooltip {
+      position: absolute;
+      background: #222244;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.7rem;
+      font-size: 0.75rem;
+      color: #fff;
+      pointer-events: none;
+      z-index: 200;
+      white-space: nowrap;
+    }
 
     /* ── Refresh ────────────────────────────────────────────────── */
-    .refresh-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.78rem; transition: all 0.15s; }
-    .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .refresh-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 0.3rem 0.7rem;
+      cursor: pointer;
+      font-size: 0.78rem;
+      transition: all 0.15s;
+    }
+
+    .refresh-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
   </style>
 </head>
+
 <body>
 
-<!-- ════════════════════════════════════════════════════════════════ -->
-<!-- HEADER                                                          -->
-<!-- ════════════════════════════════════════════════════════════════ -->
-<div class="header">
-  <a href="/__proxy" class="back">&larr; Proxy</a>
-  <h1>Marketing Command Center</h1>
-  <div class="nav">
-    <button class="active" data-page="overview">Overview</button>
-    <button data-page="plg">PLG / Shares</button>
-    <button data-page="contacts">Contacts</button>
-    <button data-page="campaigns">Campaigns</button>
-    <button data-page="emails">Emails</button>
-    <button data-page="affiliates">Affiliates</button>
-  </div>
-  <div class="status">
-    <span class="dot" id="statusDot"></span>
-    <span id="statusText">Loading…</span>
-    <button class="refresh-btn" onclick="refreshAll()" style="margin-left:0.5rem;">↻ Refresh</button>
-  </div>
-</div>
-
-<div class="container">
-
-  <!-- ════════ OVERVIEW PAGE ════════ -->
-  <div class="page active" id="page-overview">
-    <div id="kpi-loading" class="loading"><div class="spinner"></div><br>Loading dashboard…</div>
-    <div id="kpi-error"></div>
-
-    <!-- KPI Cards -->
-    <div class="kpi-row" id="kpi-row" style="display:none;"></div>
-
-    <!-- Row 2: chart + funnel -->
-    <div class="grid-2" style="margin-bottom:1.5rem;">
-      <div class="card">
-        <h3>MRR Trend (last 30 days)</h3>
-        <div class="chart-container" id="mrr-chart"><div class="no-data">Loading…</div></div>
-      </div>
-      <div class="card">
-        <h3>Contact Funnel</h3>
-        <div id="funnel-container"><div class="loading" style="padding:1rem;"><div class="spinner"></div></div></div>
-      </div>
+  <!-- ════════════════════════════════════════════════════════════════ -->
+  <!-- HEADER                                                          -->
+  <!-- ════════════════════════════════════════════════════════════════ -->
+  <div class="header">
+    <a href="/__proxy" class="back">&larr; Proxy</a>
+    <h1>Marketing Command Center</h1>
+    <div class="nav">
+      <button class="active" data-page="overview">Overview</button>
+      <button data-page="plg">PLG / Shares</button>
+      <button data-page="contacts">Contacts</button>
+      <button data-page="campaigns">Campaigns</button>
+      <button data-page="emails">Emails</button>
+      <button data-page="affiliates">Affiliates</button>
     </div>
-
-    <!-- Row 3: recent notifications + email activity -->
-    <div class="grid-2">
-      <div class="card">
-        <h3>Recent Notifications</h3>
-        <div id="notif-feed" class="feed"><div class="loading" style="padding:1rem;"><div class="spinner"></div></div></div>
-      </div>
-      <div class="card">
-        <h3>Recent Email Sends</h3>
-        <div id="email-feed" class="feed"><div class="loading" style="padding:1rem;"><div class="spinner"></div></div></div>
-      </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Loading…</span>
+      <button class="refresh-btn" onclick="refreshAll()" style="margin-left:0.5rem;">↻ Refresh</button>
     </div>
   </div>
 
-  <!-- ════════ PLG / SHARES PAGE ════════ -->
-  <div class="page" id="page-plg">
-    <div class="section">
-      <div class="section-title"><span class="icon">📊</span> Share Owner Leaderboard</div>
-      <div class="card">
-        <div class="table-wrap" id="share-owners-table"><div class="loading"><div class="spinner"></div></div></div>
+  <div class="container">
+
+    <!-- ════════ OVERVIEW PAGE ════════ -->
+    <div class="page active" id="page-overview">
+      <div id="kpi-loading" class="loading">
+        <div class="spinner"></div><br>Loading dashboard…
       </div>
-    </div>
-    <div class="grid-2">
-      <div class="section">
-        <div class="section-title"><span class="icon">🔥</span> PQL Leads (score ≥ 50)</div>
+      <div id="kpi-error"></div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-row" id="kpi-row" style="display:none;"></div>
+
+      <!-- Row 2: chart + funnel -->
+      <div class="grid-2" style="margin-bottom:1.5rem;">
         <div class="card">
-          <div class="table-wrap" id="pql-table"><div class="loading"><div class="spinner"></div></div></div>
+          <h3>MRR Trend (last 30 days)</h3>
+          <div class="chart-container" id="mrr-chart">
+            <div class="no-data">Loading…</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Contact Funnel</h3>
+          <div id="funnel-container">
+            <div class="loading" style="padding:1rem;">
+              <div class="spinner"></div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="section">
-        <div class="section-title"><span class="icon">🔗</span> Recent Share Leads</div>
+
+      <!-- Row 3: recent notifications + email activity -->
+      <div class="grid-2">
         <div class="card">
-          <div class="table-wrap" id="share-leads-table"><div class="loading"><div class="spinner"></div></div></div>
+          <h3>Recent Notifications</h3>
+          <div id="notif-feed" class="feed">
+            <div class="loading" style="padding:1rem;">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Recent Email Sends</h3>
+          <div id="email-feed" class="feed">
+            <div class="loading" style="padding:1rem;">
+              <div class="spinner"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+
+    <!-- ════════ PLG / SHARES PAGE ════════ -->
+    <div class="page" id="page-plg">
+      <div class="section">
+        <div class="section-title"><span class="icon">📊</span> Share Owner Leaderboard</div>
+        <div class="card">
+          <div class="table-wrap" id="share-owners-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="section">
+          <div class="section-title"><span class="icon">🔥</span> PQL Leads (score ≥ 50)</div>
+          <div class="card">
+            <div class="table-wrap" id="pql-table">
+              <div class="loading">
+                <div class="spinner"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section">
+          <div class="section-title"><span class="icon">🔗</span> Recent Share Leads</div>
+          <div class="card">
+            <div class="table-wrap" id="share-leads-table">
+              <div class="loading">
+                <div class="spinner"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ CONTACTS PAGE ════════ -->
+    <div class="page" id="page-contacts">
+      <div class="section">
+        <div class="section-title"><span class="icon">👥</span> All Contacts</div>
+        <div class="toolbar">
+          <div class="filters">
+            <button class="pill pill-blue contact-filter active" data-status="">All</button>
+            <button class="pill pill-blue contact-filter" data-status="lead">Leads</button>
+            <button class="pill pill-orange contact-filter" data-status="trial">Trials</button>
+            <button class="pill pill-green contact-filter" data-status="customer">Customers</button>
+            <button class="pill pill-red contact-filter" data-status="churned">Churned</button>
+          </div>
+          <div class="spacer"></div>
+          <label for="contacts-page-size">Per page
+            <select id="contacts-page-size">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </label>
+        </div>
+        <div class="card">
+          <div class="table-wrap" id="contacts-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+          <div class="pager" id="contacts-pager" hidden>
+            <span class="range" id="contacts-range"></span>
+            <div class="controls">
+              <button id="contacts-prev" type="button">← Prev</button>
+              <span class="page-indicator" id="contacts-page-indicator">Page 1</span>
+              <button id="contacts-next" type="button">Next →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ CAMPAIGNS PAGE ════════ -->
+    <div class="page" id="page-campaigns">
+      <div class="section">
+        <div class="section-title"><span class="icon">📢</span> Campaigns</div>
+        <div class="card">
+          <div class="table-wrap" id="campaigns-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title"><span class="icon">💰</span> Payout Batches</div>
+        <div class="card">
+          <div class="table-wrap" id="payouts-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ EMAILS PAGE ════════ -->
+    <div class="page" id="page-emails">
+      <div class="section">
+        <div class="section-title"><span class="icon">📬</span> Email Sequences</div>
+        <div class="card">
+          <div class="table-wrap" id="sequences-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title"><span class="icon">📤</span> Recent Email Sends</div>
+        <div class="card">
+          <div class="table-wrap" id="sends-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ AFFILIATES PAGE ════════ -->
+    <div class="page" id="page-affiliates">
+      <div class="section">
+        <div class="section-title"><span class="icon">🤝</span> Affiliate Applications</div>
+        <div class="card">
+          <div class="table-wrap" id="affiliates-table">
+            <div class="loading">
+              <div class="spinner"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div>
 
-  <!-- ════════ CONTACTS PAGE ════════ -->
-  <div class="page" id="page-contacts">
-    <div class="section">
-      <div class="section-title"><span class="icon">👥</span> All Contacts</div>
-      <div style="margin-bottom:0.8rem; display:flex; gap:0.4rem;">
-        <button class="pill pill-blue contact-filter active" data-status="">All</button>
-        <button class="pill pill-blue contact-filter" data-status="lead">Leads</button>
-        <button class="pill pill-orange contact-filter" data-status="trial">Trials</button>
-        <button class="pill pill-green contact-filter" data-status="customer">Customers</button>
-        <button class="pill pill-red contact-filter" data-status="churned">Churned</button>
-      </div>
-      <div class="card">
-        <div class="table-wrap" id="contacts-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-  </div>
+  <!-- ════════════════════════════════════════════════════════════════ -->
+  <!-- SCRIPT                                                          -->
+  <!-- ════════════════════════════════════════════════════════════════ -->
+  <script>
+    // ── Config ───────────────────────────────────────────────────────
+    const MKT = '/marketing';            // proxy prefix
+    const cache = {};                     // simple response cache
+    const contactsState = { page: 1, limit: 50, status: '', hasMore: false, lastCount: 0, total: null, totalPages: null };
 
-  <!-- ════════ CAMPAIGNS PAGE ════════ -->
-  <div class="page" id="page-campaigns">
-    <div class="section">
-      <div class="section-title"><span class="icon">📢</span> Campaigns</div>
-      <div class="card">
-        <div class="table-wrap" id="campaigns-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-title"><span class="icon">💰</span> Payout Batches</div>
-      <div class="card">
-        <div class="table-wrap" id="payouts-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-  </div>
+    // ── Helpers ──────────────────────────────────────────────────────
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => document.querySelectorAll(sel);
 
-  <!-- ════════ EMAILS PAGE ════════ -->
-  <div class="page" id="page-emails">
-    <div class="section">
-      <div class="section-title"><span class="icon">📬</span> Email Sequences</div>
-      <div class="card">
-        <div class="table-wrap" id="sequences-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-title"><span class="icon">📤</span> Recent Email Sends</div>
-      <div class="card">
-        <div class="table-wrap" id="sends-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-  </div>
+    async function api(path, opts = {}) {
+      const url = MKT + path;
+      const key = url + (opts.qs || '');
+      if (!opts.noCache && cache[key]) return cache[key];
+      try {
+        const res = await fetch(url + (opts.qs || ''));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'API error');
+        cache[key] = json.data;
+        return json.data;
+      } catch (e) {
+        console.error(`API ${url}:`, e);
+        throw e;
+      }
+    }
 
-  <!-- ════════ AFFILIATES PAGE ════════ -->
-  <div class="page" id="page-affiliates">
-    <div class="section">
-      <div class="section-title"><span class="icon">🤝</span> Affiliate Applications</div>
-      <div class="card">
-        <div class="table-wrap" id="affiliates-table"><div class="loading"><div class="spinner"></div></div></div>
-      </div>
-    </div>
-  </div>
+    function fmtCents(cents) {
+      return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
 
-</div>
+    function fmtNum(n) {
+      if (n == null) return '—';
+      return Number(n).toLocaleString('en-US');
+    }
 
-<!-- ════════════════════════════════════════════════════════════════ -->
-<!-- SCRIPT                                                          -->
-<!-- ════════════════════════════════════════════════════════════════ -->
-<script>
-// ── Config ───────────────────────────────────────────────────────
-const MKT = '/marketing';            // proxy prefix
-const cache = {};                     // simple response cache
-let currentContactStatus = '';
+    function fmtDate(ts) {
+      if (!ts) return '—';
+      const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
+      if (isNaN(d)) return '—';
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
 
-// ── Helpers ──────────────────────────────────────────────────────
-const $ = (sel) => document.querySelector(sel);
-const $$ = (sel) => document.querySelectorAll(sel);
+    function fmtDateTime(ts) {
+      if (!ts) return '—';
+      const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
+      if (isNaN(d)) return '—';
+      return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
 
-async function api(path, opts = {}) {
-  const url = MKT + path;
-  const key = url + (opts.qs || '');
-  if (!opts.noCache && cache[key]) return cache[key];
-  try {
-    const res = await fetch(url + (opts.qs || ''));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error || 'API error');
-    cache[key] = json.data;
-    return json.data;
-  } catch (e) {
-    console.error(`API ${url}:`, e);
-    throw e;
-  }
-}
+    function timeAgo(ts) {
+      if (!ts) return '';
+      const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
+      const secs = Math.floor((Date.now() - d) / 1000);
+      if (secs < 60) return 'just now';
+      if (secs < 3600) return Math.floor(secs / 60) + 'm ago';
+      if (secs < 86400) return Math.floor(secs / 3600) + 'h ago';
+      return Math.floor(secs / 86400) + 'd ago';
+    }
 
-function fmtCents(cents) {
-  return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+    function statusPill(status) {
+      const map = {
+        lead: 'pill-blue', trial: 'pill-orange', customer: 'pill-green', churned: 'pill-red',
+        active: 'pill-green', inactive: 'pill-gray', pending: 'pill-orange', approved: 'pill-green',
+        completed: 'pill-green', failed: 'pill-red', processing: 'pill-orange',
+        sent: 'pill-green', scheduled: 'pill-blue', cancelled: 'pill-gray',
+        cold: 'pill-blue', warm: 'pill-orange', hot: 'pill-red', pql: 'pill-purple', converted: 'pill-green', revoked: 'pill-gray',
+      };
+      return `<span class="pill ${map[status] || 'pill-gray'}">${status}</span>`;
+    }
 
-function fmtNum(n) {
-  if (n == null) return '—';
-  return Number(n).toLocaleString('en-US');
-}
+    function scoreBar(score, max = 100) {
+      const pct = Math.min(100, (score / max) * 100);
+      const color = pct >= 70 ? 'var(--accent)' : pct >= 40 ? 'var(--warn)' : 'var(--accent2)';
+      return `<span class="score-bar"><span class="score-track"><span class="score-fill" style="width:${pct}%;background:${color}"></span></span> ${score}</span>`;
+    }
 
-function fmtDate(ts) {
-  if (!ts) return '—';
-  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
-  if (isNaN(d)) return '—';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
+    function errorBox(el, msg) {
+      el.innerHTML = `<div class="error-msg">⚠ ${msg}</div>`;
+    }
 
-function fmtDateTime(ts) {
-  if (!ts) return '—';
-  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
-  if (isNaN(d)) return '—';
-  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
+    function emptyState(msg) {
+      return `<div class="empty">${msg}</div>`;
+    }
 
-function timeAgo(ts) {
-  if (!ts) return '';
-  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
-  const secs = Math.floor((Date.now() - d) / 1000);
-  if (secs < 60) return 'just now';
-  if (secs < 3600) return Math.floor(secs / 60) + 'm ago';
-  if (secs < 86400) return Math.floor(secs / 3600) + 'h ago';
-  return Math.floor(secs / 86400) + 'd ago';
-}
+    // ── Navigation ───────────────────────────────────────────────────
+    const navButtons = $$('.header .nav button');
+    navButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        navButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        $$('.page').forEach(p => p.classList.remove('active'));
+        const page = $(`#page-${btn.dataset.page}`);
+        page.classList.add('active');
+        loadPage(btn.dataset.page);
+      });
+    });
 
-function statusPill(status) {
-  const map = {
-    lead: 'pill-blue', trial: 'pill-orange', customer: 'pill-green', churned: 'pill-red',
-    active: 'pill-green', inactive: 'pill-gray', pending: 'pill-orange', approved: 'pill-green',
-    completed: 'pill-green', failed: 'pill-red', processing: 'pill-orange',
-    sent: 'pill-green', scheduled: 'pill-blue', cancelled: 'pill-gray',
-    cold: 'pill-blue', warm: 'pill-orange', hot: 'pill-red', pql: 'pill-purple', converted: 'pill-green', revoked: 'pill-gray',
-  };
-  return `<span class="pill ${map[status] || 'pill-gray'}">${status}</span>`;
-}
+    const loadedPages = new Set();
+    function loadPage(name) {
+      if (loadedPages.has(name)) return;
+      loadedPages.add(name);
+      const loaders = { plg: loadPLG, contacts: loadContacts, campaigns: loadCampaigns, emails: loadEmails, affiliates: loadAffiliates };
+      if (loaders[name]) loaders[name]();
+    }
 
-function scoreBar(score, max = 100) {
-  const pct = Math.min(100, (score / max) * 100);
-  const color = pct >= 70 ? 'var(--accent)' : pct >= 40 ? 'var(--warn)' : 'var(--accent2)';
-  return `<span class="score-bar"><span class="score-track"><span class="score-fill" style="width:${pct}%;background:${color}"></span></span> ${score}</span>`;
-}
+    // ── Overview Page ────────────────────────────────────────────────
+    async function loadOverview() {
+      try {
+        const data = await api('/api/admin/dashboard');
+        renderKPIs(data);
+        renderFunnel(data.contacts);
+        setStatus(true);
+      } catch (e) {
+        $('#kpi-loading').style.display = 'none';
+        errorBox($('#kpi-error'), 'Failed to load dashboard: ' + e.message);
+        setStatus(false);
+      }
+      // Load in parallel
+      loadMRRChart();
+      loadNotifications();
+      loadRecentEmails();
+    }
 
-function errorBox(el, msg) {
-  el.innerHTML = `<div class="error-msg">⚠ ${msg}</div>`;
-}
+    function renderKPIs(data) {
+      const m = data.metrics || {};
+      const cards = [
+        { label: 'MRR', value: fmtCents(m.mrr || 0), color: 'green' },
+        { label: 'ARR', value: fmtCents((m.mrr || 0) * 12), color: 'green', sub: 'Annualized' },
+        { label: 'Total Customers', value: fmtNum(m.totalCustomers), color: 'blue' },
+        { label: 'New Today', value: fmtNum(m.newCustomersToday), color: 'blue', sub: 'Conversions today' },
+        { label: 'Active Sequences', value: fmtNum(m.activeSequences), color: 'purple' },
+        { label: 'Emails Sent Today', value: fmtNum(m.emailsSentToday), color: 'purple' },
+        { label: 'Share Views', value: fmtNum(m.dailyShareViews), color: 'orange', sub: 'Today' },
+        { label: 'PQL Leads', value: fmtNum(m.totalPQLs), color: 'orange' },
+        { label: 'Share Conversions', value: fmtNum(m.shareConversionsToday), color: 'green', sub: 'Today' },
+        { label: 'Affiliate Conv.', value: fmtNum(m.affiliateConversionsToday), color: 'blue', sub: 'Today' },
+        { label: 'Pending Payouts', value: fmtCents(m.pendingPayoutsCents || 0), color: 'red' },
+        { label: 'Daily Revenue', value: data.dailyRevenueFormatted || fmtCents(data.dailyRevenueCents || 0), color: 'green', sub: 'Today' },
+      ];
 
-function emptyState(msg) {
-  return `<div class="empty">${msg}</div>`;
-}
-
-// ── Navigation ───────────────────────────────────────────────────
-const navButtons = $$('.header .nav button');
-navButtons.forEach(btn => {
-  btn.addEventListener('click', () => {
-    navButtons.forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    $$('.page').forEach(p => p.classList.remove('active'));
-    const page = $(`#page-${btn.dataset.page}`);
-    page.classList.add('active');
-    loadPage(btn.dataset.page);
-  });
-});
-
-const loadedPages = new Set();
-function loadPage(name) {
-  if (loadedPages.has(name)) return;
-  loadedPages.add(name);
-  const loaders = { plg: loadPLG, contacts: loadContacts, campaigns: loadCampaigns, emails: loadEmails, affiliates: loadAffiliates };
-  if (loaders[name]) loaders[name]();
-}
-
-// ── Overview Page ────────────────────────────────────────────────
-async function loadOverview() {
-  try {
-    const data = await api('/api/admin/dashboard');
-    renderKPIs(data);
-    renderFunnel(data.contacts);
-    setStatus(true);
-  } catch (e) {
-    $('#kpi-loading').style.display = 'none';
-    errorBox($('#kpi-error'), 'Failed to load dashboard: ' + e.message);
-    setStatus(false);
-  }
-  // Load in parallel
-  loadMRRChart();
-  loadNotifications();
-  loadRecentEmails();
-}
-
-function renderKPIs(data) {
-  const m = data.metrics || {};
-  const cards = [
-    { label: 'MRR',              value: fmtCents(m.mrr || 0),               color: 'green' },
-    { label: 'ARR',              value: fmtCents((m.mrr || 0) * 12),        color: 'green',  sub: 'Annualized' },
-    { label: 'Total Customers',  value: fmtNum(m.totalCustomers),            color: 'blue' },
-    { label: 'New Today',        value: fmtNum(m.newCustomersToday),         color: 'blue',   sub: 'Conversions today' },
-    { label: 'Active Sequences', value: fmtNum(m.activeSequences),           color: 'purple' },
-    { label: 'Emails Sent Today',value: fmtNum(m.emailsSentToday),           color: 'purple' },
-    { label: 'Share Views',      value: fmtNum(m.dailyShareViews),           color: 'orange', sub: 'Today' },
-    { label: 'PQL Leads',        value: fmtNum(m.totalPQLs),                 color: 'orange' },
-    { label: 'Share Conversions',value: fmtNum(m.shareConversionsToday),     color: 'green',  sub: 'Today' },
-    { label: 'Affiliate Conv.',  value: fmtNum(m.affiliateConversionsToday), color: 'blue',   sub: 'Today' },
-    { label: 'Pending Payouts',  value: fmtCents(m.pendingPayoutsCents || 0),color: 'red' },
-    { label: 'Daily Revenue',    value: data.dailyRevenueFormatted || fmtCents(data.dailyRevenueCents || 0), color: 'green', sub: 'Today' },
-  ];
-
-  const row = $('#kpi-row');
-  row.innerHTML = cards.map(c => `
+      const row = $('#kpi-row');
+      row.innerHTML = cards.map(c => `
     <div class="kpi ${c.color}">
       <div class="label">${c.label}</div>
       <div class="value">${c.value}</div>
       ${c.sub ? `<div class="sub">${c.sub}</div>` : ''}
     </div>
   `).join('');
-  row.style.display = 'grid';
-  $('#kpi-loading').style.display = 'none';
-}
+      row.style.display = 'grid';
+      $('#kpi-loading').style.display = 'none';
+    }
 
-function renderFunnel(contacts) {
-  if (!contacts) { $('#funnel-container').innerHTML = emptyState('No contact data'); return; }
-  const max = Math.max(contacts.total || 1, 1);
-  const steps = [
-    { label: 'Leads',     count: contacts.leads || 0,     cls: 'lead' },
-    { label: 'Trials',    count: contacts.trials || 0,    cls: 'trial' },
-    { label: 'Customers', count: contacts.customers || 0, cls: 'customer' },
-    { label: 'Churned',   count: contacts.churned || 0,   cls: 'churned' },
-  ];
-  $('#funnel-container').innerHTML = `
+    function renderFunnel(contacts) {
+      if (!contacts) { $('#funnel-container').innerHTML = emptyState('No contact data'); return; }
+      const max = Math.max(contacts.total || 1, 1);
+      const steps = [
+        { label: 'Leads', count: contacts.leads || 0, cls: 'lead' },
+        { label: 'Trials', count: contacts.trials || 0, cls: 'trial' },
+        { label: 'Customers', count: contacts.customers || 0, cls: 'customer' },
+        { label: 'Churned', count: contacts.churned || 0, cls: 'churned' },
+      ];
+      $('#funnel-container').innerHTML = `
     <div class="funnel">
       ${steps.map(s => `
         <div class="funnel-step">
@@ -460,54 +1055,54 @@ function renderFunnel(contacts) {
     </div>
     <div style="margin-top:0.8rem;font-size:0.78rem;color:var(--muted);">Total contacts: ${fmtNum(contacts.total)}</div>
   `;
-}
+    }
 
-async function loadMRRChart() {
-  const container = $('#mrr-chart');
-  try {
-    const end = new Date().toISOString().slice(0, 10);
-    const start = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-    const data = await api('/api/admin/mrr', { qs: `?start=${start}&end=${end}` });
-    const snaps = data.snapshots || [];
-    if (!snaps.length) { container.innerHTML = '<div class="no-data">No MRR snapshots yet</div>'; return; }
-    renderMRRSVG(container, snaps);
-  } catch (e) {
-    container.innerHTML = `<div class="no-data">Failed to load MRR data</div>`;
-  }
-}
+    async function loadMRRChart() {
+      const container = $('#mrr-chart');
+      try {
+        const end = new Date().toISOString().slice(0, 10);
+        const start = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+        const data = await api('/api/admin/mrr', { qs: `?start=${start}&end=${end}` });
+        const snaps = data.snapshots || [];
+        if (!snaps.length) { container.innerHTML = '<div class="no-data">No MRR snapshots yet</div>'; return; }
+        renderMRRSVG(container, snaps);
+      } catch (e) {
+        container.innerHTML = `<div class="no-data">Failed to load MRR data</div>`;
+      }
+    }
 
-function renderMRRSVG(container, snapshots) {
-  const W = 500, H = 180, PAD = { t: 10, r: 10, b: 28, l: 55 };
-  const cw = W - PAD.l - PAD.r, ch = H - PAD.t - PAD.b;
-  const vals = snapshots.map(s => s.mrr_cents / 100);
-  const min = Math.min(...vals) * 0.9, max = Math.max(...vals) * 1.1 || 1;
-  const scaleX = (i) => PAD.l + (i / (vals.length - 1 || 1)) * cw;
-  const scaleY = (v) => PAD.t + ch - ((v - min) / (max - min || 1)) * ch;
+    function renderMRRSVG(container, snapshots) {
+      const W = 500, H = 180, PAD = { t: 10, r: 10, b: 28, l: 55 };
+      const cw = W - PAD.l - PAD.r, ch = H - PAD.t - PAD.b;
+      const vals = snapshots.map(s => s.mrr_cents / 100);
+      const min = Math.min(...vals) * 0.9, max = Math.max(...vals) * 1.1 || 1;
+      const scaleX = (i) => PAD.l + (i / (vals.length - 1 || 1)) * cw;
+      const scaleY = (v) => PAD.t + ch - ((v - min) / (max - min || 1)) * ch;
 
-  // Build path
-  const points = vals.map((v, i) => `${scaleX(i).toFixed(1)},${scaleY(v).toFixed(1)}`);
-  const line = 'M' + points.join('L');
-  const area = line + `L${scaleX(vals.length - 1).toFixed(1)},${(PAD.t + ch).toFixed(1)}L${PAD.l},${(PAD.t + ch).toFixed(1)}Z`;
+      // Build path
+      const points = vals.map((v, i) => `${scaleX(i).toFixed(1)},${scaleY(v).toFixed(1)}`);
+      const line = 'M' + points.join('L');
+      const area = line + `L${scaleX(vals.length - 1).toFixed(1)},${(PAD.t + ch).toFixed(1)}L${PAD.l},${(PAD.t + ch).toFixed(1)}Z`;
 
-  // Y axis labels
-  const yTicks = 4;
-  let yLabels = '';
-  for (let i = 0; i <= yTicks; i++) {
-    const v = min + (max - min) * (i / yTicks);
-    const y = scaleY(v);
-    yLabels += `<text x="${PAD.l - 8}" y="${y + 4}" text-anchor="end" fill="#6a6a8e" font-size="10">$${Math.round(v)}</text>`;
-    yLabels += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y}" y2="${y}" stroke="#1f1f3a" />`;
-  }
+      // Y axis labels
+      const yTicks = 4;
+      let yLabels = '';
+      for (let i = 0; i <= yTicks; i++) {
+        const v = min + (max - min) * (i / yTicks);
+        const y = scaleY(v);
+        yLabels += `<text x="${PAD.l - 8}" y="${y + 4}" text-anchor="end" fill="#6a6a8e" font-size="10">$${Math.round(v)}</text>`;
+        yLabels += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y}" y2="${y}" stroke="#1f1f3a" />`;
+      }
 
-  // X axis labels (show first, middle, last)
-  let xLabels = '';
-  [0, Math.floor(snapshots.length / 2), snapshots.length - 1].forEach(i => {
-    if (i >= snapshots.length) return;
-    const label = snapshots[i].date_key.slice(5); // MM-DD
-    xLabels += `<text x="${scaleX(i)}" y="${H - 4}" text-anchor="middle" fill="#6a6a8e" font-size="10">${label}</text>`;
-  });
+      // X axis labels (show first, middle, last)
+      let xLabels = '';
+      [0, Math.floor(snapshots.length / 2), snapshots.length - 1].forEach(i => {
+        if (i >= snapshots.length) return;
+        const label = snapshots[i].date_key.slice(5); // MM-DD
+        xLabels += `<text x="${scaleX(i)}" y="${H - 4}" text-anchor="middle" fill="#6a6a8e" font-size="10">${label}</text>`;
+      });
 
-  container.innerHTML = `
+      container.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       ${yLabels} ${xLabels}
       <defs>
@@ -526,15 +1121,15 @@ function renderMRRSVG(container, snapshots) {
       }).join('')}
     </svg>
   `;
-}
+    }
 
-async function loadNotifications() {
-  const feed = $('#notif-feed');
-  try {
-    const data = await api('/api/admin/notifications', { qs: '?limit=15' });
-    const items = data.notifications || [];
-    if (!items.length) { feed.innerHTML = emptyState('No notifications yet'); return; }
-    feed.innerHTML = items.map(n => `
+    async function loadNotifications() {
+      const feed = $('#notif-feed');
+      try {
+        const data = await api('/api/admin/notifications', { qs: '?limit=15' });
+        const items = data.notifications || [];
+        if (!items.length) { feed.innerHTML = emptyState('No notifications yet'); return; }
+        feed.innerHTML = items.map(n => `
       <div class="feed-item">
         <div class="feed-icon notif">${n.channel === 'slack' ? '💬' : n.channel === 'discord' ? '🎮' : '📧'}</div>
         <div>
@@ -543,18 +1138,18 @@ async function loadNotifications() {
         </div>
       </div>
     `).join('');
-  } catch (e) {
-    feed.innerHTML = emptyState('Could not load notifications');
-  }
-}
+      } catch (e) {
+        feed.innerHTML = emptyState('Could not load notifications');
+      }
+    }
 
-async function loadRecentEmails() {
-  const feed = $('#email-feed');
-  try {
-    const data = await api('/api/admin/emails/sends', { qs: '?limit=15' });
-    const items = data.sends || [];
-    if (!items.length) { feed.innerHTML = emptyState('No emails sent yet'); return; }
-    feed.innerHTML = items.map(s => `
+    async function loadRecentEmails() {
+      const feed = $('#email-feed');
+      try {
+        const data = await api('/api/admin/emails/sends', { qs: '?limit=15' });
+        const items = data.sends || [];
+        if (!items.length) { feed.innerHTML = emptyState('No emails sent yet'); return; }
+        feed.innerHTML = items.map(s => `
       <div class="feed-item">
         <div class="feed-icon email">✉</div>
         <div>
@@ -563,30 +1158,30 @@ async function loadRecentEmails() {
         </div>
       </div>
     `).join('');
-  } catch (e) {
-    feed.innerHTML = emptyState('Could not load email sends');
-  }
-}
+      } catch (e) {
+        feed.innerHTML = emptyState('Could not load email sends');
+      }
+    }
 
-function escHtml(s) {
-  if (!s) return '';
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+    function escHtml(s) {
+      if (!s) return '';
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
 
-// ── PLG Page ─────────────────────────────────────────────────────
-async function loadPLG() {
-  loadShareOwners();
-  loadPQLLeads();
-  loadShareLeads();
-}
+    // ── PLG Page ─────────────────────────────────────────────────────
+    async function loadPLG() {
+      loadShareOwners();
+      loadPQLLeads();
+      loadShareLeads();
+    }
 
-async function loadShareOwners() {
-  const el = $('#share-owners-table');
-  try {
-    const data = await api('/api/admin/share-owners', { qs: '?limit=20' });
-    const owners = data.owners || [];
-    if (!owners.length) { el.innerHTML = emptyState('No share owners yet'); return; }
-    el.innerHTML = `<table>
+    async function loadShareOwners() {
+      const el = $('#share-owners-table');
+      try {
+        const data = await api('/api/admin/share-owners', { qs: '?limit=20' });
+        const owners = data.owners || [];
+        if (!owners.length) { el.innerHTML = emptyState('No share owners yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Owner</th><th>Shares</th><th>Views</th><th>Engagements</th><th>CTA Clicks</th><th>Conversions</th><th>Last Share</th></tr></thead>
       <tbody>${owners.map(o => `<tr>
         <td>${escHtml(o.owner_email)}</td>
@@ -598,16 +1193,16 @@ async function loadShareOwners() {
         <td>${fmtDate(o.last_share_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load share owners'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load share owners'); }
+    }
 
-async function loadPQLLeads() {
-  const el = $('#pql-table');
-  try {
-    const data = await api('/api/admin/pql-leads', { qs: '?limit=20' });
-    const leads = data.leads || [];
-    if (!leads.length) { el.innerHTML = emptyState('No PQL leads yet'); return; }
-    el.innerHTML = `<table>
+    async function loadPQLLeads() {
+      const el = $('#pql-table');
+      try {
+        const data = await api('/api/admin/pql-leads', { qs: '?limit=20' });
+        const leads = data.leads || [];
+        if (!leads.length) { el.innerHTML = emptyState('No PQL leads yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Token</th><th>Owner</th><th>PQL Score</th><th>Stage</th><th>Views</th><th>Dwell</th><th>Last Seen</th></tr></thead>
       <tbody>${leads.map(l => `<tr>
         <td style="font-family:monospace;font-size:0.75rem;">${escHtml((l.token || '').slice(0, 12))}…</td>
@@ -619,16 +1214,16 @@ async function loadPQLLeads() {
         <td>${timeAgo(l.last_seen_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load PQL leads'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load PQL leads'); }
+    }
 
-async function loadShareLeads() {
-  const el = $('#share-leads-table');
-  try {
-    const data = await api('/api/admin/shares', { qs: '?limit=20' });
-    const leads = data.leads || [];
-    if (!leads.length) { el.innerHTML = emptyState('No share leads yet'); return; }
-    el.innerHTML = `<table>
+    async function loadShareLeads() {
+      const el = $('#share-leads-table');
+      try {
+        const data = await api('/api/admin/shares', { qs: '?limit=20' });
+        const leads = data.leads || [];
+        if (!leads.length) { el.innerHTML = emptyState('No share leads yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Token</th><th>Status</th><th>Score</th><th>Views</th><th>First Seen</th></tr></thead>
       <tbody>${leads.map(l => `<tr>
         <td style="font-family:monospace;font-size:0.75rem;">${escHtml((l.token || '').slice(0, 12))}…</td>
@@ -638,19 +1233,43 @@ async function loadShareLeads() {
         <td>${fmtDate(l.first_seen_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load share leads'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load share leads'); }
+    }
 
-// ── Contacts Page ────────────────────────────────────────────────
-async function loadContacts(status = '') {
-  const el = $('#contacts-table');
-  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
-  try {
-    const qs = status ? `?status=${status}&limit=50` : '?limit=50';
-    const data = await api('/api/admin/contacts', { qs, noCache: true });
-    const contacts = data.contacts || [];
-    if (!contacts.length) { el.innerHTML = emptyState('No contacts found'); return; }
-    el.innerHTML = `<table>
+    // ── Contacts Page ────────────────────────────────────────────────
+    async function loadContacts() {
+      const el = $('#contacts-table');
+      const pager = $('#contacts-pager');
+      el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+      if (pager) pager.hidden = true;
+      try {
+        const params = new URLSearchParams();
+        if (contactsState.status) params.set('status', contactsState.status);
+        params.set('limit', String(contactsState.limit));
+        params.set('page', String(contactsState.page));
+        const qs = '?' + params.toString();
+        const data = await api('/api/admin/contacts', { qs, noCache: true });
+        const contacts = data.contacts || [];
+        contactsState.lastCount = contacts.length;
+        // Prefer server-provided totals when available; fall back to heuristic.
+        contactsState.total = typeof data.total === 'number' ? data.total : null;
+        contactsState.totalPages = typeof data.totalPages === 'number' ? data.totalPages : null;
+        if (typeof data.hasMore === 'boolean') {
+          contactsState.hasMore = data.hasMore;
+        } else {
+          contactsState.hasMore = contacts.length === contactsState.limit;
+        }
+        if (!contacts.length) {
+          // If we've paged past the end, drop back to page 1 and reload once.
+          if (contactsState.page > 1) {
+            contactsState.page = 1;
+            return loadContacts();
+          }
+          el.innerHTML = emptyState('No contacts found');
+          renderContactsPager();
+          return;
+        }
+        el.innerHTML = `<table>
       <thead><tr><th>Email</th><th>Status</th><th>Source</th><th>Plan</th><th>Spent</th><th>First Seen</th><th>Updated</th></tr></thead>
       <tbody>${contacts.map(c => `<tr>
         <td>${escHtml(c.email)}</td>
@@ -662,33 +1281,87 @@ async function loadContacts(status = '') {
         <td>${timeAgo(c.updated_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load contacts: ' + e.message); }
-}
+        renderContactsPager();
+      } catch (e) { errorBox(el, 'Failed to load contacts: ' + e.message); }
+    }
 
-// Contact filter buttons
-$$('.contact-filter').forEach(btn => {
-  btn.addEventListener('click', () => {
-    $$('.contact-filter').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentContactStatus = btn.dataset.status;
-    loadedPages.delete('contacts'); // force reload
-    loadContacts(currentContactStatus);
-  });
-});
+    function renderContactsPager() {
+      const pager = $('#contacts-pager');
+      if (!pager) return;
+      const { page, limit, hasMore, lastCount, total, totalPages } = contactsState;
+      // Hide pager entirely when there's nothing to page.
+      if (page === 1 && !hasMore && lastCount === 0 && !total) { pager.hidden = true; return; }
+      pager.hidden = false;
+      const start = lastCount === 0 ? 0 : (page - 1) * limit + 1;
+      const end = lastCount === 0 ? 0 : (page - 1) * limit + lastCount;
+      const statusLabel = contactsState.status ? ` · filter: ${escHtml(contactsState.status)}` : '';
+      const totalLabel = typeof total === 'number' ? ` of <strong style="color:var(--text)">${fmtNum(total)}</strong>` : '';
+      $('#contacts-range').innerHTML = `Showing <strong style="color:var(--text)">${fmtNum(start)}–${fmtNum(end)}</strong>${totalLabel}${statusLabel}`;
+      $('#contacts-page-indicator').textContent = typeof totalPages === 'number' && totalPages > 0
+        ? `Page ${page} of ${totalPages}`
+        : 'Page ' + page;
+      $('#contacts-prev').disabled = page <= 1;
+      $('#contacts-next').disabled = !hasMore;
+    }
 
-// ── Campaigns Page ───────────────────────────────────────────────
-async function loadCampaigns() {
-  loadCampaignList();
-  loadPayouts();
-}
+    // Contact filter buttons
+    $$('.contact-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('.contact-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        contactsState.status = btn.dataset.status || '';
+        contactsState.page = 1;
+        loadedPages.delete('contacts'); // force reload
+        loadContacts();
+      });
+    });
 
-async function loadCampaignList() {
-  const el = $('#campaigns-table');
-  try {
-    const data = await api('/api/campaigns', { qs: '?limit=50' });
-    const campaigns = data.campaigns || [];
-    if (!campaigns.length) { el.innerHTML = emptyState('No campaigns yet'); return; }
-    el.innerHTML = `<table>
+    // Page-size selector
+    {
+      const sel = $('#contacts-page-size');
+      if (sel) {
+        sel.addEventListener('change', () => {
+          const next = parseInt(sel.value, 10);
+          if (!Number.isFinite(next) || next <= 0) return;
+          contactsState.limit = next;
+          contactsState.page = 1;
+          loadedPages.delete('contacts');
+          loadContacts();
+        });
+      }
+    }
+
+    // Prev / Next buttons
+    {
+      const prev = $('#contacts-prev');
+      const next = $('#contacts-next');
+      if (prev) prev.addEventListener('click', () => {
+        if (contactsState.page <= 1) return;
+        contactsState.page -= 1;
+        loadedPages.delete('contacts');
+        loadContacts();
+      });
+      if (next) next.addEventListener('click', () => {
+        if (!contactsState.hasMore) return;
+        contactsState.page += 1;
+        loadedPages.delete('contacts');
+        loadContacts();
+      });
+    }
+
+    // ── Campaigns Page ───────────────────────────────────────────────
+    async function loadCampaigns() {
+      loadCampaignList();
+      loadPayouts();
+    }
+
+    async function loadCampaignList() {
+      const el = $('#campaigns-table');
+      try {
+        const data = await api('/api/campaigns', { qs: '?limit=50' });
+        const campaigns = data.campaigns || [];
+        if (!campaigns.length) { el.innerHTML = emptyState('No campaigns yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Name</th><th>Slug</th><th>Affiliate</th><th>Clicks</th><th>Conversions</th><th>Conv Rate</th><th>Active</th><th>Created</th></tr></thead>
       <tbody>${campaigns.map(c => `<tr>
         <td><strong>${escHtml(c.name)}</strong></td>
@@ -701,16 +1374,16 @@ async function loadCampaignList() {
         <td>${fmtDate(c.created_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load campaigns'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load campaigns'); }
+    }
 
-async function loadPayouts() {
-  const el = $('#payouts-table');
-  try {
-    const data = await api('/api/payouts');
-    const batches = data.batches || [];
-    if (!batches.length) { el.innerHTML = emptyState('No payouts yet'); return; }
-    el.innerHTML = `<table>
+    async function loadPayouts() {
+      const el = $('#payouts-table');
+      try {
+        const data = await api('/api/payouts');
+        const batches = data.batches || [];
+        if (!batches.length) { el.innerHTML = emptyState('No payouts yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>ID</th><th>Status</th><th>Amount</th><th>Affiliates</th><th>Initiated</th><th>Completed</th><th>Notes</th></tr></thead>
       <tbody>${batches.map(b => `<tr>
         <td>#${b.id}</td>
@@ -722,22 +1395,22 @@ async function loadPayouts() {
         <td>${escHtml(b.notes || '—')}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load payouts'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load payouts'); }
+    }
 
-// ── Emails Page ──────────────────────────────────────────────────
-async function loadEmails() {
-  loadSequences();
-  loadEmailSends();
-}
+    // ── Emails Page ──────────────────────────────────────────────────
+    async function loadEmails() {
+      loadSequences();
+      loadEmailSends();
+    }
 
-async function loadSequences() {
-  const el = $('#sequences-table');
-  try {
-    const data = await api('/api/admin/emails/sequences');
-    const seqs = data.sequences || [];
-    if (!seqs.length) { el.innerHTML = emptyState('No email sequences created yet'); return; }
-    el.innerHTML = `<table>
+    async function loadSequences() {
+      const el = $('#sequences-table');
+      try {
+        const data = await api('/api/admin/emails/sequences');
+        const seqs = data.sequences || [];
+        if (!seqs.length) { el.innerHTML = emptyState('No email sequences created yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Name</th><th>Trigger</th><th>Steps</th><th>Status</th><th>Created</th></tr></thead>
       <tbody>${seqs.map(s => `<tr>
         <td><strong>${escHtml(s.name)}</strong></td>
@@ -747,16 +1420,16 @@ async function loadSequences() {
         <td>${fmtDate(s.created_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load sequences'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load sequences'); }
+    }
 
-async function loadEmailSends() {
-  const el = $('#sends-table');
-  try {
-    const data = await api('/api/admin/emails/sends', { qs: '?limit=50' });
-    const sends = data.sends || [];
-    if (!sends.length) { el.innerHTML = emptyState('No emails sent yet'); return; }
-    el.innerHTML = `<table>
+    async function loadEmailSends() {
+      const el = $('#sends-table');
+      try {
+        const data = await api('/api/admin/emails/sends', { qs: '?limit=50' });
+        const sends = data.sends || [];
+        if (!sends.length) { el.innerHTML = emptyState('No emails sent yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>To</th><th>Subject</th><th>Sequence</th><th>Status</th><th>Sent</th></tr></thead>
       <tbody>${sends.map(s => `<tr>
         <td>${escHtml(s.contact_email)}</td>
@@ -766,17 +1439,17 @@ async function loadEmailSends() {
         <td>${fmtDateTime(s.sent_at || s.scheduled_at)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load email sends'); }
-}
+      } catch (e) { errorBox(el, 'Failed to load email sends'); }
+    }
 
-// ── Affiliates Page ──────────────────────────────────────────────
-async function loadAffiliates() {
-  const el = $('#affiliates-table');
-  try {
-    const data = await api('/api/affiliate/applications');
-    const apps = data.applications || [];
-    if (!apps.length) { el.innerHTML = emptyState('No affiliate applications yet'); return; }
-    el.innerHTML = `<table>
+    // ── Affiliates Page ──────────────────────────────────────────────
+    async function loadAffiliates() {
+      const el = $('#affiliates-table');
+      try {
+        const data = await api('/api/affiliate/applications');
+        const apps = data.applications || [];
+        if (!apps.length) { el.innerHTML = emptyState('No affiliate applications yet'); return; }
+        el.innerHTML = `<table>
       <thead><tr><th>Code</th><th>Name</th><th>Email</th><th>Website</th><th>Status</th><th>Applied</th></tr></thead>
       <tbody>${apps.map(a => `<tr>
         <td style="font-family:monospace;">${escHtml(a.code)}</td>
@@ -787,37 +1460,38 @@ async function loadAffiliates() {
         <td>${fmtDate(a.appliedAt)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
-  } catch (e) { errorBox(el, 'Failed to load affiliate applications'); }
-}
-
-// ── Status Indicator ─────────────────────────────────────────────
-function setStatus(ok) {
-  const dot = $('#statusDot');
-  const text = $('#statusText');
-  dot.className = 'dot ' + (ok ? 'ok' : 'err');
-  text.textContent = ok ? 'Connected' : 'Error';
-}
-
-// ── Refresh All ──────────────────────────────────────────────────
-function refreshAll() {
-  // Clear cache and reload current page
-  Object.keys(cache).forEach(k => delete cache[k]);
-  loadedPages.clear();
-  const activePage = document.querySelector('.nav button.active');
-  if (activePage) {
-    const page = activePage.dataset.page;
-    if (page === 'overview') {
-      $('#kpi-loading').style.display = 'block';
-      $('#kpi-row').style.display = 'none';
-      loadOverview();
-    } else {
-      loadPage(page);
+      } catch (e) { errorBox(el, 'Failed to load affiliate applications'); }
     }
-  }
-}
 
-// ── Boot ─────────────────────────────────────────────────────────
-loadOverview();
-</script>
+    // ── Status Indicator ─────────────────────────────────────────────
+    function setStatus(ok) {
+      const dot = $('#statusDot');
+      const text = $('#statusText');
+      dot.className = 'dot ' + (ok ? 'ok' : 'err');
+      text.textContent = ok ? 'Connected' : 'Error';
+    }
+
+    // ── Refresh All ──────────────────────────────────────────────────
+    function refreshAll() {
+      // Clear cache and reload current page
+      Object.keys(cache).forEach(k => delete cache[k]);
+      loadedPages.clear();
+      const activePage = document.querySelector('.nav button.active');
+      if (activePage) {
+        const page = activePage.dataset.page;
+        if (page === 'overview') {
+          $('#kpi-loading').style.display = 'block';
+          $('#kpi-row').style.display = 'none';
+          loadOverview();
+        } else {
+          loadPage(page);
+        }
+      }
+    }
+
+    // ── Boot ─────────────────────────────────────────────────────────
+    loadOverview();
+  </script>
 </body>
+
 </html>

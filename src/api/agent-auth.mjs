@@ -404,7 +404,7 @@ export async function generateAgentKey(userEmail, env, options = {}) {
         await env.DB.prepare('UPDATE agent_api_keys SET revoked_at = ? WHERE id = ?')
           .bind(now, keyId)
           .run()
-          .catch(() => { });
+          .catch(() => {});
         throw err;
       }
     }
@@ -422,7 +422,7 @@ export async function generateAgentKey(userEmail, env, options = {}) {
       if (oldKey) {
         await env.KV_ANALYTICS.delete(`${API_KEY_PREFIX}${oldKey}`);
         // Clean up legacy key if it existed
-        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => { });
+        await env.KV_ANALYTICS.delete(`user:${userEmail}:apikey`).catch(() => {});
       }
 
       // Store bi-directional mapping (hashed email in keys for PII safety)

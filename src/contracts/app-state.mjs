@@ -92,7 +92,6 @@
  * @property {SectionVisibility} pulseKPIs
  * @property {SectionVisibility} pulseHealthScore
  * @property {SectionVisibility} pulseTrafficTrend
- * @property {SectionVisibility} pulseWoW
  * @property {SectionVisibility} pulseAlertBanner
  * @property {SectionVisibility} pulsePriorities
  * @property {SectionVisibility} pulseQuickWins
@@ -103,7 +102,6 @@
  * ── Explore tab ───────────────────────────────────────────────────
  * @property {SectionVisibility} exploreStatsBar
  * @property {SectionVisibility} exploreTrafficTrend
- * @property {SectionVisibility} exploreWoW
  * @property {SectionVisibility} exploreKeywordTable
  * @property {SectionVisibility} exploreKeywordOpportunityMap
  * @property {SectionVisibility} exploreKeywordSparklines
@@ -195,13 +193,26 @@ export function defaultEnrichment() {
 }
 
 /** @returns {SectionStates} All sections hidden by default */
+/**
+ * Default reason codes mirror default sections. Populated by factory.
+ * Used by `sectionGate` telemetry and admin debug overlay (Phase A).
+ * @returns {Record<string,string>}
+ */
+export function defaultSectionReasons() {
+  const sections = defaultSections();
+  const reasons = {};
+  for (const key of Object.keys(sections)) {
+    reasons[key] = 'unknown';
+  }
+  return reasons;
+}
+
 export function defaultSections() {
   return {
     // Pulse
     pulseKPIs: 'hidden',
     pulseHealthScore: 'hidden',
     pulseTrafficTrend: 'hidden',
-    pulseWoW: 'hidden',
     pulseAlertBanner: 'hidden',
     pulsePriorities: 'hidden',
     pulseQuickWins: 'hidden',
@@ -212,7 +223,6 @@ export function defaultSections() {
     // Explore
     exploreStatsBar: 'hidden',
     exploreTrafficTrend: 'hidden',
-    exploreWoW: 'hidden',
     exploreKeywordTable: 'hidden',
     exploreKeywordOpportunityMap: 'hidden',
     exploreKeywordSparklines: 'hidden',
@@ -258,6 +268,7 @@ export function defaultAppState() {
     dataSources: defaultDataSources(),
     enrichment: defaultEnrichment(),
     sections: defaultSections(),
+    sectionReasons: defaultSectionReasons(),
     subscriptionTier: 'free',
     isFirstVisit: true,
     isReturning: false,

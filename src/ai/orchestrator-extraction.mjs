@@ -135,7 +135,7 @@ export async function runIndexingInspection(ctx, consolidatedData) {
 
       await ctx
         .kvPut('latest-indexing', JSON.stringify(report), { expirationTtl: TTL.CONSOLIDATED_DATA })
-        .catch(() => { });
+        .catch(() => {});
     }
 
     return report;

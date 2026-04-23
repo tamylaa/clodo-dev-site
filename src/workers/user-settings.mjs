@@ -129,7 +129,7 @@ export async function handleUserSettings(request, env, tenant) {
       if (raw) {
         userSettings = raw;
       }
-    } catch { } /* silent: KV read failure — proceed with default settings */
+    } catch {} /* silent: KV read failure — proceed with default settings */
 
     const allowInstancePublishing = canManageInstanceBranding(sessionUser, env, tenant);
     const personalBranding = getPersonalBranding(userSettings);
@@ -180,7 +180,7 @@ export async function handleUserSettings(request, env, tenant) {
     }
 
     logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(
-      () => { }
+      () => {}
     ); /* silent: telemetry */
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand, {
@@ -292,7 +292,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       if (raw) {
         previousSettings = raw;
       }
-    } catch { } /* silent: KV read failure — proceed with empty previous settings */
+    } catch {} /* silent: KV read failure — proceed with empty previous settings */
 
     if (requestedBrandingScope === 'instance') {
       const tenantConfig = tenant?.config || {};
@@ -300,9 +300,9 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       const domainLayers = buildDomainControlConfigLayers(
         normalizedDomainControl
           ? {
-            ...currentDomainControl,
-            ...normalizedDomainControl,
-          }
+              ...currentDomainControl,
+              ...normalizedDomainControl,
+            }
           : currentDomainControl
       );
 
@@ -682,33 +682,33 @@ function buildSettingsPage(
   const configHistory = Array.isArray(options.configHistory) ? options.configHistory : [];
   const configHistoryItems = configHistory.length
     ? configHistory
-      .map((entry) => {
-        const changedPaths = Array.isArray(entry?.changedPaths) ? entry.changedPaths : [];
-        const visiblePaths = changedPaths.slice(0, 6);
-        const changeChips = visiblePaths
-          .map(
-            (path) =>
-              `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">${escapeHtml(path)}</span>`
-          )
-          .join('');
-        const overflowChip =
-          changedPaths.length > visiblePaths.length
-            ? `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">+${changedPaths.length - visiblePaths.length} more</span>`
-            : '';
-        const validationSummary = entry?.validation?.errorCount
-          ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--danger);">${escapeHtml(String(entry.validation.errorCount))} validation error(s) were recorded on this save.</div>`
-          : entry?.validation?.warningCount
-            ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--warning);">${escapeHtml(String(entry.validation.warningCount))} warning(s) were recorded on this save.</div>`
-            : '';
-        const changeSummary =
-          changeChips || overflowChip
-            ? `${changeChips}${overflowChip}`
-            : '<span style="font-size:0.75rem;color:var(--text-muted);">Full snapshot change recorded.</span>';
-        const rollbackButton =
-          canManageInstanceBranding && entry?.revisionId && entry?.canRollback
-            ? `<button class="btn btn-outline" type="button" data-rollback-revision="${escapeHtml(String(entry.revisionId))}" onclick='rollbackConfigRevision(${JSON.stringify(String(entry.revisionId || ''))})'>Restore previous state</button>`
-            : '';
-        return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
+        .map((entry) => {
+          const changedPaths = Array.isArray(entry?.changedPaths) ? entry.changedPaths : [];
+          const visiblePaths = changedPaths.slice(0, 6);
+          const changeChips = visiblePaths
+            .map(
+              (path) =>
+                `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">${escapeHtml(path)}</span>`
+            )
+            .join('');
+          const overflowChip =
+            changedPaths.length > visiblePaths.length
+              ? `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">+${changedPaths.length - visiblePaths.length} more</span>`
+              : '';
+          const validationSummary = entry?.validation?.errorCount
+            ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--danger);">${escapeHtml(String(entry.validation.errorCount))} validation error(s) were recorded on this save.</div>`
+            : entry?.validation?.warningCount
+              ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--warning);">${escapeHtml(String(entry.validation.warningCount))} warning(s) were recorded on this save.</div>`
+              : '';
+          const changeSummary =
+            changeChips || overflowChip
+              ? `${changeChips}${overflowChip}`
+              : '<span style="font-size:0.75rem;color:var(--text-muted);">Full snapshot change recorded.</span>';
+          const rollbackButton =
+            canManageInstanceBranding && entry?.revisionId && entry?.canRollback
+              ? `<button class="btn btn-outline" type="button" data-rollback-revision="${escapeHtml(String(entry.revisionId))}" onclick='rollbackConfigRevision(${JSON.stringify(String(entry.revisionId || ''))})'>Restore previous state</button>`
+              : '';
+          return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
           <div style="flex:1;min-width:240px;">
             <div style="font-size:0.85rem;font-weight:600;color:var(--text);">${escapeHtml(formatTimestampLabel(entry?.timestamp))}</div>
             <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.25rem;">By ${escapeHtml(entry?.actor || 'system')} · ${escapeHtml(formatStatusLabel(entry?.scope, 'Tenant config'))}${entry?.reason ? ` · ${escapeHtml(entry.reason)}` : ''}</div>
@@ -717,8 +717,8 @@ function buildSettingsPage(
           </div>
           ${rollbackButton}
         </div>`;
-      })
-      .join('')
+        })
+        .join('')
     : '<div class="data-note">No recent deployment-level branding or domain-control changes have been recorded yet.</div>';
 
   return `<!DOCTYPE html>
@@ -1068,17 +1068,17 @@ function buildSettingsPage(
         <label>Report Hour (0–23)</label>
         <select id="sched-hour">
           ${Array.from({ length: 24 }, (_, h) => {
-    const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-    const label =
-      h === 0
-        ? '12 AM (midnight)'
-        : h < 12
-          ? h + ' AM'
-          : h === 12
-            ? '12 PM (noon)'
-            : h - 12 + ' PM';
-    return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
-  }).join('')}
+            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+            const label =
+              h === 0
+                ? '12 AM (midnight)'
+                : h < 12
+                  ? h + ' AM'
+                  : h === 12
+                    ? '12 PM (noon)'
+                    : h - 12 + ' PM';
+            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+          }).join('')}
         </select>
         <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
       </div>
@@ -1126,28 +1126,28 @@ function buildSettingsPage(
     </div>
 
     ${renderBrandingSection({
-    brand,
-    displayedBranding,
-    displayedBrandingCount,
-    deployMode,
-    currentHost,
-    workerUrl,
-    siteDomain,
-    canManageInstanceBranding,
-    activeBrandScope,
-    ownerSummary,
-  })}
+      brand,
+      displayedBranding,
+      displayedBrandingCount,
+      deployMode,
+      currentHost,
+      workerUrl,
+      siteDomain,
+      canManageInstanceBranding,
+      activeBrandScope,
+      ownerSummary,
+    })}
 
     ${renderDomainControlSection({
-    domainControlReady,
-    domainControlSummary,
-    helpCenterSummary,
-    instanceDomainControl,
-    canManageInstanceBranding,
-    vendorLeakNotice,
-    nextStepItems,
-    dnsPreviewRecords,
-  })}
+      domainControlReady,
+      domainControlSummary,
+      helpCenterSummary,
+      instanceDomainControl,
+      canManageInstanceBranding,
+      vendorLeakNotice,
+      nextStepItems,
+      dnsPreviewRecords,
+    })}
 
     <div class="section" id="tenant-isolation-section">
       <div class="section-header">
@@ -1235,27 +1235,28 @@ function buildSettingsPage(
     </div>
 
     ${renderAuthIdentitySection({
-    authIdentityModel,
-    instanceAuthIdentity,
-    canManageInstanceBranding,
-    authIdentityRiskNotice,
-    authNextStepItems,
-    authIdentityCustomRolesJson,
-    authIdentityCustomPermissionsText,
-    tenantSiteId,
-  })}
+      authIdentityModel,
+      instanceAuthIdentity,
+      canManageInstanceBranding,
+      authIdentityRiskNotice,
+      authNextStepItems,
+      authIdentityCustomRolesJson,
+      authIdentityCustomPermissionsText,
+      tenantSiteId,
+    })}
 
     ${renderCommunicationsSection({
-    brandProductName: brand.productName,
-    communicationsModel,
-    instanceCommunications,
-    canManageInstanceBranding,
-    communicationsRiskNotice,
-    communicationsNextStepItems,
-  })}
+      brandProductName: brand.productName,
+      communicationsModel,
+      instanceCommunications,
+      canManageInstanceBranding,
+      communicationsRiskNotice,
+      communicationsNextStepItems,
+    })}
 
-    ${canManageInstanceBranding
-      ? `
+    ${
+      canManageInstanceBranding
+        ? `
     <div class="section" id="config-history-section">
       <div class="section-header">
         <span class="section-title">🕘 Configuration History &amp; Rollback</span>
@@ -1271,7 +1272,7 @@ function buildSettingsPage(
         ${configHistoryItems}
       </div>
     </div>`
-      : ''
+        : ''
     }
 
     <!-- Community & Support Section -->
@@ -1324,17 +1325,17 @@ function buildSettingsPage(
   <div class="toast" id="toast">Settings saved!</div>
 
   ${renderSettingsClientScript({
-      workerUrl,
-      userEmail,
-      brand,
-      activeBrandScope,
-      canManageInstanceBranding,
-      tenantSiteId,
-      brandingState: {
-        instance: instanceBranding,
-        personal: personalBranding,
-      },
-    })}
+    workerUrl,
+    userEmail,
+    brand,
+    activeBrandScope,
+    canManageInstanceBranding,
+    tenantSiteId,
+    brandingState: {
+      instance: instanceBranding,
+      personal: personalBranding,
+    },
+  })}
 </body>
 </html>`;
 }

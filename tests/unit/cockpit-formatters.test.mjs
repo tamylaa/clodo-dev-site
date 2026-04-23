@@ -20,7 +20,6 @@ import {
   getAllIntentCounts,
   formatJourneyStrength,
   formatJourneyNarrative,
-  formatWowDelta,
 } from '../../src/visualization/cockpit/utils/formatters.mjs';
 
 // ── formatCTR ────────────────────────────────────────────────────────────────
@@ -198,22 +197,23 @@ describe('formatDynamicGreeting', () => {
   const baseMeta = {};
 
   it('returns impression-change greeting when delta >= 20', () => {
-    const deltas = { impressions: { delta: 25 }, ctr: { delta: 5 } };
-    const result = formatDynamicGreeting(10, baseKpis, baseRanked, deltas, baseMeta);
+    const periodKPIs = { impressionsDelta: 25, ctrDelta: 5 };
+    const result = formatDynamicGreeting(10, baseKpis, baseRanked, periodKPIs, baseMeta);
     expect(result).toContain('jumped');
     expect(result).toContain('25%');
+    expect(result).toContain('this period');
   });
 
   it('returns impression-drop greeting when delta <= -20', () => {
-    const deltas = { impressions: { delta: -30 }, ctr: { delta: 5 } };
-    const result = formatDynamicGreeting(10, baseKpis, baseRanked, deltas, baseMeta);
+    const periodKPIs = { impressionsDelta: -30, ctrDelta: 5 };
+    const result = formatDynamicGreeting(10, baseKpis, baseRanked, periodKPIs, baseMeta);
     expect(result).toContain('dropped');
     expect(result).toContain('30%');
   });
 
   it('returns CTR greeting when CTR delta >= 15', () => {
-    const deltas = { impressions: { delta: 5 }, ctr: { delta: 20 } };
-    const result = formatDynamicGreeting(10, baseKpis, baseRanked, deltas, baseMeta);
+    const periodKPIs = { impressionsDelta: 5, ctrDelta: 20 };
+    const result = formatDynamicGreeting(10, baseKpis, baseRanked, periodKPIs, baseMeta);
     expect(result).toContain('CTR');
     expect(result).toContain('improved');
   });
@@ -253,16 +253,16 @@ describe('formatDynamicGreeting', () => {
     expect(result).toContain('Steady week');
   });
 
-  it('handles null wowDeltas gracefully', () => {
+  it('handles null periodKPIs gracefully', () => {
     const result = formatDynamicGreeting(10, baseKpis, [], null, baseMeta);
     expect(typeof result).toBe('string');
     expect(result.length).toBeGreaterThan(0);
   });
 
-  it('handles NaN deltas (Math.abs(NaN) >= 20 is false)', () => {
-    const deltas = { impressions: { delta: NaN }, ctr: { delta: NaN } };
+  it('handles NaN deltas (Number.isFinite(NaN) is false)', () => {
+    const periodKPIs = { impressionsDelta: NaN, ctrDelta: NaN };
     const kpis = { ...baseKpis, positionDelta: 0 };
-    const result = formatDynamicGreeting(10, kpis, [], deltas, baseMeta);
+    const result = formatDynamicGreeting(10, kpis, [], periodKPIs, baseMeta);
     expect(result).toContain('Steady week');
   });
 });
@@ -320,40 +320,5 @@ describe('formatJourneyStrength', () => {
   it('handles zero values', () => {
     expect(formatJourneyStrength(0, 0)).toBe('balanced');
     expect(formatJourneyStrength(0, 1)).toBe('awareness');
-  });
-});
-
-// ── formatWowDelta ───────────────────────────────────────────────────────────
-
-describe('formatWowDelta', () => {
-  it('returns "New" span for null', () => {
-    expect(formatWowDelta(null)).toContain('wow-new');
-    expect(formatWowDelta(null)).toContain('New');
-  });
-
-  it('returns "New" span for undefined', () => {
-    expect(formatWowDelta(undefined)).toContain('New');
-  });
-
-  it('returns positive class for positive delta', () => {
-    expect(formatWowDelta(12.3)).toContain('positive');
-    expect(formatWowDelta(12.3)).toContain('+12.3%');
-  });
-
-  it('returns negative class for negative delta', () => {
-    expect(formatWowDelta(-5.7)).toContain('negative');
-    expect(formatWowDelta(-5.7)).toContain('-5.7%');
-  });
-
-  it('returns positive class for zero', () => {
-    expect(formatWowDelta(0)).toContain('positive');
-    expect(formatWowDelta(0)).toContain('+0.0%');
-  });
-
-  it('handles NaN (produces NaN% — display bug)', () => {
-    const result = formatWowDelta(NaN);
-    // NaN >= 0 is false, so class is 'negative'
-    expect(result).toContain('negative');
-    expect(result).toContain('NaN');
   });
 });

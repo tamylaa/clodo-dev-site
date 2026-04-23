@@ -47,6 +47,11 @@ full-vitest-latest.txt
 lint-output*.txt
 test-run-output.txt
 vtest-run-2.txt
+deploy-output*.txt
+e2e-output*.txt
+smoke-*.txt
+untracked-files-current.txt
+.testlog_analytics.txt
 
 # IDE
 .vscode/
@@ -70,6 +75,9 @@ temp/
 *.tmp
 *.bak
 *.backup
+*.pid
+*.tmp_do_not_use
+config/.dev.vars.bak.*
 scripts/.proxy-pid
 tmp-admin-pricing-inline.js
 tmp-cockpit-productbees.html
@@ -111,6 +119,7 @@ google\ secrets/
 client_secret*.json
 service_account*.json
 credentials*.json
+tenant-key.json
 
 # Cloudflare Workers
 *.wasm
