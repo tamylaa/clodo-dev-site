@@ -31,6 +31,7 @@ import { getExploreChartsCode } from './modules/explore-charts.mjs';
 import { getAICode } from './modules/ai.mjs';
 import { getLifecycleCode } from './modules/lifecycle.mjs';
 import { getFullListCode } from './modules/full-list.mjs';
+import { getMissionTabsCode } from './modules/mission-tabs.mjs';
 import { getProgressNotesCode } from './modules/progress-notes.mjs';
 import { getProgressiveLoadingCode } from './modules/progressive-loading.mjs';
 import { getPageSpeedCode } from './modules/pagespeed.mjs';
@@ -108,22 +109,25 @@ export function getCockpitJS() {
   // 14. FULL LIST TOGGLE - Show/hide full opportunities list
   ${getFullListCode()}
 
-  // 15. PROGRESS NOTES - Mid-task progress tracking
+  // 15. MISSION TABS - Top 5 priorities vs All recommendations with lazy loading
+  ${getMissionTabsCode()}
+
+  // 16. PROGRESS NOTES - Mid-task progress tracking
   ${getProgressNotesCode()}
 
-  // 16. IMPACT CHECK-IN - Track measurement results
+  // 17. IMPACT CHECK-IN - Track measurement results
   ${getImpactCheckinCode()}
 
-  // 17. FRESHNESS POLL - Non-intrusive "new data available" banner
+  // 18. FRESHNESS POLL - Non-intrusive "new data available" banner
   ${getFreshnessPollCode()}
 
-  // 18. GUIDED TOUR - Demo cockpit interactive walkthrough
+  // 19. GUIDED TOUR - Demo cockpit interactive walkthrough
   ${getGuidedTourCode()}
 
-  // 19. UPGRADE NUDGE - Contextual tier-limit prompts & 402 handling
+  // 20. UPGRADE NUDGE - Contextual tier-limit prompts & 402 handling
   ${getUpgradeNudgeCode()}
 
-  // 20. GROWTH TAB — 14-day generated plan, three paths
+  // 21. GROWTH TAB — 14-day generated plan, three paths
   ${getGrowthCode()}
 
   // ═════════════════════════════════════════════════════════════
@@ -135,6 +139,16 @@ export function getCockpitJS() {
     if (window.initializeProgressiveLoading) {
       window.initializeProgressiveLoading();
     }
+    // Phase D1: restore narrative-stack expansion preference from localStorage.
+    try {
+      var saved = localStorage.getItem('narrative-stack-expanded');
+      if (saved === 'true') {
+        var btn = document.querySelector('.narrative-stack .ns-toggle');
+        if (btn && window.toggleNarrativeStack) {
+          window.toggleNarrativeStack(btn);
+        }
+      }
+    } catch (e) { /* best effort */ }
   });
 
 })();

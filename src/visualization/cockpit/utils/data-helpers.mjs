@@ -2,11 +2,29 @@
  * Data processing, computation helpers, and section visibility gating.
  */
 
+import { COCKPIT_CACHE } from '../../../config/cockpit-cache-constants.mjs';
+import { getRenderTelemetry, SECTION_REASON } from './render-telemetry.mjs';
+import {
+  renderEmptyCard,
+  renderLockedCard,
+  renderHiddenMarker,
+  SECTION_TIER_MAP,
+} from '../components/section-state-card.mjs';
+
+// Re-export for call sites that used to pull the tier map from here.
+export { SECTION_TIER_MAP };
+
 /**
  * Section gate — checks appState.sections for a given section name.
  * Returns the content if 'render', an empty-state card if 'empty',
  * a locked card if 'locked', or '' if 'hidden'.
  * Falls back to rendering content when appState is not wired (backwards compat).
+ *
+ * If telemetry is attached to `d._renderTelemetry` (Phase A observability),
+ * each gate decision is recorded with `{name, state, reason}` so the admin
+ * debug overlay and trust strip can explain why the section rendered
+ * the way it did. Reason is sourced from `appState.sectionReasons[name]`
+ * when available, otherwise inferred from the state.
  *
  * @param {string} sectionName — key in appState.sections (e.g. 'aiForecasts')
  * @param {object} d — the computed cockpit data (must have d.appState)
@@ -15,43 +33,60 @@
  * @returns {string} HTML
  */
 /** Map section names to the minimum tier that unlocks them and a human label. */
-const SECTION_TIER_MAP = {
-  aiContentRewrites: { tier: 'Pro', label: 'AI Content Rewrites' },
-  aiForecasts: { tier: 'Pro', label: 'AI Forecasting' },
-  aiContentDepth: { tier: 'Pro', label: 'Content Depth Analysis' },
-  aiSchemaGenerator: { tier: 'Pro', label: 'Schema Markup Generator' },
-};
+// SECTION_TIER_MAP is now sourced from section-state-card.mjs (re-exported above).
+
+/**
+ * Fallback reason inference when `sectionReasons` is not present on
+ * appState (e.g. legacy callers, ad-hoc builders). Keeps telemetry
+ * meaningful without requiring every call site to pass reasons.
+ */
+function inferReason(state) {
+  switch (state) {
+    case 'render':
+      return SECTION_REASON.RENDERED;
+    case 'empty':
+      return SECTION_REASON.DATA_MISSING;
+    case 'locked':
+      return SECTION_REASON.PLAN_LOCKED;
+    case 'hidden':
+      return SECTION_REASON.EXPLICITLY_HIDDEN;
+    default:
+      return SECTION_REASON.UNKNOWN;
+  }
+}
 
 export function sectionGate(sectionName, d, contentFn, opts = {}) {
   const state = d.appState?.sections?.[sectionName];
+  const telemetry = getRenderTelemetry(d);
 
   // No appState wired → backwards compat: always render (existing ad-hoc checks in content handle empty data)
   if (!state) {
+    if (telemetry) {
+      telemetry.recordSection(sectionName, 'render', SECTION_REASON.NO_APP_STATE);
+    }
     return contentFn();
+  }
+
+  const reason = d.appState?.sectionReasons?.[sectionName] || inferReason(state);
+  if (telemetry) {
+    telemetry.recordSection(sectionName, state, reason);
   }
 
   switch (state) {
     case 'render':
       return contentFn();
     case 'empty':
-      if (opts.emptyHtml) {
-        return opts.emptyHtml;
-      }
-      return `<div class="section-empty-state"><span class="empty-icon">📭</span><p>${opts.emptyText || 'No data available yet. Connect a data source or run analysis.'}</p></div>`;
-    case 'locked': {
-      const info = SECTION_TIER_MAP[sectionName];
-      const featureLabel = info?.label || 'This feature';
-      const tierLabel = info?.tier || 'a paid';
-      const lockedText = opts.lockedText || `${featureLabel} requires a ${tierLabel} plan.`;
-      return `<div class="section-locked-state">
-  <span class="locked-icon">🔒</span>
-  <p>${lockedText}</p>
-  <a href="/my/billing" class="upgrade-link">Upgrade to ${tierLabel}</a>
-</div>`;
-    }
+      return renderEmptyCard(sectionName, reason, opts);
+    case 'locked':
+      return renderLockedCard(sectionName, reason, opts);
     case 'hidden':
     default:
-      return '';
+      // Phase B: in debug/telemetry mode, emit a zero-width HTML comment
+      // marker so devtools can still see what was suppressed. In production
+      // (no telemetry attached), return '' to preserve downstream truthiness
+      // checks (e.g. section-nav jump-link assembly) that depend on empty
+      // sections collapsing out of the DOM entirely.
+      return telemetry ? renderHiddenMarker(sectionName, reason) : '';
   }
 }
 
@@ -120,49 +155,96 @@ export function getMissedClicks(kpis) {
     : 0;
 }
 
-export function buildClientDataJSON(d) {
-  // Only include fields that client-side JS modules actually read.
-  // Removed 21 server-only fields that were bloating the payload
-  // (quickWins, progress, verdict, aiSummary, impactData, etc.)
-  // export.mjs dumps D as JSON — leaner but still has all render-relevant data.
+/**
+ * Build client-side data payload from computed cockpit data.
+ * Filters fields to only include what client JS modules need, reducing payload size.
+ *
+ * @param {Object} d - Computed cockpit data with ranked recommendations
+ * @param {Array} d.ranked - Full array of ranked priority recommendations
+ * @param {Object} [options] - Configuration options
+ * @param {boolean} [options.includeAllRecommendations=false] - If true, sends full ranked array; if false (default), sends only top N priorities
+ * @returns {Object} Client payload with ranked recommendations and metadata
+ * @returns {Array} .ranked - Array of recommendations (limited to TOP_PRIORITIES_COUNT by default)
+ * @returns {number} .rankedTotal - Total count of all recommendations
+ * @returns {Object} .rankedBySeverity - Count of recommendations by severity level (critical/high/medium/low)
+ *
+ * @example
+ * // Default: top 5 only
+ * const payload = buildClientDataJSON(cockpitData);
+ * // payload.ranked.length === 5
+ * // payload.rankedTotal === 47
+ *
+ * @example
+ * // Explicit: all recommendations
+ * const fullPayload = buildClientDataJSON(cockpitData, { includeAllRecommendations: true });
+ * // fullPayload.ranked.length === 47
+ */
+/**
+ * Serialize a single recommendation for client payload.
+ * Shared by buildClientDataJSON and recommendations API to ensure consistency.
+ *
+ * @param {Object} p - Recommendation/priority object
+ * @returns {Object} Client-safe serialized recommendation
+ */
+export function serializeRecommendation(p) {
+  return {
+    id: p.id,
+    type: p.type,
+    title: p.title,
+    why: p.why,
+    severity: p.severity,
+    rank: p.rank,
+    effort: p.effort,
+    effortTime: p.effortTime,
+    pageCount: p.pageCount,
+    pageDetails: p.pageDetails,
+    status: p.status,
+    actions: p.actions,
+    evidence: p.evidence,
+    estimatedImpact: p.estimatedImpact,
+    keywordIntent: p.keywordIntent || null,
+    category: p.category || null,
+    businessValueScore: p.businessValueScore || null,
+    expectedOutcome: p.expectedOutcome || null,
+    projectedImpact: p.projectedImpact || null,
+    affectedKeywords: p.affectedKeywords || [],
+    whatDoneLooksLike: p.whatDoneLooksLike || null,
+    confidence: p.confidence || null,
+    confidenceScore: p.confidenceScore ?? null,
+    confidenceLabel: p.confidenceLabel || null,
+    projectedOutcome: p.projectedOutcome || null,
+    totalProjectedClicks: p.totalProjectedClicks ?? 0,
+    reversibility: p.reversibility || null,
+    capabilityScores: p.capabilityScores || null,
+    modeWeightedCapabilityScore: p.modeWeightedCapabilityScore ?? null,
+    operatingMode: p.operatingMode || null,
+    modeRationale: p.modeRationale || null,
+    modeGate: p.modeGate || null,
+    legacyScore: p.legacyScore ?? null,
+    dataSource: p.dataSource || null,
+    requiresConfirmation: p.requiresConfirmation ?? false,
+  };
+}
+
+export function buildClientDataJSON(d, options = {}) {
+  // By default, only send top N recommendations to reduce initial payload.
+  // Full list is lazy-loaded on-demand when user switches to "All Recommendations" tab.
+  // Set options.includeAllRecommendations = true to send full ranked array.
+  const includeAllRecommendations = options.includeAllRecommendations === true;
+  const rankedToSend = includeAllRecommendations
+    ? d.ranked
+    : d.ranked.slice(0, COCKPIT_CACHE.TOP_PRIORITIES_COUNT);
+
   const payload = {
-    ranked: d.ranked.map((p) => ({
-      id: p.id,
-      type: p.type,
-      title: p.title,
-      why: p.why,
-      severity: p.severity,
-      rank: p.rank,
-      effort: p.effort,
-      effortTime: p.effortTime,
-      pageCount: p.pageCount,
-      pageDetails: p.pageDetails,
-      status: p.status,
-      actions: p.actions,
-      evidence: p.evidence,
-      estimatedImpact: p.estimatedImpact,
-      keywordIntent: p.keywordIntent || null,
-      category: p.category || null,
-      businessValueScore: p.businessValueScore || null,
-      expectedOutcome: p.expectedOutcome || null,
-      projectedImpact: p.projectedImpact || null,
-      affectedKeywords: p.affectedKeywords || [],
-      whatDoneLooksLike: p.whatDoneLooksLike || null,
-      confidence: p.confidence || null,
-      confidenceScore: p.confidenceScore ?? null,
-      confidenceLabel: p.confidenceLabel || null,
-      projectedOutcome: p.projectedOutcome || null,
-      totalProjectedClicks: p.totalProjectedClicks ?? 0,
-      reversibility: p.reversibility || null,
-      capabilityScores: p.capabilityScores || null,
-      modeWeightedCapabilityScore: p.modeWeightedCapabilityScore ?? null,
-      operatingMode: p.operatingMode || null,
-      modeRationale: p.modeRationale || null,
-      modeGate: p.modeGate || null,
-      legacyScore: p.legacyScore ?? null,
-      dataSource: p.dataSource || null,
-      requiresConfirmation: p.requiresConfirmation ?? false,
-    })),
+    ranked: rankedToSend.map(serializeRecommendation),
+    // Metadata about full recommendation set (for lazy loading)
+    rankedTotal: d.ranked.length,
+    rankedBySeverity: {
+      critical: d.ranked.filter((p) => p.severity === 'critical').length,
+      high: d.ranked.filter((p) => p.severity === 'high').length,
+      medium: d.ranked.filter((p) => p.severity === 'medium').length,
+      low: d.ranked.filter((p) => p.severity === 'low').length,
+    },
     // ── Client-consumed fields (used by modules) ────────────
     scatter: d.scatterData, // explore-charts, navigation
     geo: d.geoData, // explore-charts

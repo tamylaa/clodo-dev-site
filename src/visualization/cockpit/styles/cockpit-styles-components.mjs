@@ -161,7 +161,6 @@ export function getComponentsCSS() {
   .ai-forecast-grid { grid-template-columns: repeat(2, 1fr); }
   .ai-rewrites-grid { grid-template-columns: 1fr; }
   .ca-grid { grid-template-columns: 1fr; }
-  .wow-cards { grid-template-columns: repeat(2, 1fr); }
   .ai-fc-signals { grid-template-columns: 1fr; }
 
   /* Full-list table responsive â€” hide low-value columns */
@@ -224,7 +223,6 @@ export function getComponentsCSS() {
   .exec-findings { gap: var(--space-xs); }
   .ai-forecast-grid { grid-template-columns: 1fr; }
   .ai-fc-signals { grid-template-columns: 1fr; }
-  .wow-cards { grid-template-columns: 1fr; }
   .ai-rewrites-grid { grid-template-columns: 1fr; }
   .ai-chat-suggestions { flex-wrap: wrap; }
   .ai-suggest-chip { font-size: var(--text-xs); }
@@ -3555,6 +3553,134 @@ button:focus-visible {
   .authority-overview { flex-direction: column; align-items: flex-start; }
   .auth-signal-row { flex-direction: column; align-items: flex-start; gap: 2px; }
   .auth-bn-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+}
+
+/* ─── Mission Tabs (Top 5 vs All Recommendations) ─── */
+.mission-tabs {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+}
+.mission-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-bottom: 2px solid transparent;
+}
+.mission-tab:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-surface));
+}
+.mission-tab.active {
+  color: var(--accent);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.mission-tab-icon {
+  font-size: var(--text-lg);
+}
+.mission-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.mission-tab.active .mission-tab-count {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+.mission-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: white;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  margin-left: 4px;
+}
+.mission-tab-content {
+  animation: fadeIn 0.3s ease;
+}
+.mission-tab-content[aria-hidden="true"] {
+  display: none;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.skeleton-grid {
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+.skeleton-card {
+  height: 120px;
+  background: linear-gradient(90deg, var(--bg-inset) 0%, color-mix(in srgb, var(--bg-inset) 80%, white) 50%, var(--bg-inset) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s ease-in-out infinite;
+  border-radius: var(--radius-md);
+}
+@keyframes skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xl);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+.load-error .error-icon {
+  font-size: 48px;
+}
+.load-error p {
+  color: var(--text-secondary);
+  margin: 0;
+}
+.load-error button {
+  padding: var(--space-sm) var(--space-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.load-error button:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-card));
+}
+.all-recommendations-wrapper {
+  margin-top: var(--space-md);
 }
 
 `;

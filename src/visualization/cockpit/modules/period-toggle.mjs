@@ -331,12 +331,6 @@ export function getPeriodToggleCode() {
         }
       }
     }
-
-    // Update WoW strip period label
-    var wowPeriod = document.querySelector('.wow-period');
-    if (wowPeriod) {
-      wowPeriod.textContent = 'vs prior ' + (mode === '28d' ? '28 days' : 'week');
-    }
   }
 
   function _fmtCTR(v) {

@@ -38,7 +38,6 @@ import {
   extractKPIs,
   computeProgress,
   computeKPITrend,
-  computeWoWDeltas,
 } from './utils/kpi-calculator.mjs';
 import { computeGeoOpportunities } from './utils/geo-analyzer.mjs';
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
@@ -498,8 +497,6 @@ export function computeCockpitData(analyticsData = {}) {
   // ── Site-wide KPI trend (daily aggregates for chart) ─────────────
   const kpiTrend = computeKPITrend(consolidatedData);
 
-  // ── Week-over-week comparison deltas ────────────────────────────
-  const wowDeltas = computeWoWDeltas(kpiTrend);
 
   // ── Time context (canonical period for all Pulse components) ────
   const timeContext = buildTimeContext(kpiTrend, '7d');
@@ -557,7 +554,7 @@ export function computeCockpitData(analyticsData = {}) {
   // ── Page-1 zero-click keywords (for Unconverted Rankings card) ──
   const scatterPoints = scatterData?.points || scatterData || [];
   const page1ZeroClicks = Array.isArray(scatterPoints)
-    ? scatterPoints.filter((p) => p.y <= 10 && (p.clicks === 0 || p.x >= 5))
+    ? scatterPoints.filter((p) => p.y <= 10 && p.clicks === 0)
     : [];
   const page1ZeroClickCount = page1ZeroClicks.length;
 
@@ -620,7 +617,6 @@ export function computeCockpitData(analyticsData = {}) {
     aiSummary: aiResult?.analysis?.substring?.(0, 500) || null,
     impactData: { ...impactData, checkIns },
     kpiTrend,
-    wowDeltas,
     actionEvents,
     geoOpportunities,
     intentAnalysis: intentAnalysis || null,
@@ -736,7 +732,12 @@ function extractQuickWins(insights, recStatusMap) {
 
   for (const insight of insights) {
     const status = recStatusMap.get(insight.id)?.status || 'generated';
-    if (status === 'completed' || status === 'verified' || status === 'dismissed' || status === 'expired') {
+    if (
+      status === 'completed' ||
+      status === 'verified' ||
+      status === 'dismissed' ||
+      status === 'expired'
+    ) {
       continue;
     }
     if (!insight.pageDetails?.length) {

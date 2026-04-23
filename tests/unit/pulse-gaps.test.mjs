@@ -350,6 +350,30 @@ describe('Pulse view integration with new data fields', () => {
     expect(html).toContain('18 more than last week')
   })
 
+  it('renders explicit period comparison strip when previous period data exists', () => {
+    const html = buildPulseView(makePulseData())
+
+    expect(html).toContain('period-compare-strip')
+    expect(html).toContain('This period vs prior period')
+    expect(html).toContain('data-metric="clicks"')
+    expect(html).toContain('data-metric="position"')
+    // Position improved (lower number), so trend should be positive despite negative delta.
+    expect(html).toMatch(/data-metric="position"[\s\S]*data-trend="positive"/)
+  })
+
+  it('hides period comparison strip when previous period baseline is missing', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      periodKPIs: {
+        ...makePulseData().periodKPIs,
+        previous: null,
+      },
+    })
+
+    expect(html).not.toContain('period-compare-strip')
+    expect(html).not.toContain('This period vs prior period')
+  })
+
   it('renders ownership trendline summary when rollups exist', () => {
     const html = buildPulseView({
       ...makePulseData(),
@@ -552,7 +576,6 @@ function makePulseData() {
     aiForecasts: null,
     impactData: null,
     kpiTrend: { hasData: true, days },
-    wowDeltas: null,
     geoOpportunities: [],
     intentAnalysis: null,
     pageData: null,

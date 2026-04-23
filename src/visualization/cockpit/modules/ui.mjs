@@ -313,6 +313,31 @@ export function getUICode() {
     if (hint) hint.textContent = isOpen ? '▾' : '▴';
   };
 
+  // ── Narrative Stack (Phase D1): collapse/expand consolidated card ──
+  window.toggleNarrativeStack = function(trigger) {
+    var section = trigger ? trigger.closest('.narrative-stack') : document.querySelector('.narrative-stack');
+    if (!section) return;
+    var body = section.querySelector('#narrative-stack-body') || section.querySelector('.ns-body');
+    if (!body) return;
+    var isOpen = section.getAttribute('data-expanded') === 'true';
+    var nextOpen = !isOpen;
+    section.setAttribute('data-expanded', String(nextOpen));
+    if (nextOpen) {
+      body.removeAttribute('hidden');
+    } else {
+      body.setAttribute('hidden', '');
+    }
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', String(nextOpen));
+      var chevron = trigger.querySelector('.ns-toggle-chevron');
+      if (chevron) chevron.textContent = nextOpen ? '▴' : '▾';
+      var label = trigger.querySelector('.ns-toggle-label');
+      if (label) label.textContent = nextOpen ? 'Hide details' : 'Show details';
+    }
+    // Persist user preference so repeat visits honor the choice.
+    try { localStorage.setItem('narrative-stack-expanded', String(nextOpen)); } catch(e) {}
+  };
+
   // ── Weekly Mission: Inline Expansion ──────────────────────────
   window.expandWeeklyMission = function(taskId) {
     var panel = document.getElementById('wm-expand-' + taskId);

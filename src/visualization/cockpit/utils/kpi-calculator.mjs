@@ -5,14 +5,13 @@
  *   - KPI extraction (clicks, impressions, CTR, position)
  *   - Progress tracking (completed, in-progress, ready)
  *   - KPI trends (daily aggregates for charting)
- *   - Week-over-week deltas
  *
  * Used by: cockpit-renderer.mjs → renderCockpit()
+ *
+ * Note: Week-over-week deltas were removed in Phase D2 — period-over-period
+ *       deltas now flow through `periodKPIs` from `time-context.mjs`,
+ *       which is the canonical comparison surface for the Pulse tab.
  */
-
-import { TTL_MS } from '../../../config/ttl.mjs';
-
-const MS_PER_DAY = TTL_MS.ONE_DAY;
 
 /**
  * Extract main KPIs from formatted KPI data.
@@ -209,106 +208,4 @@ function _aggregateFromQueryDateSeries(qds) {
     }));
 
   return { days, hasData: days.length > 0 };
-}
-
-/**
- * Compute week-over-week deltas from daily KPI trend.
- * Uses calendar-aligned 7-day windows anchored to the most recent data date
- * (not just tail slicing) so that gaps from missed cron runs or GSC's 2-day
- * data lag don't silently distort the comparison.
- *
- * @param {Object} kpiTrend - Result from computeKPITrend()
- * @returns {Object|null} { clicks, impressions, ctr, position, periodLabel } or null if insufficient data
- */
-export function computeWoWDeltas(kpiTrend) {
-  if (!kpiTrend?.hasData || !kpiTrend.days || kpiTrend.days.length < 8) {
-    return null;
-  }
-
-  const days = kpiTrend.days;
-
-  // Build a date-keyed lookup for O(1) access
-  const byDate = new Map();
-  for (const d of days) {
-    byDate.set(d.date, d);
-  }
-
-  // Anchor to the most recent date in the dataset (accounts for GSC 2-day lag)
-  const latestDate = new Date(days[days.length - 1].date + 'T00:00:00Z');
-
-  // Collect days for "this week" (latest 7 calendar days that have data)
-  // and "last week" (the 7 calendar days before that)
-  const recentDays = [];
-  const priorDays = [];
-  for (let i = 0; i < 7; i++) {
-    const recentKey = _fmtDate(new Date(latestDate.getTime() - i * MS_PER_DAY));
-    const priorKey = _fmtDate(new Date(latestDate.getTime() - (i + 7) * MS_PER_DAY));
-    if (byDate.has(recentKey)) {
-      recentDays.push(byDate.get(recentKey));
-    }
-    if (byDate.has(priorKey)) {
-      priorDays.push(byDate.get(priorKey));
-    }
-  }
-
-  // Need at least 4 days in each window to be meaningful
-  if (recentDays.length < 4 || priorDays.length < 4) {
-    return null;
-  }
-
-  const sum = (arr, key) => arr.reduce((s, d) => s + (d[key] || 0), 0);
-  const avg = (arr, key) => {
-    const vals = arr.filter((d) => d[key] != null);
-    return vals.length > 0 ? vals.reduce((s, d) => s + d[key], 0) / vals.length : 0;
-  };
-
-  const recentClicks = sum(recentDays, 'clicks');
-  const priorClicks = sum(priorDays, 'clicks');
-  const recentImpressions = sum(recentDays, 'impressions');
-  const priorImpressions = sum(priorDays, 'impressions');
-  const recentCTR = avg(recentDays, 'ctr');
-  const priorCTR = avg(priorDays, 'ctr');
-  const recentPosition = avg(recentDays, 'position');
-  const priorPosition = avg(priorDays, 'position');
-
-  const pctChange = (current, previous) => {
-    if (previous === 0) {
-      return null;
-    }
-    return ((current - previous) / previous) * 100;
-  };
-
-  // Sort recent days by date for period label
-  recentDays.sort((a, b) => a.date.localeCompare(b.date));
-
-  return {
-    clicks: {
-      current: recentClicks,
-      previous: priorClicks,
-      delta: pctChange(recentClicks, priorClicks),
-    },
-    impressions: {
-      current: recentImpressions,
-      previous: priorImpressions,
-      delta: pctChange(recentImpressions, priorImpressions),
-    },
-    ctr: { current: recentCTR, previous: priorCTR, delta: pctChange(recentCTR, priorCTR) },
-    position: {
-      current: recentPosition,
-      previous: priorPosition,
-      delta: pctChange(recentPosition, priorPosition),
-    },
-    periodLabel: `${recentDays[0]?.date || ''} — ${recentDays[recentDays.length - 1]?.date || ''}`,
-    dataQuality: {
-      recentDaysCount: recentDays.length,
-      priorDaysCount: priorDays.length,
-      latestDataDate: days[days.length - 1].date,
-      dataLagDays: Math.round((Date.now() - latestDate.getTime()) / MS_PER_DAY),
-    },
-  };
-}
-
-/** Format a Date as YYYY-MM-DD (UTC) */
-function _fmtDate(d) {
-  return d.toISOString().split('T')[0];
 }

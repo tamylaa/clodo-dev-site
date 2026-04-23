@@ -7,7 +7,6 @@ function makeExploreData(overrides = {}) {
         kpiTrend: null,
         siteStats: { totalPages: 10, totalQueries: 5, trafficTrend: 0 },
         geoData: { rows: [] },
-        wowDeltas: {},
         health: {},
         sparklineData: {},
         consolidatedData: { gsc: { queries: [] } },
@@ -36,7 +35,6 @@ describe('buildExploreView first-visit states', () => {
                     exploreStatsBar: 'render',
                     exploreTrafficTrend: 'empty',
                     exploreKeywordSparklines: 'empty',
-                    exploreWoW: 'render',
                     exploreKeywordTable: 'empty',
                     exploreKeywordOpportunityMap: 'empty',
                     exploreTopicClusters: 'empty',
@@ -51,8 +49,12 @@ describe('buildExploreView first-visit states', () => {
             },
         }));
 
+        // Traffic trend empty card is visible inline (not in a deferred group)
         expect(html).toContain('Traffic trend is still filling in');
-        expect(html).toContain('Opportunity mapping needs a little history first');
+        // Opportunity map is now deferred to the roadmap card (keywordDetail group)
+        // so the inline "Opportunity mapping needs a little history first" text is gone,
+        // but the section is still surfaced via the roadmap.
+        expect(html).not.toContain('Opportunity mapping needs a little history first');
         expect(html).toContain('What Unlocks Next');
         expect(html).toContain('Explore is intentionally slim on day 1');
         expect(html).toContain('Keyword detail');
@@ -70,7 +72,6 @@ describe('buildExploreView first-visit states', () => {
                     exploreStatsBar: 'render',
                     exploreTrafficTrend: 'hidden',
                     exploreKeywordSparklines: 'hidden',
-                    exploreWoW: 'hidden',
                     exploreKeywordTable: 'hidden',
                     exploreTopicClusters: 'hidden',
                     explorePagePerformance: 'hidden',

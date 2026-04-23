@@ -87,7 +87,6 @@ const en = {
   'pulse.kpiImpressionsLabel': 'Impressions',
   'pulse.kpiCtrLabel': 'CTR',
   'pulse.kpiPositionLabel': 'Avg. Position',
-  'pulse.weekOverWeek': 'Week over Week',
   'pulse.impactCheckIn': 'Results Check-in',
   'pulse.anomalyDetected': 'Anomaly detected',
   'pulse.streakLabel': 'Day Streak',
@@ -98,6 +97,18 @@ const en = {
   'pulse.primarySource.vercel': 'Vercel Analytics',
   'pulse.primarySource.netlify': 'Netlify Analytics',
   'pulse.primarySource.none': 'No data sources',
+
+  // ── Pulse: Narrative Stack (D1 consolidated card) ─────────────────
+  'pulse.narrativeStack.toggleExpand': 'Show details',
+  'pulse.narrativeStack.toggleCollapse': 'Hide details',
+  'pulse.narrativeStack.summaryGatheringData': 'Gathering data…',
+  'pulse.narrativeStack.summaryOnTrack': 'On track',
+  'pulse.narrativeStack.severity.needs_attention': 'Action needed',
+  'pulse.narrativeStack.severity.watch_this': 'Watch this',
+  'pulse.narrativeStack.severity.on_track': 'On track',
+  'pulse.narrativeStack.healthPillLabel': 'Site Health',
+  'pulse.narrativeStack.streakPillLabel':
+    '{count, plural, one {# week streak} other {# weeks streak}}',
   'pulse.kpiVisitorsLabel': 'Visitors',
   'pulse.kpiPageviewsLabel': 'Page Views',
   'pulse.kpiSessionsLabel': 'Sessions',
@@ -114,16 +125,19 @@ const en = {
   'pulse.seeTopRanked': 'See your top-ranked searches →',
   'pulse.viewOpportunities': 'View all {count} opportunities in Action tab →',
   'pulse.digDeeper': 'Dig deeper',
-  'pulse.stableWeek': 'Stable week. No significant changes.',
-  'pulse.vsLastWeek': 'vs last week',
   'pulse.periodDays': '{count} days',
 
   // ── Action Center ─────────────────────────────────────────────────
   'action.todaysMission': "Today's Mission",
+  'action.topPriorities': 'Top Priorities',
+  'action.topPrioritiesDesc': 'Focus on these top opportunities for maximum impact.',
+  'action.allRecommendations': 'All Recommendations',
   'action.actionCenter': 'Action Center',
   'action.actionCenterDesc': 'Complete high-impact tasks to drive more organic traffic.',
   'action.inProgress': '🔧 In Progress',
   'action.todaysMissionDesc': 'Focus on these top 3 opportunities for maximum impact.',
+  'action.missionCoverage':
+    'Showing {shown} of {total} prioritized recommendations{hidden, plural, =0 {} other { - {hidden} more available below}}.',
   'action.moreOpportunities': '{count} more opportunities → See all',
   'action.allOpportunities': '📋 All Opportunities',
   'action.searchTasks': 'Search tasks…',
@@ -1140,8 +1154,40 @@ const en = {
   'agent.section.inFlight.desc': 'Actions currently executing or awaiting measurement',
   'agent.section.winsLedger': 'Wins Ledger',
   'agent.section.winsLedger.desc': 'Verified impact from completed actions',
+  'agent.section.operatingMode': 'Operating Mode',
+  'agent.section.operatingMode.desc':
+    'How recommendations are filtered and prioritized for your plan',
   'agent.section.policy': 'Automation Policy',
   'agent.section.policy.desc': 'Control what agents can do automatically',
+
+  // Operating mode control
+  'agent.operatingMode.current': 'Current mode',
+  'agent.operatingMode.confidenceThreshold': 'Minimum confidence',
+  'agent.operatingMode.confidenceHint':
+    'Recommendations scoring below this level are held back from your priority list',
+  'agent.operatingMode.source.explicit-mode': 'Set explicitly for this session',
+  'agent.operatingMode.source.app-state': 'Set from account preferences',
+  'agent.operatingMode.source.subscription-tier': 'Derived from your plan',
+  'agent.operatingMode.source.fallback': 'Default mode',
+  'agent.operatingMode.compareHeading': 'Available modes',
+  'agent.operatingMode.compare.mode': 'Mode',
+  'agent.operatingMode.compare.focus': 'Focus',
+  'agent.operatingMode.activeRowLabel': 'Active mode: {label}',
+  'agent.operatingMode.settingsLinkAria': 'Manage subscription plan to change operating mode',
+  'agent.operatingMode.changeHint':
+    'Mode is tied to your subscription plan. Upgrade to unlock more aggressive prioritization.',
+  'agent.operatingMode.openSettings': 'Manage plan',
+  'agent.operatingMode.mode.essential.label': 'Essential',
+  'agent.operatingMode.mode.essential.summary':
+    'Protect baseline visibility and technical integrity.',
+  'agent.operatingMode.mode.survival.label': 'Survival',
+  'agent.operatingMode.mode.survival.summary': 'Stabilize declines with reliable, fast wins.',
+  'agent.operatingMode.mode.sustenance.label': 'Sustenance',
+  'agent.operatingMode.mode.sustenance.summary':
+    'Compound gains with balanced quality and economics.',
+  'agent.operatingMode.mode.growth.label': 'Growth',
+  'agent.operatingMode.mode.growth.summary':
+    'Accelerate share capture across search and answer surfaces.',
 
   // Queue item states
   'agent.status.proposed': 'Proposed',
@@ -1227,6 +1273,48 @@ const en = {
   'mcp.tool.export_data': 'Export bulk analytics data',
   'mcp.tool.get_automation_policy': 'Get the automation policy settings',
   'mcp.tool.update_automation_policy': 'Update automation policy settings',
+
+  // ── Outbound Admin ────────────────────────────────────────────────
+  // Visible in /admin/outbound, /admin/outbound/high-intent, /admin/outbound/metrics, /admin/outbound/prospect/:id.
+  // Kept vendor-agnostic — do not hardcode a product name in values here;
+  // renderers pull the product name from APP_BRAND_DEFAULTS at render time.
+  'outbound.admin.pipeline.title': 'Outbound Pipeline',
+  'outbound.admin.highIntent.title': 'High-Intent Queue',
+  'outbound.admin.highIntent.subtitle':
+    'Qualified prospects with score \u2265 {minScore}. Rich intelligence per row for manual review, LinkedIn outreach, or direct-channel contact before the email sequence fires.',
+  'outbound.admin.highIntent.link':
+    '\u2192 High-Intent Queue (score \u2265 {minScore}, full intelligence per prospect)',
+  'outbound.admin.metrics.title': 'Email Metrics',
+  'outbound.admin.metrics.subtitle':
+    'Sent / scheduled / failed distribution over the last {windowDays} days, with capability-hook attribution.',
+  'outbound.admin.metrics.link': '\u2192 Email Metrics (capability-hook attribution, suppression breakdown)',
+  'outbound.admin.prospect.title': 'Prospect Detail',
+  'outbound.admin.prospect.subtitle': 'Full enrichment + email timeline for {domain}.',
+  'outbound.admin.filter.minScore': 'Min score',
+  'outbound.admin.filter.techContains': 'Tech contains',
+  'outbound.admin.filter.industry': 'Industry contains',
+  'outbound.admin.filter.limit': 'Limit',
+  'outbound.admin.filter.submit': 'Filter',
+  'outbound.admin.capability.distribution': 'Capability hook distribution',
+  'outbound.admin.button.enqueue': 'Enqueue now',
+  'outbound.admin.button.viewTimeline': 'View timeline',
+  'outbound.admin.button.jsonExport': 'JSON',
+  'outbound.admin.enqueue.success': 'Enrolled {count} step(s) for {email}.',
+  'outbound.admin.enqueue.skipped': 'Skipped: {reason}',
+  'outbound.admin.enqueue.failed': 'Enqueue failed: {error}',
+  'outbound.admin.empty.prospects': 'No prospects match these filters.',
+  'outbound.admin.empty.timeline': 'No email history for this contact.',
+  'outbound.admin.empty.metrics': 'No email activity in the selected window.',
+  'outbound.admin.section.contact': 'Contact',
+  'outbound.admin.section.primaryTopic': 'Primary topic',
+  'outbound.admin.section.source': 'Source',
+  'outbound.admin.section.angles': 'Personalization angles (audit-driven)',
+  'outbound.admin.section.channels': 'Reach channels',
+  'outbound.admin.section.emailHook': 'Email hook (capability)',
+  'outbound.admin.section.statusDistribution': 'Status distribution',
+  'outbound.admin.section.byCapability': 'By capability hook',
+  'outbound.admin.section.bySequence': 'By sequence',
+  'outbound.admin.section.suppression': 'Suppression',
 };
 
 export default en;

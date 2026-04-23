@@ -5,7 +5,7 @@
  * Section order:
  *   1. Stats bar (4 numbers, compact horizontal row)
  *   2. Traffic Trend chart (clicks + impressions, above the fold)
- *   3. Week-on-Week comparison (detailed data table)
+ *   3. Period comparison deltas now flow through `periodKPIs` (timeContext)
  *   4. Health Score diagnostic panel (collapsed by default)
  *   5. Keyword Ranking Trends (expanded, merged with keyword intelligence)
  *   6. Search Intent Distribution (only if data exists)
@@ -120,7 +120,6 @@ export function buildExploreView(d) {
     pageSpeed,
     health,
     kpiTrend,
-    wowDeltas,
     sparklineData,
     consolidatedData,
     ownershipTrendline,
@@ -194,7 +193,6 @@ export function buildExploreView(d) {
       ),
     }
   );
-  const wowTable = sectionVisible('exploreWoW', true) ? buildWowTable(wowDeltas) : '';
   const healthDiag = sectionVisible('exploreHealthDiagnostic', true)
     ? buildHealthDiagnostic(health)
     : '';
@@ -335,21 +333,23 @@ export function buildExploreView(d) {
       }
     );
   const platformAnalytics = buildPlatformAnalyticsCard(siteStats);
-  const keywordOpportunityMap = sectionGate(
-    'exploreKeywordOpportunityMap',
-    d,
-    () => buildKeywordOpportunityMap(d),
-    {
-      emptyHtml: buildExploreEmptyCard(
-        t('explore.keywordOpportunityMap'),
-        '🎯',
-        t('explore.empty.keywordOpportunityHeading'),
-        isFirstVisit
-          ? t('explore.empty.keywordOpportunityBodyFirstVisit')
-          : t('explore.empty.keywordOpportunityBodyReturning')
-      ),
-    }
-  );
+  const keywordOpportunityMap = deferFirstRunSection('exploreKeywordOpportunityMap')
+    ? ''
+    : sectionGate(
+      'exploreKeywordOpportunityMap',
+      d,
+      () => buildKeywordOpportunityMap(d),
+      {
+        emptyHtml: buildExploreEmptyCard(
+          t('explore.keywordOpportunityMap'),
+          '🎯',
+          t('explore.empty.keywordOpportunityHeading'),
+          isFirstVisit
+            ? t('explore.empty.keywordOpportunityBodyFirstVisit')
+            : t('explore.empty.keywordOpportunityBodyReturning')
+        ),
+      }
+    );
   const geoReach =
     deferFirstRunSection('exploreGeoReach') || !sectionVisible('exploreGeoReach', true)
       ? ''
@@ -393,7 +393,6 @@ export function buildExploreView(d) {
     ...(trafficTrend
       ? [{ id: 'explore-traffic-trend-content', icon: '📈', label: 'Traffic' }]
       : []),
-    ...(wowTable ? [{ id: 'explore-wow', icon: '↔', label: 'WoW' }] : []),
     ...(keywordAreaVisible ? [{ id: 'explore-keywords', icon: '🔑', label: 'Keywords' }] : []),
     ...(healthDiag ? [{ id: 'explore-health', icon: '💊', label: 'Health' }] : []),
     ...(intentDistribution ? [{ id: 'explore-intent', icon: '🎯', label: 'Intent' }] : []),
@@ -474,19 +473,6 @@ export function buildExploreView(d) {
   </div>
 
   ${deferredExploreRoadmap}
-
-  <!-- 4. Week-on-Week Comparison — collapsible detailed table -->
-  <details class="explore-card" id="explore-wow">
-    <summary class="ec-summary">
-      <span class="ec-icon">⇔</span>
-      <div class="ec-info">
-        <span class="ec-title">Week-on-Week Comparison</span>
-        <span class="ec-hook">Detailed metric changes vs prior 7-day period</span>
-      </div>
-      <span class="ec-chevron">▾</span>
-    </summary>
-    <div class="ec-body">${wowTable}</div>
-  </details>
 
   <!-- 5. Keyword Ranking Trends with Sparklines (open by default — most visual) -->
   <div id="explore-keywords" class="explore-cards">
@@ -660,74 +646,6 @@ function buildGeoReachSection(geoData, geoOpportunities) {
         </div>
       </div>
     </details>`;
-}
-
-function buildWowTable(wowDeltas) {
-  if (!wowDeltas) {
-    return '';
-  }
-
-  const metrics = [
-    {
-      label: 'Impressions',
-      data: wowDeltas.impressions,
-      format: (v) => v?.toLocaleString() || '—',
-    },
-    { label: 'Clicks', data: wowDeltas.clicks, format: (v) => v?.toLocaleString() || '—' },
-    { label: 'CTR', data: wowDeltas.ctr, format: (v) => (v != null ? v.toFixed(2) + '%' : '—') },
-    {
-      label: 'Position',
-      data: wowDeltas.position,
-      format: (v) => (v != null ? v.toFixed(1) : '—'),
-      lowerBetter: true,
-    },
-  ];
-
-  const dq = wowDeltas.dataQuality;
-  const lagNote =
-    dq?.dataLagDays > 3
-      ? `<p class="wow-lag-warning" style="color:var(--sev-high);font-size:0.8rem;margin-top:0.5rem;">⚠ Data is ${dq.dataLagDays} days behind (latest: ${dq.latestDataDate}). The cron job may have missed a cycle.</p>`
-      : '';
-
-  return `
-  <section class="explore-wow-table">
-    <h3 class="explore-wow-title">Week-on-Week Comparison</h3>
-    ${wowDeltas.periodLabel ? `<p class="wow-period-label" style="font-size:0.8rem;color:var(--text-tertiary);margin:0 0 0.5rem 0;">${esc(wowDeltas.periodLabel)}${dq ? ' · ' + dq.recentDaysCount + '/7 days with data' : ''}</p>` : ''}
-    <table class="wow-data-table">
-      <thead>
-        <tr>
-          <th>Metric</th>
-          <th>This Week</th>
-          <th>Last Week</th>
-          <th>Change</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${metrics
-      .map((m) => {
-        const thisWeek = m.format(m.data?.current);
-        const lastWeek = m.format(m.data?.previous);
-        const delta = m.data?.delta;
-        const isPositive = m.lowerBetter ? delta < 0 : delta > 0;
-        const color =
-          delta == null || Math.abs(delta) < 1
-            ? 'var(--text-tertiary)'
-            : isPositive
-              ? 'var(--success)'
-              : 'var(--sev-critical)';
-        const arrow = delta == null ? '' : delta > 0 ? '↑' : delta < 0 ? '↓' : '→';
-        return `<tr>
-            <td class="wow-metric-label">${m.label}</td>
-            <td class="wow-metric-value">${thisWeek}</td>
-            <td class="wow-metric-value">${lastWeek}</td>
-            <td class="wow-metric-delta" style="color:${color}">${arrow} ${delta != null ? Math.abs(delta).toFixed(1) + '%' : '—'}</td>
-          </tr>`;
-      })
-      .join('')}
-      </tbody>
-    </table>
-    ${lagNote}
-  </section>`;
 }
 
 function buildHealthDiagnostic(health) {
@@ -1610,7 +1528,7 @@ function buildPageDashboard(pageData, consolidatedData) {
       const healthValue =
         typeof rawHealth === 'string'
           ? rawHealth
-          : (rawHealth?.status || rawHealth?.level || rawHealth?.grade || 'yellow');
+          : rawHealth?.status || rawHealth?.level || rawHealth?.grade || 'yellow';
       const normalizedHealth = ['green', 'yellow', 'red'].includes(healthValue)
         ? healthValue
         : 'yellow';

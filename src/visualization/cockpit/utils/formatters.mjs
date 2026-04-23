@@ -2,6 +2,8 @@
  * Data formatting utilities
  */
 
+import { t } from '../../../i18n/index.mjs';
+
 export function formatCTR(val) {
   if (!val || val === 0) {
     return '0%';
@@ -77,6 +79,19 @@ export function formatHealthExplain(score) {
 }
 
 export function formatGreeting(hour) {
+  let key;
+  if (hour < 12) {
+    key = 'pulse.greeting.morning';
+  } else if (hour < 17) {
+    key = 'pulse.greeting.afternoon';
+  } else {
+    key = 'pulse.greeting.evening';
+  }
+  const translated = t(key);
+  if (translated && translated !== key) {
+    return translated;
+  }
+  // Fallback if i18n key is missing
   if (hour < 12) {
     return 'Good morning';
   }
@@ -86,26 +101,37 @@ export function formatGreeting(hour) {
   return 'Good evening';
 }
 
-export function formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta) {
+export function formatDynamicGreeting(hour, kpis, ranked, periodKPIs, meta) {
   const timeGreeting = formatGreeting(hour);
 
-  // Check for significant KPI changes (week over week)
-  if (wowDeltas) {
+  // Phase D2: read period-over-period deltas directly from periodKPIs
+  // (flat `impressionsDelta` / `ctrDelta` fields). This replaces the previous
+  // `wowDeltas.{metric}.delta` path now that WoW is deprecated in favor of
+  // the canonical timeContext/periodKPIs surface.
+  if (periodKPIs) {
     const significantChanges = [];
 
-    if (wowDeltas.impressions?.delta != null && Math.abs(wowDeltas.impressions.delta) >= 20) {
+    if (
+      periodKPIs.impressionsDelta != null &&
+      Number.isFinite(periodKPIs.impressionsDelta) &&
+      Math.abs(periodKPIs.impressionsDelta) >= 20
+    ) {
       significantChanges.push({
         type: 'impressions',
-        delta: wowDeltas.impressions.delta,
-        direction: wowDeltas.impressions.delta > 0 ? 'up' : 'down',
+        delta: periodKPIs.impressionsDelta,
+        direction: periodKPIs.impressionsDelta > 0 ? 'up' : 'down',
       });
     }
 
-    if (wowDeltas.ctr?.delta != null && Math.abs(wowDeltas.ctr.delta) >= 15) {
+    if (
+      periodKPIs.ctrDelta != null &&
+      Number.isFinite(periodKPIs.ctrDelta) &&
+      Math.abs(periodKPIs.ctrDelta) >= 15
+    ) {
       significantChanges.push({
         type: 'CTR',
-        delta: wowDeltas.ctr.delta,
-        direction: wowDeltas.ctr.delta > 0 ? 'up' : 'down',
+        delta: periodKPIs.ctrDelta,
+        direction: periodKPIs.ctrDelta > 0 ? 'up' : 'down',
       });
     }
 
@@ -116,9 +142,9 @@ export function formatDynamicGreeting(hour, kpis, ranked, wowDeltas, meta) {
       const direction = topChange.direction;
 
       if (metric === 'impressions') {
-        return `${timeGreeting}. Impressions ${direction === 'up' ? 'jumped' : 'dropped'} ${deltaStr}% this week — here's what changed.`;
+        return `${timeGreeting}. Impressions ${direction === 'up' ? 'jumped' : 'dropped'} ${deltaStr}% this period — here's what changed.`;
       } else {
-        return `${timeGreeting}. Your CTR ${direction === 'up' ? 'improved' : 'dropped'} ${deltaStr}% this week — let's build on that.`;
+        return `${timeGreeting}. Your CTR ${direction === 'up' ? 'improved' : 'dropped'} ${deltaStr}% this period — let's build on that.`;
       }
     }
   }
@@ -188,11 +214,4 @@ export function formatJourneyNarrative(journeyStrength) {
     return 'Most of your visibility is at the awareness stage — users are learning, not yet ready to act. Build content that moves them toward a decision.';
   }
   return 'You have balanced visibility across the user journey — from discovery to decision.';
-}
-
-export function formatWowDelta(d) {
-  if (d == null) {
-    return '<span class="wow-delta wow-new">New</span>';
-  }
-  return `<span class="wow-delta ${d >= 0 ? 'positive' : 'negative'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%</span>`;
 }

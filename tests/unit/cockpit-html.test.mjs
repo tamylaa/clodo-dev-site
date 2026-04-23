@@ -209,14 +209,16 @@ describe('buildCockpitHTML', () => {
       { rank: 2, type: 'insight', id: 'i2', title: 'Task Two', why: 'Reason', severity: 'high', score: 4, estimatedImpact: 3, effort: 'medium', effortTime: '25 min', pageCount: 2, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'technical' },
       { rank: 3, type: 'insight', id: 'i3', title: 'Task Three', why: 'Reason', severity: 'medium', score: 3, estimatedImpact: 2, effort: 'medium', effortTime: '35 min', pageCount: 0, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'links' },
       { rank: 4, type: 'insight', id: 'i4', title: 'Task Four', why: 'Reason', severity: 'high', score: 3, estimatedImpact: 2, effort: 'low', effortTime: '15 min', pageCount: 3, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'content' },
-      { rank: 5, type: 'insight', id: 'i5', title: 'Task Five', why: 'Reason', severity: 'low', score: 2, estimatedImpact: 1, effort: 'high', effortTime: '2 hrs', pageCount: 1, pageDetails: [], status: 'in-progress', actions: [], evidence: '', category: 'technical' }
+      { rank: 5, type: 'insight', id: 'i5', title: 'Task Five', why: 'Reason', severity: 'low', score: 2, estimatedImpact: 1, effort: 'high', effortTime: '2 hrs', pageCount: 1, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'technical' },
+      { rank: 6, type: 'insight', id: 'i6', title: 'Task Six', why: 'Reason', severity: 'medium', score: 2, estimatedImpact: 1, effort: 'medium', effortTime: '40 min', pageCount: 2, pageDetails: [], status: 'generated', actions: [], evidence: '', category: 'technical' },
+      { rank: 7, type: 'insight', id: 'i7', title: 'Task Seven', why: 'Reason', severity: 'low', score: 1, estimatedImpact: 1, effort: 'low', effortTime: '10 min', pageCount: 1, pageDetails: [], status: 'in-progress', actions: [], evidence: '', category: 'content' }
     ]
 
     const html = buildCockpitHTML(makeMinimalData({ ranked }))
     expect(html).toContain('mobile-more-opportunities')
     expect(html).toContain('Open the rest of your ranked queue without the desktop table.')
-    expect(html).toContain('Task Four')
-    expect(html).toContain('Task Five')
+    expect(html).toContain('Task Six')
+    expect(html).toContain('Task Seven')
     expect(html).toContain('📤 Share')
     expect(html).toContain('Resume')
   })

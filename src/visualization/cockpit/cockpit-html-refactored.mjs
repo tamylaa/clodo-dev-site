@@ -31,6 +31,8 @@ import { buildGrowthView } from './components/growth-view.mjs';
 import { buildAgentView } from './components/agent-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
 import { buildPageDetailPanel, getPageDetailPanelJS } from './components/page-detail-panel.mjs';
+import { buildDebugOverlay } from './components/debug-overlay.mjs';
+import { buildDataHealthStrip } from './components/data-health-strip.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
 import { esc } from './utils/escaping.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
@@ -202,6 +204,10 @@ export function buildCockpitHTML(d) {
     `
 
 ` +
+    buildDataHealthStrip(d) +
+    `
+
+` +
     (injections.afterHeader || '') +
     `
 
@@ -248,7 +254,7 @@ export function buildCockpitHTML(d) {
         <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}
       </div>
       <div class="data-note">
-        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal${d.wowDeltas?.dataQuality ? ' · WoW using ' + d.wowDeltas.dataQuality.recentDaysCount + '/7 recent days' : ''}
+        <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal
       </div>
     </div>
   </div>
@@ -273,6 +279,10 @@ export function buildCockpitHTML(d) {
 
 <!-- Celebration -->
 <div id="celebration" class="celebration"></div>
+
+` +
+    buildDebugOverlay(d, { url: d.meta?.requestUrl, role: authContext?.role }) +
+    `
 
 <script>
 window.onerror = function(msg, src, line, col, err) {
@@ -369,10 +379,14 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
       const jsonData = buildClientDataJSON(d);
       const injections = d.injections || {};
 
-      // ── Chunk 2: Accessibility + Header ────────────────────────────
+      // ── Chunk 2: Accessibility + Header + Data Health ─────────────
       yield sectionChunk(
         'header',
-        buildAccessibilityDIV() + '\n' + buildHeader(d.meta, d.aiEngineStatus, authContext)
+        buildAccessibilityDIV() +
+        '\n' +
+        buildHeader(d.meta, d.aiEngineStatus, authContext) +
+        '\n' +
+        buildDataHealthStrip(d)
       );
 
       yield injections.afterHeader || '';
@@ -396,7 +410,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
     <div class="data-attribution-content">
       <div class="data-sources"><strong>Data from:</strong> ${(d.siteStats?.connectedPlatforms || ['GSC', 'Cloudflare', 'AI Engine']).join(' · ')}</div>
       <div class="data-refresh"><strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}</div>
-      <div class="data-note"><span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal${d.wowDeltas?.dataQuality ? ' · WoW using ' + d.wowDeltas.dataQuality.recentDaysCount + '/7 recent days' : ''}</div>
+      <div class="data-note"><span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal</div>
     </div>
   </div>
 </footer>
@@ -413,6 +427,8 @@ ${buildPageDetailPanel()}
   <button onclick="closeExportMenu()">Cancel</button>
 </div>
 <div id="celebration" class="celebration"></div>
+
+${buildDebugOverlay(d, { url: d.meta?.requestUrl, role: authContext?.role })}
 
 <script>
 window.onerror = function(msg, src, line, col, err) {

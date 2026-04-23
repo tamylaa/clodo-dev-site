@@ -185,7 +185,6 @@ export {
   getAllIntentCounts,
   formatJourneyStrength,
   formatJourneyNarrative,
-  formatWowDelta,
 };
 ```
 

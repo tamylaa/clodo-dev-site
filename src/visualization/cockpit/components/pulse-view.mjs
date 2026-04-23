@@ -26,10 +26,9 @@ import {
   renderWeeklyMissionCard,
   renderPriorityCard,
 } from '../utils/component-renderers.mjs';
-import { buildStreakCounter, computeStreak } from './streak-counter.mjs';
-import { renderPulseLede } from './pulse-lede.mjs';
+import { computeStreak } from './streak-counter.mjs';
 import { renderAlertBanner } from './alert-banner.mjs';
-import { renderSiteHealthCard } from '../utils/site-health-scorer.mjs';
+import { renderNarrativeStack } from './narrative-stack.mjs';
 import { getNextMilestone, renderSparklineSVG } from '../utils/milestone-tiers.mjs';
 import { generateTooltip } from '../utils/contextual-tooltips.mjs';
 import { renderFirstVisitBanner, renderGscDelayNote } from './trust-signals.mjs';
@@ -52,7 +51,6 @@ export function buildPulseView(d) {
     aiForecasts,
     impactData,
     kpiTrend,
-    wowDeltas,
     geoOpportunities,
     intentAnalysis,
     pageData,
@@ -89,7 +87,7 @@ export function buildPulseView(d) {
   // Helper data
   const hour = new Date().getHours();
   const greeting = formatGreeting(hour);
-  const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked || [], wowDeltas, meta);
+  const dynamicGreeting = formatDynamicGreeting(hour, kpis, ranked || [], periodKPIs, meta);
   const healthExplain = formatHealthExplain(health.score);
   const missedClicks = getMissedClicks(kpis);
   const { contentIssueCount } = getContentAuditSummary(contentAudit);
@@ -148,6 +146,21 @@ export function buildPulseView(d) {
   const weeklyMissionTasks = _selectWeeklyTasks(ranked, WEEKLY_MAX_HOURS);
   const weekState = _getWeekState(weeklyMissionState); // from KV (or defaults if unavailable)
 
+  // Phase D1: compute streak once at view-scope so both the narrative
+  // stack (always visible) and any future references share one source.
+  const streakState = computeStreak(d.streakWeeks || [], {
+    freezeUsed: d.streakFreezeUsed || false,
+  });
+
+  // Journey Lens data — pre-computed so Layer 2 can render without inline complexity.
+  const journeyLensData = getJourneyLensData(intentAnalysis);
+  const journeyStrength = formatJourneyStrength(journeyLensData.bottomFunnel, journeyLensData.topFunnel);
+  const journeyNarrative = formatJourneyNarrative(journeyStrength);
+  const highValueQueries = (ranked || []).filter(
+    (r) => r.intent === 'transactional' || r.intent === 'commercial'
+  );
+  const hasJourneyData = journeyLensData.totalIntentQueries > 0;
+
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
@@ -166,8 +179,25 @@ export function buildPulseView(d) {
     </div>
   </div>
 
-  <!-- PulseLede: Headline + Diagnosis + Badge + Meta -->
-  ${renderPulseLede({ diagnosis, timeContext, meta, periodKPIs: pk, sessionState })}
+  <!-- Explicit period-vs-period comparison strip (D2 UX recovery) -->
+  ${_buildPeriodComparisonStrip(pk, timeContext)}
+
+  <!-- Narrative Stack (D1): consolidated diagnosis + site-health + streak,
+       collapsed by default so the Pulse view opens on the KPI strip. -->
+  ${renderNarrativeStack({
+    diagnosis,
+    timeContext,
+    meta,
+    periodKPIs: pk,
+    sessionState,
+    siteHealth,
+    ranked,
+    streakState,
+    weekState: {
+      completed: weekState.completed || 0,
+      total: weeklyMissionTasks.length || 3,
+    },
+  })}
 
   <!-- GSC Delay Note (informational, shown when period includes last 2-3 days) -->
   ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
@@ -224,7 +254,6 @@ export function buildPulseView(d) {
       actionText: t('pulse.seeTopRanked'),
       actionOnClick: "switchView('explore', 'keyword-opportunity')",
     })}
-      ${renderSiteHealthCard(siteHealth, ranked)}
     </section>
     ${pk.potential > 0
       ? renderUntappedPotentialCard({
@@ -321,31 +350,20 @@ export function buildPulseView(d) {
       : ''
     }
 
-  <!-- Week-over-Week Comparison -->
-  ${wowDeltas ? buildWowStrip(wowDeltas) : ''}
-
   <!-- Weekly Mission -->
   <section class="priorities" id="weekly-mission-section">
     <h2 class="section-heading">
       This Week's Mission
       <span class="help-text">${t('pulse.weeklyMissionHelp')}</span>
-      ${(() => {
-      const streakData = computeStreak(d.streakWeeks || [], {
-        freezeUsed: d.streakFreezeUsed || false,
-      });
-      return buildStreakCounter(streakData, {
-        completed: weekState.completed,
-        total: weeklyMissionTasks.length || 3,
-      });
-    })()}
     </h2>
     ${ranked.length === 0
-      ? pk.clicks > 0
+      ? d.appState?.dataSources?.gsc && pk.clicks > 0
         ? `<div class="empty-state-card"><span class="empty-icon">🎉</span><p>${t('pulse.noGaps')}</p></div>`
         : pk.impressions > 0
           ? `<div class="empty-state-card"><span class="empty-icon">📊</span><p>${t('pulse.noDataYet')}</p></div>`
           : ''
-      : ''}
+      : ''
+    }
     
     <!-- Priority Cards Skeleton (shown initially, replaced by content) -->
     <div id="priority-card-skeleton" class="skeleton-container" style="display: block;">
@@ -454,7 +472,11 @@ export function buildPulseView(d) {
 
     ${_buildOutboundSummary(outboundStats)}
 
-    <!-- Layer 2 sections moved to other tabs -->
+    <!-- Executive Summary: overall verdict + key findings from insight engine -->
+    ${verdict ? buildExecutiveSummary(verdict, findings) : ''}
+
+    <!-- Journey Lens: intent distribution (informational → commercial → transactional) -->
+    ${hasJourneyData ? buildJourneyLens(journeyLensData, journeyNarrative, highValueQueries) : ''}
 
   </div><!-- end pulse-layer2 -->
   `;
@@ -525,6 +547,122 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
   </details>`;
 }
 
+function _buildPeriodComparisonStrip(periodKPIs, timeContext) {
+  if (!periodKPIs || !periodKPIs.previous) {
+    return '';
+  }
+
+  const previous = periodKPIs.previous;
+  const hasBaseline =
+    Number.isFinite(previous.clicks) ||
+    Number.isFinite(previous.impressions) ||
+    Number.isFinite(previous.ctr) ||
+    Number.isFinite(previous.position);
+
+  if (!hasBaseline) {
+    return '';
+  }
+
+  const [currentLabelRaw, previousLabelRaw] = String(timeContext?.label || '').split(' vs ');
+  const currentLabel = currentLabelRaw || 'This period';
+  const previousLabel = previousLabelRaw || 'Prior period';
+
+  return `<section class="period-compare-strip" role="region" aria-label="This period versus prior period comparison">
+    <div class="pcs-header">
+      <h3 class="pcs-title">This period vs prior period</h3>
+      <span class="pcs-window">${esc(currentLabel)} vs ${esc(previousLabel)}</span>
+    </div>
+    <div class="pcs-grid">
+      ${_buildPeriodComparisonMetric({
+        metric: 'clicks',
+        label: 'Clicks',
+        current: periodKPIs.clicks,
+        previous: previous.clicks,
+        delta: periodKPIs.clicksDelta,
+      })}
+      ${_buildPeriodComparisonMetric({
+        metric: 'impressions',
+        label: 'Impressions',
+        current: periodKPIs.impressions,
+        previous: previous.impressions,
+        delta: periodKPIs.impressionsDelta,
+      })}
+      ${_buildPeriodComparisonMetric({
+        metric: 'ctr',
+        label: 'CTR',
+        current: periodKPIs.ctr,
+        previous: previous.ctr,
+        delta: periodKPIs.ctrDelta,
+        formatter: (value) => formatCTR(value),
+      })}
+      ${_buildPeriodComparisonMetric({
+        metric: 'position',
+        label: 'Avg Position',
+        current: periodKPIs.position,
+        previous: previous.position,
+        delta: periodKPIs.positionDelta,
+        lowerIsBetter: true,
+        formatter: (value) => (Number.isFinite(value) ? value.toFixed(1) : '—'),
+      })}
+    </div>
+  </section>`;
+}
+
+function _buildPeriodComparisonMetric({
+  metric,
+  label,
+  current,
+  previous,
+  delta,
+  lowerIsBetter = false,
+  formatter,
+}) {
+  const formatValue =
+    formatter ||
+    ((value) => {
+      if (!Number.isFinite(value)) {
+        return '—';
+      }
+      return Math.round(value).toLocaleString();
+    });
+
+  const deltaMeta = _formatPeriodDelta(delta, lowerIsBetter);
+  return `<article class="pcs-metric" data-metric="${esc(metric)}">
+    <span class="pcs-metric-label">${esc(label)}</span>
+    <div class="pcs-values" aria-label="${esc(label)} current and prior values">
+      <span class="pcs-current">${esc(formatValue(current))}</span>
+      <span class="pcs-sep">vs</span>
+      <span class="pcs-previous">${esc(formatValue(previous))}</span>
+    </div>
+    <span class="pcs-delta ${deltaMeta.trend}" data-trend="${deltaMeta.trend}">${esc(deltaMeta.label)}</span>
+  </article>`;
+}
+
+function _formatPeriodDelta(delta, lowerIsBetter = false) {
+  if (!Number.isFinite(delta)) {
+    return { trend: 'neutral', label: 'No prior baseline' };
+  }
+  if (Math.abs(delta) < 0.1) {
+    return { trend: 'neutral', label: 'No material change' };
+  }
+
+  const trend = lowerIsBetter
+    ? delta < 0
+      ? 'positive'
+      : 'negative'
+    : delta > 0
+      ? 'positive'
+      : 'negative';
+  const arrow = delta > 0 ? '↑' : '↓';
+  const rounded = Math.abs(delta) >= 10 ? Math.round(Math.abs(delta)) : Math.abs(delta).toFixed(1);
+  const sign = delta > 0 ? '+' : '-';
+
+  return {
+    trend,
+    label: `${arrow} ${sign}${rounded}% vs prior`,
+  };
+}
+
 function _finiteNumber(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -553,64 +691,6 @@ function _buildOutboundSummary(outboundStats) {
     <summary class="pdc-summary"><span class="pdc-icon">📤</span><div class="pdc-info"><span class="pdc-title">Outbound Pipeline</span><span class="pdc-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="pdc-chevron">▸</span></summary>
     <div class="pdc-body"><div class="ob-funnel">${bars}</div></div>
   </details>`;
-}
-
-function buildWowStrip(wowDeltas) {
-  // Only show metrics with meaningful changes (>5% threshold)
-  const signals = [];
-  const threshold = 5;
-
-  if (wowDeltas.impressions?.delta != null && Math.abs(wowDeltas.impressions.delta) >= threshold) {
-    const color = wowDeltas.impressions.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
-    const arrow = wowDeltas.impressions.delta > 0 ? '↑' : '↓';
-    signals.push(
-      `<span style="color:${color}">Impressions ${arrow}${Math.abs(wowDeltas.impressions.delta).toFixed(0)}%</span>`
-    );
-  }
-
-  if (wowDeltas.ctr?.delta != null && Math.abs(wowDeltas.ctr.delta) >= threshold) {
-    const color = wowDeltas.ctr.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
-    const arrow = wowDeltas.ctr.delta > 0 ? '↑' : '↓';
-    signals.push(
-      `<span style="color:${color}">CTR ${arrow}${Math.abs(wowDeltas.ctr.delta).toFixed(0)}%</span>`
-    );
-  }
-
-  if (wowDeltas.clicks?.delta != null && Math.abs(wowDeltas.clicks.delta) >= threshold) {
-    const color = wowDeltas.clicks.delta > 0 ? 'var(--success)' : 'var(--sev-critical)';
-    const arrow = wowDeltas.clicks.delta > 0 ? '↑' : '↓';
-    signals.push(
-      `<span style="color:${color}">Clicks ${arrow}${Math.abs(wowDeltas.clicks.delta).toFixed(0)}%</span>`
-    );
-  }
-
-  // Position: lower is better, so invert the color logic
-  if (wowDeltas.position?.delta != null && Math.abs(wowDeltas.position.delta) >= threshold) {
-    const color = wowDeltas.position.delta < 0 ? 'var(--success)' : 'var(--sev-critical)';
-    const arrow = wowDeltas.position.delta < 0 ? '↑' : '↓';
-    signals.push(
-      `<span style="color:${color}">Rank ${arrow}${Math.abs(wowDeltas.position.delta).toFixed(0)}%</span>`
-    );
-  }
-
-  // If no meaningful changes, show stable message
-  if (signals.length === 0) {
-    return `
-  <section class="wow-strip">
-    <div class="wow-compact">
-      <span style="color:var(--text-tertiary)">→ ${t('pulse.stableWeek')}</span>
-      <span class="wow-period">${t('pulse.vsLastWeek')}</span>
-    </div>
-  </section>`;
-  }
-
-  return `
-  <section class="wow-strip">
-    <div class="wow-compact">
-      ${signals.join(' · ')}
-      <span class="wow-period">${t('pulse.vsLastWeek')}</span>
-    </div>
-  </section>`;
 }
 
 function buildExecutiveSummary(verdict, findings) {
@@ -940,7 +1020,12 @@ function _selectWeeklyTasks(ranked, maxHours = 4) {
 
   const candidates = ranked.filter((r) => {
     // Exclude completed/dismissed
-    if (r.status === 'completed' || r.status === 'verified' || r.status === 'dismissed' || r.status === 'expired') {
+    if (
+      r.status === 'completed' ||
+      r.status === 'verified' ||
+      r.status === 'dismissed' ||
+      r.status === 'expired'
+    ) {
       return false;
     }
     // Exclude tasks with very long effort (multi-week or month)

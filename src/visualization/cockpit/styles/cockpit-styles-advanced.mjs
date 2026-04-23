@@ -416,41 +416,6 @@ export function getAdvancedCSS() {
   margin-top: var(--space-xs);
 }
 
-/* Week-on-Week Table */
-.explore-wow-table {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: var(--space-md);
-  margin-bottom: var(--space-lg);
-}
-.explore-wow-title {
-  font-size: 0.95rem;
-  font-weight: 600;
-  margin: 0 0 var(--space-sm);
-}
-.wow-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
-.wow-data-table th {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-  text-align: left;
-  padding: var(--space-xs) var(--space-sm);
-  border-bottom: 1px solid var(--border);
-}
-.wow-data-table td {
-  padding: var(--space-sm);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-}
-.wow-metric-label { font-weight: 600; color: var(--text-primary); }
-.wow-metric-value { color: var(--text-secondary); }
-.wow-metric-delta { font-weight: 600; }
-
 /* Health Diagnostic */
 .health-diagnostic-grid {
   display: flex;
@@ -815,7 +780,6 @@ export function getAdvancedCSS() {
 @media (max-width: 640px) {
   .explore-stats-bar { grid-template-columns: repeat(2, 1fr); }
   .stats-bar-value { font-size: 1.15rem; }
-  .wow-data-table { font-size: 0.75rem; }
   .hb-item { grid-template-columns: 1fr 90px 36px; }
   
   .keyword-opportunity-map {

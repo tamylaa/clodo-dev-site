@@ -12,6 +12,7 @@
 
 import { esc } from '../utils/escaping.mjs';
 import { t } from '../../../i18n/index.mjs';
+import { MODE_PROFILES, OPERATING_MODES } from '../../../config/visibility-modes.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -60,12 +61,18 @@ function _severityDot(severity) {
 }
 
 function _timeAgo(timestamp) {
-  if (!timestamp) { return ''; }
+  if (!timestamp) {
+    return '';
+  }
   const diff = Date.now() - timestamp;
   const mins = Math.floor(diff / 60000);
-  if (mins < 60) { return `${mins}m ago`; }
+  if (mins < 60) {
+    return `${mins}m ago`;
+  }
   const hours = Math.floor(mins / 60);
-  if (hours < 24) { return `${hours}h ago`; }
+  if (hours < 24) {
+    return `${hours}h ago`;
+  }
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }
@@ -76,9 +83,15 @@ function _originLabel(origin) {
 }
 
 function _impactArrow(value) {
-  if (!value && value !== 0) { return ''; }
-  if (value > 0) { return `<span class="impact-positive">+${value}</span>`; }
-  if (value < 0) { return `<span class="impact-negative">${value}</span>`; }
+  if (!value && value !== 0) {
+    return '';
+  }
+  if (value > 0) {
+    return `<span class="impact-positive">+${value}</span>`;
+  }
+  if (value < 0) {
+    return `<span class="impact-negative">${value}</span>`;
+  }
   return `<span class="impact-neutral">0</span>`;
 }
 
@@ -218,23 +231,61 @@ function _buildWinsLedger(ledger, cumulativeImpact) {
 // ── Section: Trust Ladder ─────────────────────────────────────────────
 
 const TRUST_LEVELS = [
-  { key: 'manual', label: 'Manual', icon: '\ud83d\udc41\ufe0f', desc: 'Show me', detail: 'Recommendations only. You act on them yourself.', threshold: 0 },
-  { key: 'guided', label: 'Guided', icon: '\ud83e\uddf0', desc: 'Help me', detail: 'One-click fix buttons. Approve each action individually.', threshold: 1 },
-  { key: 'batch', label: 'Batch', icon: '\u26a1', desc: 'Fix these', detail: 'Approve groups of similar fixes at once.', threshold: 5 },
-  { key: 'autonomous', label: 'Autonomous', icon: '\ud83e\udd16', desc: 'Handle it', detail: 'Low-risk actions auto-execute. Weekly digest of changes.', threshold: 15 },
+  {
+    key: 'manual',
+    label: 'Manual',
+    icon: '\ud83d\udc41\ufe0f',
+    desc: 'Show me',
+    detail: 'Recommendations only. You act on them yourself.',
+    threshold: 0,
+  },
+  {
+    key: 'guided',
+    label: 'Guided',
+    icon: '\ud83e\uddf0',
+    desc: 'Help me',
+    detail: 'One-click fix buttons. Approve each action individually.',
+    threshold: 1,
+  },
+  {
+    key: 'batch',
+    label: 'Batch',
+    icon: '\u26a1',
+    desc: 'Fix these',
+    detail: 'Approve groups of similar fixes at once.',
+    threshold: 5,
+  },
+  {
+    key: 'autonomous',
+    label: 'Autonomous',
+    icon: '\ud83e\udd16',
+    desc: 'Handle it',
+    detail: 'Low-risk actions auto-execute. Weekly digest of changes.',
+    threshold: 15,
+  },
 ];
 
 function _deriveTrustLevel(impact, policy) {
   // If policy explicitly sets approval mode, map it
   const mode = policy?.approvalMode || 'manual';
-  if (mode === 'full_auto') { return 3; }
-  if (mode === 'semi_auto') { return 2; }
+  if (mode === 'full_auto') {
+    return 3;
+  }
+  if (mode === 'semi_auto') {
+    return 2;
+  }
 
   // Otherwise derive from success history
   const successes = impact?.positiveCount || 0;
-  if (successes >= 15) { return 3; }
-  if (successes >= 5) { return 2; }
-  if (successes >= 1) { return 1; }
+  if (successes >= 15) {
+    return 3;
+  }
+  if (successes >= 5) {
+    return 2;
+  }
+  if (successes >= 1) {
+    return 1;
+  }
   return 0;
 }
 
@@ -247,7 +298,11 @@ function _buildTrustLadder(impact, policy) {
   const stepsHtml = TRUST_LEVELS.map((level, idx) => {
     const isActive = idx === currentLevel;
     const isUnlocked = idx <= currentLevel;
-    const cls = isActive ? 'tl-step tl-step--active' : isUnlocked ? 'tl-step tl-step--unlocked' : 'tl-step tl-step--locked';
+    const cls = isActive
+      ? 'tl-step tl-step--active'
+      : isUnlocked
+        ? 'tl-step tl-step--unlocked'
+        : 'tl-step tl-step--locked';
     return `<div class="${cls}">
       <div class="tl-step-marker">${isUnlocked ? level.icon : '\ud83d\udd12'}</div>
       <div class="tl-step-info">
@@ -270,6 +325,124 @@ function _buildTrustLadder(impact, policy) {
     ${progressHtml}
     <p class="tl-hint">${esc(TRUST_LEVELS[currentLevel].detail)}</p>
   </div>`;
+}
+
+// ── Section: Operating Mode ──────────────────────────────────────────────
+
+const _MODE_ORDER = [
+  OPERATING_MODES.ESSENTIAL,
+  OPERATING_MODES.SURVIVAL,
+  OPERATING_MODES.SUSTENANCE,
+  OPERATING_MODES.GROWTH,
+];
+
+function _modeCopy(mode, field) {
+  const key = `agent.operatingMode.mode.${mode}.${field}`;
+  const resolved = t(key);
+  if (resolved && resolved !== key) {
+    return resolved;
+  }
+  const profile = MODE_PROFILES[mode];
+  if (!profile) {
+    return '';
+  }
+  return field === 'label' ? profile.label : profile.summary;
+}
+
+function _sourceCopy(source) {
+  const key = `agent.operatingMode.source.${source || 'fallback'}`;
+  const resolved = t(key);
+  return resolved && resolved !== key ? resolved : '';
+}
+
+function _buildOperatingModeSection(meta) {
+  const activeMode = meta?.operatingMode || null;
+  const profile = activeMode ? MODE_PROFILES[activeMode] : null;
+  if (!profile) {
+    return `<div class="empty-state-card agent-op-mode-empty" role="status">
+      <span class="empty-state-icon" aria-hidden="true">⚙️</span>
+      <p class="empty-state-body">${esc(t('agent.section.operatingMode.desc'))}</p>
+    </div>`;
+  }
+
+  const modeLabel = meta.operatingModeLabel || _modeCopy(activeMode, 'label') || profile.label;
+  const modeSummary = _modeCopy(activeMode, 'summary') || profile.summary;
+  const sourceLabel = _sourceCopy(meta.operatingModeSource);
+  const rationale = meta.operatingModeRationale || '';
+
+  const compareRows = _MODE_ORDER.filter((mode) => MODE_PROFILES[mode])
+    .map((mode) => {
+      const p = MODE_PROFILES[mode];
+      const isActive = mode === activeMode;
+      const label = _modeCopy(mode, 'label') || p.label;
+      const summary = _modeCopy(mode, 'summary') || p.summary;
+      const rowAriaLabel = isActive
+        ? t('agent.operatingMode.activeRowLabel', { label })
+        : '';
+      const activeAttrs = isActive
+        ? ` aria-current="true"${rowAriaLabel ? ` aria-label="${esc(rowAriaLabel)}"` : ''}`
+        : '';
+      return `
+        <tr class="op-mode-row${isActive ? ' op-mode-row--active' : ''}"${activeAttrs}>
+          <th scope="row" class="op-mode-cell op-mode-cell--name">
+            <span class="op-mode-name">${esc(label)}</span>
+            ${isActive ? `<span class="op-mode-active-pill" aria-hidden="true">${esc(t('agent.operatingMode.current'))}</span>` : ''}
+          </th>
+          <td class="op-mode-cell op-mode-cell--threshold">${p.minConfidence}%</td>
+          <td class="op-mode-cell op-mode-cell--summary">${esc(summary)}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const settingsAria = t('agent.operatingMode.settingsLinkAria');
+  const settingsAriaAttr =
+    settingsAria && settingsAria !== 'agent.operatingMode.settingsLinkAria'
+      ? ` aria-label="${esc(settingsAria)}"`
+      : '';
+
+  return `
+    <div class="agent-op-mode" role="group" aria-labelledby="op-mode-heading">
+      <div class="op-mode-header">
+        <div class="op-mode-headline">
+          <span class="op-mode-badge" id="op-mode-heading">${esc(modeLabel)}</span>
+          <span class="op-mode-summary">${esc(modeSummary)}</span>
+        </div>
+        <dl class="op-mode-meta">
+          <div class="op-mode-meta-row">
+            <dt>${esc(t('agent.operatingMode.confidenceThreshold'))}</dt>
+            <dd><strong>${profile.minConfidence}%</strong></dd>
+          </div>
+          ${sourceLabel
+      ? `
+          <div class="op-mode-meta-row">
+            <dt>${esc(t('agent.operatingMode.current'))}</dt>
+            <dd title="${esc(rationale)}">${esc(sourceLabel)}</dd>
+          </div>`
+      : ''
+    }
+        </dl>
+        <p class="op-mode-hint">${esc(t('agent.operatingMode.confidenceHint'))}</p>
+      </div>
+
+      <div class="op-mode-compare">
+        <h4 class="op-mode-compare-title" id="op-mode-compare-title">${esc(t('agent.operatingMode.compareHeading'))}</h4>
+        <table class="op-mode-table" aria-labelledby="op-mode-compare-title">
+          <thead>
+            <tr>
+              <th scope="col">${esc(t('agent.operatingMode.compare.mode'))}</th>
+              <th scope="col">${esc(t('agent.operatingMode.confidenceThreshold'))}</th>
+              <th scope="col">${esc(t('agent.operatingMode.compare.focus'))}</th>
+            </tr>
+          </thead>
+          <tbody>${compareRows}</tbody>
+        </table>
+      </div>
+
+      <p class="op-mode-change-hint">
+        ${esc(t('agent.operatingMode.changeHint'))}
+        <a class="op-mode-settings-link" href="/my/settings"${settingsAriaAttr}>${esc(t('agent.operatingMode.openSettings'))}</a>
+      </p>
+    </div>`;
 }
 
 // ── Section: Automation Policy ───────────────────────────────────────────
@@ -766,6 +939,194 @@ function _buildAgentStyles() {
     margin: 0.5rem 0 0;
     font-style: italic;
   }
+
+  /* Operating Mode */
+  .agent-op-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .op-mode-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .op-mode-headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+  .op-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.12);
+    color: var(--accent, #3b82f6);
+    font-weight: 600;
+    font-size: 0.85rem;
+    letter-spacing: 0.02em;
+  }
+  .op-mode-summary {
+    font-size: 0.9rem;
+    color: var(--fg, #111);
+  }
+  .op-mode-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.4rem 1rem;
+    margin: 0.25rem 0 0;
+  }
+  .op-mode-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  .op-mode-meta-row dt {
+    font-size: 0.78rem;
+    color: var(--muted, #6b7280);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0;
+  }
+  .op-mode-meta-row dd {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .op-mode-hint {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted, #6b7280);
+  }
+  .op-mode-compare-title {
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted, #6b7280);
+    margin: 0 0 0.4rem;
+  }
+  .op-mode-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .op-mode-table thead th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted, #6b7280);
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border, #e5e7eb);
+  }
+  .op-mode-row td {
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--border, #f1f5f9);
+    vertical-align: top;
+  }
+  .op-mode-row--active {
+    background: rgba(59, 130, 246, 0.06);
+  }
+  .op-mode-cell--name {
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .op-mode-active-pill {
+    display: inline-flex;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: var(--accent, #3b82f6);
+    color: #fff;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+  }
+  .op-mode-cell--threshold {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .op-mode-cell--summary {
+    color: var(--muted, #6b7280);
+  }
+  .op-mode-change-hint {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted, #6b7280);
+  }
+  .op-mode-settings-link {
+    color: var(--accent, #3b82f6);
+    text-decoration: none;
+    font-weight: 600;
+    margin-left: 0.25rem;
+    display: inline-block;
+    min-height: 2.25rem;
+    line-height: 2.25rem;
+    padding: 0 0.35rem;
+  }
+  .op-mode-settings-link:hover,
+  .op-mode-settings-link:focus-visible {
+    text-decoration: underline;
+  }
+  .op-mode-settings-link:focus-visible {
+    outline: 2px solid var(--accent, #3b82f6);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .op-mode-compare {
+    /* Give the table a horizontal scroll buffer when columns get tight
+       on narrow viewports, without clipping the active-row highlight. */
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .op-mode-table {
+    min-width: 0;
+  }
+  @media (max-width: 640px) {
+    .op-mode-cell--summary {
+      display: none;
+    }
+    .op-mode-table {
+      font-size: 0.78rem;
+    }
+    .op-mode-row td,
+    .op-mode-table thead th {
+      padding: 0.35rem 0.4rem;
+    }
+  }
+  @media (max-width: 480px) {
+    .op-mode-headline {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.3rem;
+    }
+    .op-mode-meta {
+      grid-template-columns: 1fr;
+    }
+    .op-mode-meta-row {
+      justify-content: flex-start;
+      gap: 0.4rem;
+    }
+    .op-mode-badge {
+      font-size: 0.8rem;
+    }
+    .op-mode-summary {
+      font-size: 0.85rem;
+    }
+    .op-mode-active-pill {
+      font-size: 0.62rem;
+    }
+    .op-mode-cell--name {
+      white-space: normal;
+    }
+  }
   </style>`;
 }
 
@@ -786,6 +1147,7 @@ export function buildAgentView(d) {
   const ledger = d.agentLedger || [];
   const impact = d.agentCumulativeImpact || null;
   const policy = d.automationPolicy || null;
+  const meta = d.meta || null;
 
   const pending = queue.filter((i) => i.status === 'pending_approval');
   const inFlight = queue.filter((i) =>
@@ -802,12 +1164,15 @@ export function buildAgentView(d) {
     <div class="view" id="view-agent" aria-hidden="true">
       ${_buildAgentStyles()}
 
-      ${notificationCount > 0 ? `<script>
+      ${notificationCount > 0
+      ? `<script>
       (function() {
         var dot = document.getElementById('agent-notification-dot-footer');
         if (dot) { dot.style.display = 'inline-block'; dot.textContent = '${notificationCount}'; }
       })();
-      </script>` : ''}
+      </script>`
+      : ''
+    }
 
       <div class="agent-header" style="margin-bottom:1.5rem;">
         <h2 style="font-size:1.2rem;font-weight:700;margin:0;">${t('agent.heading')}</h2>
@@ -847,6 +1212,14 @@ export function buildAgentView(d) {
           <span class="agent-section-title">Automation Trust Level</span>
         </div>
         ${_buildTrustLadder(impact, policy)}
+      </div>
+
+      <!-- Operating Mode -->
+      <div class="agent-section">
+        <div class="agent-section-header">
+          <span class="agent-section-title">${t('agent.section.operatingMode')}</span>
+        </div>
+        ${_buildOperatingModeSection(meta)}
       </div>
 
       <!-- Automation Policy -->
