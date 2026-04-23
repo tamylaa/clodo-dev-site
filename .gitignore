@@ -52,6 +52,7 @@ e2e-output*.txt
 smoke-*.txt
 untracked-files-current.txt
 .testlog_analytics.txt
+uiux-filtered-list.txt
 
 # IDE
 .vscode/
@@ -81,6 +82,8 @@ config/.dev.vars.bak.*
 scripts/.proxy-pid
 tmp-admin-pricing-inline.js
 tmp-cockpit-productbees.html
+probe-*.html
+proxy-smoke*.csv
 issues
 WhatsApp Image *.jpeg
 visibility engine product hunt audit session 1.pdf
@@ -120,6 +123,7 @@ client_secret*.json
 service_account*.json
 credentials*.json
 tenant-key.json
+user-key.json
 
 # Cloudflare Workers
 *.wasm
