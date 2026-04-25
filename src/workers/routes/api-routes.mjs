@@ -1219,7 +1219,7 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
   }
 
   try {
-    result.consolidatedData = (await safeKvGet('latest-consolidated', 'json')) || {};
+    result.consolidatedData = await safeKvGet('latest-consolidated', 'json');
     result.opportunities = await safeKvGet('latest-opportunities', 'json');
     result.trends = await safeKvGet('latest-trends', 'json');
     result.clusters = await safeKvGet('latest-clusters', 'json');

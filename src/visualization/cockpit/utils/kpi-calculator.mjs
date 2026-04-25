@@ -146,26 +146,6 @@ export function computeKPITrend(consolidatedData) {
     }
   }
 
-  // Last resort: synthesize a single-day entry from summary so KPIs aren't zero
-  const summary = consolidatedData?.summary;
-  if (summary && (summary.totalClicks > 0 || summary.totalImpressions > 0)) {
-    // Use dateRange end or today as the anchor date
-    const anchorDate =
-      consolidatedData?.period?.end ||
-      consolidatedData?.metadata?.gscEndDate ||
-      new Date().toISOString().split('T')[0];
-    const days = [
-      {
-        date: anchorDate,
-        clicks: summary.totalClicks || 0,
-        impressions: summary.totalImpressions || 0,
-        ctr: summary.avgCTR != null ? summary.avgCTR * 100 : 0,
-        position: summary.avgPosition || null,
-      },
-    ];
-    return { days, hasData: true, synthetic: true };
-  }
-
   return { days: [], hasData: false };
 }
 

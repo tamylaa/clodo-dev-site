@@ -94,6 +94,19 @@ function _buildConsolidatedCacheEnvelope({ data, siteUrl, days, source }) {
   };
 }
 
+function _hasRenderableSeriesData(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return false;
+  }
+  const hasGscDailyTotals =
+    Array.isArray(payload.gsc?.dailyTotals) && payload.gsc.dailyTotals.length > 0;
+  const hasGscQuerySeries =
+    Array.isArray(payload.gsc?.queryDateSeries) && payload.gsc.queryDateSeries.length > 0;
+  const hasMultiSourceTrends =
+    Array.isArray(payload.dailyTrends) && payload.dailyTrends.length > 0;
+  return hasGscDailyTotals || hasGscQuerySeries || hasMultiSourceTrends;
+}
+
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
 /** Check if cached AI result is stale (>6 hours old). */
@@ -575,7 +588,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     if (cachedEntry?.cachedAt && cachedEntry?.data) {
       const ageMs = Date.now() - cachedEntry.cachedAt;
       const cacheMatchesRequestedSite = !siteUrl || cachedEntry.siteUrl === siteUrl;
-      if (ageMs < TTL_MS.FOUR_HOURS && cacheMatchesRequestedSite) {
+      const cacheHasRenderableData = _hasRenderableSeriesData(cachedEntry.data);
+      if (ageMs < TTL_MS.FOUR_HOURS && cacheMatchesRequestedSite && cacheHasRenderableData) {
         // 4 hours
         consolidatedData = cachedEntry.data;
         if (!consolidatedData.metadata) {
@@ -593,6 +607,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           page: '/my',
           detail: 'fast-path',
         }).catch(() => { }); /* silent: telemetry */
+      } else if (ageMs < TTL_MS.FOUR_HOURS && cacheMatchesRequestedSite && !cacheHasRenderableData) {
+        logger.info(
+          `[UserCockpit] Skipping structurally-empty consolidated cache for ${sessionUser.email}; triggering fresh fetch`
+        );
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(
+            env.KV_ANALYTICS.delete(consolidatedCacheKey).catch(() => {
+              /* silent: best-effort eviction */
+            })
+          );
+        }
       }
     }
 
@@ -921,6 +946,9 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         ) {
           return false;
         }
+        if (!_hasRenderableSeriesData(cached.data)) {
+          return false;
+        }
         const ageMs = Date.now() - cached.cachedAt;
         if (ageMs >= TTL_MS.FOUR_HOURS) {
           return false;
@@ -984,22 +1012,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               (async () => {
                 try {
                   const { fetchGSCData } = await import('../extractors/gsc-fetcher.mjs');
-                  const gscData = await fetchGSCData(siteUrl, accessToken, days, env);
-                  // Phase C13: run raw GSC output through the consolidator so the
-                  // cached payload carries the v2 shape (metadata.sourceHealth[],
-                  // dailyTrends, deviceBreakdown, geoBreakdown, etc.). Without
-                  // this the user-scoped KV key silently held raw extractor data
-                  // and readers emitted empty panels.
-                  const { consolidateData } = await import('../consolidation/consolidator.mjs');
-                  const data = await consolidateData({
-                    gsc: gscData,
-                    bing: null,
-                    cloudflare: null,
-                    firebase: null,
-                    vercel: null,
-                    netlify: null,
-                    shopify: null,
-                  }, env);
+                  const data = await fetchGSCData(siteUrl, accessToken, days, env);
                   const kvWriter = new SafeKvWrite(env, { source: 'user-cockpit-bg' });
                   await kvWriter.write(
                     consolidatedCacheKey,
@@ -1077,22 +1090,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
 
         try {
           const { fetchGSCData } = await import('../extractors/gsc-fetcher.mjs');
-          const gscData = await fetchGSCData(siteUrl, accessToken, days, env);
-          // Phase C13: synchronous GSC path must also route raw extractor
-          // output through the consolidator so the rendered cockpit + cached
-          // payload carry `metadata.sourceHealth[]` and the v2 shape. Prior
-          // behavior assigned raw GSC to `consolidatedData`, producing empty
-          // downstream panels and a `schemaVersion: v1` wrapper when cached.
-          const { consolidateData } = await import('../consolidation/consolidator.mjs');
-          consolidatedData = await consolidateData({
-            gsc: gscData,
-            bing: null,
-            cloudflare: null,
-            firebase: null,
-            vercel: null,
-            netlify: null,
-            shopify: null,
-          }, env);
+          consolidatedData = await fetchGSCData(siteUrl, accessToken, days, env);
         } finally {
           await releaseExtractionLock(env, userKvPrefix, extractionVariantKey, lock.token);
         }
@@ -2005,7 +2003,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       cacheClassification,
       consolidatedCacheKey,
       headers: {
-        'Cache-Control': `private, max-age=${TTL.CACHE_SHORT}, stale-while-revalidate=${TTL.SWR_SHORT}`,
+        // /my is an authenticated, user-specific SSR surface. Browser HTML caching
+        // can pin stale snapshots (including zeroed fallback payloads) long after
+        // fresh API data exists. Always re-request the document.
+        'Cache-Control': 'private, no-store, max-age=0, must-revalidate',
+        Pragma: 'no-cache',
       },
       // XRAY-019: static flag defaults (Stage 0).
       // In Stage 1, replace with resolved KV-backed flags from AnalyticsFeatureFlags.
@@ -2545,11 +2547,10 @@ export async function handleAdminUserCockpitWarm(request, env, tenant) {
       );
     }
 
-    // Run the same fetch + consolidator + write path as handleUserCockpit's
+    // Run the same fetch + write path as handleUserCockpit's
     // background branch (~L838-L870). Synchronous here because admin warmup
     // is request-scoped and we want to return the result inline.
     const { fetchGSCData } = await import('../extractors/gsc-fetcher.mjs');
-    const { consolidateData } = await import('../consolidation/consolidator.mjs');
 
     const startedAt = Date.now();
     let gscData = null;
@@ -2562,15 +2563,7 @@ export async function handleAdminUserCockpitWarm(request, env, tenant) {
       );
     }
 
-    const consolidated = await consolidateData({
-      gsc: gscData,
-      bing: null,
-      cloudflare: null,
-      firebase: null,
-      vercel: null,
-      netlify: null,
-      shopify: null,
-    }, env);
+    const consolidated = gscData;
 
     const consolidatedCacheKey = buildConsolidatedCacheKey(userKvPrefix);
     const writer = new SafeKvWrite(env, { source: 'admin-warm' });
