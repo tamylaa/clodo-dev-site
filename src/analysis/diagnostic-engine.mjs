@@ -67,10 +67,10 @@ const TEMPLATES = [
       return s.unindexedPageCount > 0 && s.impressionsDelta < -0.15;
     },
     headline(s) {
-      return `Impressions dropped ${Math.abs(Math.round(s.impressionsDelta * 100))}% this week — indexing`;
+      return `Alert: ${s.unindexedPageCount} page${s.unindexedPageCount !== 1 ? 's' : ''} disappeared from Google`;
     },
     diagnose(s) {
-      return `${s.unindexedPageCount} page${s.unindexedPageCount !== 1 ? 's' : ''} dropped out of Google's index this week — that's the direct cause of your ${Math.abs(Math.round(s.impressionsDelta * 100))}% impression drop. Your rankings are intact; you've just become temporarily invisible for those pages.`;
+      return `${s.unindexedPageCount} page${s.unindexedPageCount !== 1 ? 's' : ''} dropped out of Google's index — this is the direct cause of your ${Math.abs(Math.round(s.impressionsDelta * 100))}% impression drop. Check your robots.txt, sitemap, and 404 errors immediately.`;
     },
   },
 
@@ -87,10 +87,10 @@ const TEMPLATES = [
       return s.positionDelta < -0.1 && s.impressionsDelta < -0.1;
     },
     headline(s) {
-      return `Rankings improved ${Math.abs(Math.round(s.positionDelta * 100))}% but impressions fell — coverage narrowing`;
+      return `Your reach is narrowing — coverage down ${Math.abs(Math.round(s.impressionsDelta * 100))}%`;
     },
     diagnose(s) {
-      return `Your rankings improved ${Math.abs(Math.round(s.positionDelta * 100))}% but you appeared in ${Math.abs(Math.round(s.impressionsDelta * 100))}% fewer searches — you're ranking better on fewer keywords. Check whether any content was recently removed or consolidated.`;
+      return `You're ranking better on fewer keywords — that's not a win. Your visibility is shrinking. This usually means content was removed, consolidated, or your index status changed. Find out why immediately, or this trend will compound.`;
     },
   },
 
@@ -106,11 +106,12 @@ const TEMPLATES = [
       return s.page1Keywords >= 10 && s.page1ZeroClickKeywords / s.page1Keywords > 0.6;
     },
     headline(s) {
-      return `${s.page1Keywords} page-1 rankings earn zero clicks — snippet gap`;
+      const zeroPct = Math.round((s.page1ZeroClickKeywords / s.page1Keywords) * 100);
+      return `Critical: ${zeroPct}% of your page-1 keywords get zero clicks`;
     },
     diagnose(s) {
       const zeroPct = Math.round((s.page1ZeroClickKeywords / s.page1Keywords) * 100);
-      return `You're ranking on page 1 for ${s.page1Keywords} searches but earning clicks on almost none of them (${zeroPct}% zero-click). Your titles and descriptions aren't matching what searchers expect to find — this is a snippet problem, not a ranking problem.`;
+      return `You have ${s.page1Keywords} keywords ranking on page 1, but ${zeroPct}% of them earn zero clicks. Your snippets don't match what searchers expect. This is fixable in under 30 minutes — rewrite your top titles and meta descriptions to match search intent, and you'll reclaim these clicks immediately.`;
     },
   },
 
@@ -151,10 +152,10 @@ const TEMPLATES = [
       return s.newKeywordsEnteredTop20 >= 5 && s.impressionsDelta > 0.1;
     },
     headline(s) {
-      return `${s.newKeywordsEnteredTop20} new keywords gaining traction — new traction`;
+      return `✓ Visibility growing — momentum building (${Math.round(s.impressionsDelta * 100)}% up)`;
     },
     diagnose(s) {
-      return `${s.newKeywordsEnteredTop20} new searches are finding your content this week — your recent publishing is paying off. Impressions grew ${Math.round(s.impressionsDelta * 100)}%. The next step is converting these impressions into clicks by improving your snippets.`;
+      return `Your impressions are growing — great! ${s.newKeywordsEnteredTop20} new searches are finding your content. Now convert this visibility into clicks by improving your snippets. Make sure your titles and meta descriptions match search intent.`;
     },
   },
 
