@@ -63,11 +63,51 @@ Resolve production data-delivery issues for /my end-to-end with a strategy that 
 
 ## Active Resolution Log
 - [x] Started Wave 1 implementation in codebase.
-- [x] Added per-dimension diagnostics metadata in GSC fetch flow.
-- [x] Added admin refresh outcome classification scaffolding (success/partial/hard-fail/auth-fail/site-fail).
-- [x] Started hard-fail protection to prevent writing all-dimension-failed payloads.
-- [ ] Validate new diagnostics through live /admin/my-diagnostic probes.
-- [ ] Update evidence log with before/after payload comparison.
+- [x] Added per-dimension diagnostics metadata in GSC fetch flow (gsc-fetcher.mjs).
+- [x] Added admin refresh outcome classification (success, partial, hard-fail, auth-fail, site-fail).
+- [x] Added hard-fail protection to prevent writing all-dimension-failed payloads.
+- [x] Created comprehensive failure stage map with 7 stages and explicit test cases.
+- [x] Created Phase 1 validation checklist with evidence gaps and live test commands.
+- [x] Created Phase 2A KV infrastructure plan with namespace proof and TTL audit tasks.
+- [ ] Validate new diagnostics through live /admin/my-diagnostic probes (Phase 1 validation).
+- [ ] Prove runtime-vs-CLI namespace identity (Phase 2A task 1).
+- [ ] Audit complete KV key taxonomy (Phase 2A task 2).
+- [ ] Implement diagnostic envelope in KV writes (Phase 2A task 4).
+- [ ] Run Phase 1 regression matrix on target user.
+- [ ] Complete Phase 2B (token/site reconciliation) and Phase 3 (operationalization).
+
+## Phase Status (Updated 2026-04-25 15:00Z)
+
+### ✅ PHASE 1: INSTRUMENTATION COMPLETE
+- Per-dimension GSC diagnostics: queryDiagnostics array with 9-dimension outcomes
+- Hard-fail semantics: refreshOutcome enum, hard-fail guard, no zero-data writes
+- Admin diagnostic response: enriched with token, site, and refresh telemetry
+- Documentation: 3 detailed plans (failure stage map, validation checklist, KV infrastructure)
+
+### ⏳ PHASE 1 VALIDATION: READY (awaiting admin/CLI access for live probe)
+- Live /admin/my-diagnostic with new diagnostics
+- SSR/API parity check with authenticated session
+- KV write-to-read consistency proof
+- Token state machine observation
+
+### ⏳ PHASE 2A: KV INFRASTRUCTURE (next priority)
+- Namespace identity proof (runtime-vs-CLI)
+- Key taxonomy audit and orphan cleanup
+- TTL policy review and justification
+- Diagnostic envelope implementation
+- Concurrency and lock testing
+
+### ⏱️ PHASE 2B: TOKEN/SITE RECONCILIATION (queued)
+- Token refresh lineage telemetry
+- Site resolution fallback audit
+- User-facing error reason codes
+- Legacy token migration path
+
+### ⏱️ PHASE 3: OPERATIONALIZATION (queued)
+- Pre/post regression matrix
+- Incident runbook publication
+- Automated KV hygiene checks
+- Deployment and rollback gates
 
 ## Phase 0 - Scope, Baseline, and Incident Contract
 - [ ] Define exact incident statement (who, what route, expected vs actual, impact window).
