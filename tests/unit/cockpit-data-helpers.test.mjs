@@ -196,6 +196,7 @@ describe('buildClientDataJSON', () => {
       health: { score: 50 },
       kpis: {},
       meta: {},
+      payloadMeta: { schemaVersion: 'test-v1' },
     };
   }
 
@@ -271,9 +272,11 @@ describe('buildClientDataJSON', () => {
     expect(json).toContain('<\\/');
   });
 
-  it('throws when ranked is null/undefined (documents risk)', () => {
+  it('handles ranked null/undefined by degrading to empty array', () => {
     const d = { ...minimalData(), ranked: null };
-    expect(() => buildClientDataJSON(d)).toThrow();
+    const parsed = JSON.parse(buildClientDataJSON(d));
+    expect(parsed.ranked).toEqual([]);
+    expect(parsed.rankedTotal).toBe(0);
   });
 
   it('handles ranked items with missing optional fields (defaults)', () => {
@@ -308,6 +311,7 @@ describe('buildClientDataJSON', () => {
       kpiTrend: { direction: 'up' },
       actionEvents: [{ type: 'click', ts: '2026-01-01' }],
       diagnosis: { issues: ['slow'] },
+      payloadMeta: { schemaVersion: '2026-04-xray-v1' },
     };
 
     const parsed = JSON.parse(buildClientDataJSON(d));
@@ -317,6 +321,7 @@ describe('buildClientDataJSON', () => {
     expect(parsed.aiForecasts.clicks).toEqual([100, 200]);
     expect(parsed.actionEvents).toHaveLength(1);
     expect(parsed.diagnosis.issues).toEqual(['slow']);
+    expect(parsed.payloadMeta.schemaVersion).toBe('2026-04-xray-v1');
   });
 
   it('defaults missing top-level fields to safe values', () => {
@@ -328,5 +333,6 @@ describe('buildClientDataJSON', () => {
     expect(parsed.kpiTrend).toBeNull();
     expect(parsed.actionEvents).toEqual([]);
     expect(parsed.diagnosis).toBeNull();
+    expect(parsed.payloadMeta.schemaVersion).toBe('test-v1');
   });
 });

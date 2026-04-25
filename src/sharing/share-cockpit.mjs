@@ -28,8 +28,8 @@ import { escapeHtml } from '../utils/sanitize.mjs';
 import { t } from '../i18n/index.mjs';
 import { emitShareEvent } from './share-events.mjs';
 import { getClientIp } from '../workers/rate-limiter.mjs';
-import { checkSubscriptionStatus } from '../workers/payment-handler.mjs';
-import { resolveEffectiveTier } from '../workers/tier-gate.mjs';
+import { checkSubscriptionStatus } from '../api/payment-handler.mjs';
+import { resolveEffectiveTier } from '../auth/tier-gate.mjs';
 
 /**
  * Handle GET /s/:token — render a scoped cockpit for the share recipient.
@@ -450,7 +450,7 @@ export async function handleShareAction(request, env, tenant, ctx, token, action
   // Proxy the action completion to the owner's action handler
   // This writes progress to the owner's data, visible in their cockpit
   try {
-    const { handleDashboardActions } = await import('../workers/admin-routes.mjs');
+    const { handleDashboardActions } = await import('../workers/routes/admin-routes.mjs');
     const proxyUrl = new URL(request.url);
     proxyUrl.pathname = `/dashboard/actions/complete/${actionId}`;
     const proxyRequest = new Request(proxyUrl.toString(), {

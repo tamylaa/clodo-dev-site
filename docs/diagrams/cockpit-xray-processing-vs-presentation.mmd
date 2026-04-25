@@ -1,0 +1,22 @@
+flowchart LR
+   A[Data processing plane] --> A1[contracts]
+   A --> A2[computeCockpitData]
+   A --> A3[diagnostic engine]
+   A --> A4[ranking and insight engines]
+   A --> A5[AI normalization and fallback synthesis]
+
+   A5 --> B[canonical d]
+
+   B --> C[SSR presentation]
+   B --> D[client payload serialization]
+
+   C --> C1[buildCockpitHTML]
+   C --> C2[buildPulseView]
+   C --> C3[renderNarrativeStack]
+   C --> C4[buildAIView]
+
+   D --> D1[buildClientDataJSON]
+   D1 --> D2[window.__cockpitData]
+   D2 --> D3[period-toggle]
+   D2 --> D4[explore charts]
+   D2 --> D5[AI client helpers]

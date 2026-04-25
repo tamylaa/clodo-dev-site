@@ -60,17 +60,17 @@ beforeEach(async () => {
   }));
 
   // Mock dashboard-actions, api-routes, admin-routes
-  vi.doMock('../../src/workers/dashboard-actions.mjs', () => ({
+  vi.doMock('../../src/api/dashboard-actions.mjs', () => ({
     handleDashboardActions: vi.fn(),
   }));
-  vi.doMock('../../src/workers/api-routes.mjs', () => ({
+  vi.doMock('../../src/workers/routes/api-routes.mjs', () => ({
     handleActionRoutes: vi.fn(),
     handleFeedbackRoutes: vi.fn(),
     handleAnalyticsAPI: vi.fn(),
     handleAIRoutes: vi.fn(),
     loadLatestAnalyticsData: vi.fn(),
   }));
-  vi.doMock('../../src/workers/admin-routes.mjs', () => ({
+  vi.doMock('../../src/workers/routes/admin-routes.mjs', () => ({
     handleDataManagementRoutes: vi.fn(),
     handleTestRoutes: vi.fn(),
     handleLegacyDashboard: vi.fn(),
@@ -82,12 +82,12 @@ beforeEach(async () => {
   }));
 
   // Mock OAuth handler
-  vi.doMock('../../src/workers/oauth-handler.mjs', () => ({
+  vi.doMock('../../src/auth/oauth-handler.mjs', () => ({
     handleOAuthRoutes: vi.fn(),
   }));
 
   // Mock payment handler
-  vi.doMock('../../src/workers/payment-handler.mjs', () => ({
+  vi.doMock('../../src/api/payment-handler.mjs', () => ({
     handleBillingPage: vi.fn(),
     handleCheckout: vi.fn(),
     handlePaymentVerify: vi.fn(),
@@ -102,7 +102,7 @@ beforeEach(async () => {
   }));
 
   // Mock auth gate page
-  vi.doMock('../../src/workers/auth-gate-page.mjs', () => ({
+  vi.doMock('../../src/render/shared/auth-gate-entry.mjs', () => ({
     serveAuthGatePage: vi.fn(),
   }));
 

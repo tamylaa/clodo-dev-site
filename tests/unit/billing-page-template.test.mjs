@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildBillingPage } from '../../src/workers/billing-page-template.mjs';
+import { buildBillingPage } from '../../src/render/marketing/billing-entry.mjs';
 
 // ── Minimal pricing fixture matching getLocalPricing() / buildUSDPricing() shape ──
 function makePricing() {

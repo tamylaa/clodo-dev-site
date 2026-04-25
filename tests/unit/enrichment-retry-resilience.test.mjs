@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ── Mock Setup ───────────────────────────────────────────────────────────
 
-vi.mock('../../src/workers/free-audit.mjs', () => ({
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({
   analyzeHTML: vi.fn(() => ({
     score: 50, grade: 'D',
     issues: [{ issue: 'Missing meta description', severity: 'critical', category: 'SEO' }],

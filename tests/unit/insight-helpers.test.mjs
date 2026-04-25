@@ -4,7 +4,7 @@ import {
   capitalizeKeyword,
   buildLookupMaps,
   getPageGSCData
-} from '../../src/visualization/insight-helpers.mjs';
+} from '../../src/visualization/shared/insight-helpers.mjs';
 
 // ── estimateClicksFromPosition ─────────────────────────────────────────
 

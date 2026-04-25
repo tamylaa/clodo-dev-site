@@ -104,7 +104,7 @@ let fulfillPurchase, getSubscription, saveSubscription, getCredits;
 
 beforeEach(async () => {
   vi.resetModules();
-  const mod = await import('../../src/workers/payment-handler.mjs');
+  const mod = await import('../../src/api/payment-handler.mjs');
   fulfillPurchase = mod.fulfillPurchase;
   getSubscription = mod.getSubscription;
   saveSubscription = mod.saveSubscription;
@@ -316,7 +316,7 @@ describe('Payment Handler', () => {
 describe('payment-handler source — provider isolation', () => {
   it('does not contain any direct api.stripe.com references', () => {
     const src = readFileSync(
-      new URL('../../src/workers/payment-handler.mjs', import.meta.url),
+      new URL('../../src/api/payment-handler.mjs', import.meta.url),
       'utf-8'
     );
     expect(src).not.toContain('api.stripe.com');

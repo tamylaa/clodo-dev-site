@@ -146,7 +146,7 @@ import {
     handlePartnerTenantOffboard,
     handlePartnerIncidentNotification,
     handleSlaStatus,
-} from '../../src/workers/partner-routes.mjs';
+} from '../../src/workers/routes/partner-routes.mjs';
 import {
     saveConfig,
     scheduleAuditRevision,

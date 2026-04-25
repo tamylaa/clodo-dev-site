@@ -50,7 +50,7 @@ vi.mock('../../src/monitoring/error-monitor.mjs', () => ({
   renderErrorPage: vi.fn(() => '<html>Error</html>'),
 }));
 
-vi.mock('../../src/workers/error-dashboard.mjs', () => ({
+vi.mock('../../src/render/admin/error-entry.mjs', () => ({
   handleGetErrors: vi.fn(async () => stubResponse('getErrors')),
   handleClearErrors: vi.fn(async () => stubResponse('clearErrors')),
 }));
@@ -71,7 +71,7 @@ vi.mock('../../src/utils/etag.mjs', () => ({
   fnv1a: vi.fn(() => 'abc123'),
 }));
 
-vi.mock('../../src/workers/health-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/health-routes.mjs', () => ({
   handleHealthCheck: vi.fn(async () =>
     new Response(JSON.stringify({ status: 'healthy', timestamp: new Date().toISOString() }), {
       headers: { 'Content-Type': 'application/json' },
@@ -80,12 +80,12 @@ vi.mock('../../src/workers/health-routes.mjs', () => ({
   handleManualTrigger: vi.fn(async () => stubResponse('manualTrigger')),
 }));
 
-vi.mock('../../src/workers/cockpit-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/cockpit-routes.mjs', () => ({
   handleCockpit: vi.fn(async () => stubResponse('cockpit')),
   handleVisualizationDashboard: vi.fn(async () => stubResponse('visualizationDashboard')),
 }));
 
-vi.mock('../../src/workers/user-cockpit.mjs', () => ({
+vi.mock('../../src/api/user-cockpit-handler.mjs', () => ({
   handleUserCockpit: vi.fn(async () => stubResponse('userCockpit')),
   handleRenderDiagnosticsAdmin: vi.fn(async () => stubResponse('renderDiagnosticsAdmin')),
   handleAdminUserCockpitCacheList: vi.fn(async () => stubResponse('adminUserCockpitCacheList')),
@@ -93,11 +93,11 @@ vi.mock('../../src/workers/user-cockpit.mjs', () => ({
   handleAdminUserCockpitWarm: vi.fn(async () => stubResponse('adminUserCockpitWarm')),
 }));
 
-vi.mock('../../src/workers/cockpit-data-api.mjs', () => ({
+vi.mock('../../src/api/cockpit-data-api.mjs', () => ({
   handleCockpitDataAPI: vi.fn(async () => stubResponse('cockpitDataAPI')),
 }));
 
-vi.mock('../../src/workers/cockpit-assets.mjs', () => ({
+vi.mock('../../src/assets/cockpit-assets.mjs', () => ({
   handleCockpitCSS: vi.fn(async () =>
     new Response('/* css */', { headers: { 'Content-Type': 'text/css' } }),
   ),
@@ -106,20 +106,20 @@ vi.mock('../../src/workers/cockpit-assets.mjs', () => ({
   ),
 }));
 
-vi.mock('../../src/workers/user-settings.mjs', () => ({
+vi.mock('../../src/api/user-settings-handler.mjs', () => ({
   handleUserSettings: vi.fn(async () => stubResponse('userSettings')),
   handleSaveUserSettings: vi.fn(async () => stubResponse('saveUserSettings')),
 }));
 
-vi.mock('../../src/workers/user-pages.mjs', () => ({
+vi.mock('../../src/render/shared/user-pages.mjs', () => ({
   handleEnterpriseInquiry: vi.fn(async () => stubResponse('enterpriseInquiry')),
 }));
 
-vi.mock('../../src/workers/ai-gate.mjs', () => ({
+vi.mock('../../src/auth/ai-gate.mjs', () => ({
   handleAIRequest: vi.fn(async () => stubResponse('aiRequest')),
 }));
 
-vi.mock('../../src/workers/oauth-handler.mjs', () => ({
+vi.mock('../../src/auth/oauth-handler.mjs', () => ({
   handleOAuthRoutes: vi.fn(async () => stubResponse('oauthRoutes')),
 }));
 
@@ -129,7 +129,7 @@ vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   },
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   handleBillingPage: vi.fn(async () => stubResponse('billingPage')),
   handleCheckout: vi.fn(async () => stubResponse('checkout')),
   handlePaymentVerify: vi.fn(async () => stubResponse('paymentVerify')),
@@ -141,27 +141,27 @@ vi.mock('../../src/workers/payment-handler.mjs', () => ({
   handleTierInfo: vi.fn(async () => stubResponse('tierInfo')),
 }));
 
-vi.mock('../../src/workers/api-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/api-routes.mjs', () => ({
   handleActionRoutes: vi.fn(async () => stubResponse('actionRoutes')),
   handleFeedbackRoutes: vi.fn(async () => stubResponse('feedbackRoutes')),
   handleAnalyticsAPI: vi.fn(async () => stubResponse('analyticsAPI')),
 }));
 
-vi.mock('../../src/workers/admin-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/admin-routes.mjs', () => ({
   handleDataManagementRoutes: vi.fn(async () => stubResponse('dataManagement')),
   handleTestRoutes: vi.fn(async () => stubResponse('testRoutes')),
   handleLegacyDashboard: vi.fn(async () => stubResponse('legacyDashboard')),
 }));
 
-vi.mock('../../src/workers/dashboard-actions.mjs', () => ({
+vi.mock('../../src/api/dashboard-actions.mjs', () => ({
   handleDashboardActions: vi.fn(async () => stubResponse('dashboardActions')),
 }));
 
-vi.mock('../../src/workers/admin-users-dashboard.mjs', () => ({
+vi.mock('../../src/render/admin/users-entry.mjs', () => ({
   handleAdminUsers: vi.fn(async () => stubResponse('adminUsers')),
 }));
 
-vi.mock('../../src/workers/admin-enrichment.mjs', () => ({
+vi.mock('../../src/render/admin/enrichment-entry.mjs', () => ({
   handleAdminEnrich: vi.fn(async () => stubResponse('adminEnrich')),
 }));
 
@@ -191,7 +191,7 @@ vi.mock('../../src/workers/session.mjs', () => ({
   createRememberCookie: vi.fn(async () => 'remember_email=test; Path=/'),
 }));
 
-vi.mock('../../src/workers/journey-tracker.mjs', () => ({
+vi.mock('../../src/feedback/journey-tracker.mjs', () => ({
   logJourneyEvent: vi.fn(async () => { }),
   JOURNEY_EVENTS: {
     SESSION_DESTROYED: 'session_destroyed',
@@ -221,7 +221,7 @@ vi.mock('../../src/workers/affiliate-handler.mjs', () => ({
   _emitMarketingEvent: vi.fn(async () => { }),
 }));
 
-vi.mock('../../src/workers/tier-gate.mjs', () => ({
+vi.mock('../../src/auth/tier-gate.mjs', () => ({
   requireTier: vi.fn(() => async (_c, next) => { await next(); }),
   requireFeature: vi.fn(() => async (_c, next) => { await next(); }),
 }));
@@ -281,7 +281,7 @@ vi.mock('../../src/workers/scheduled-handler.mjs', () => ({
   scheduled: vi.fn(async () => { }),
 }));
 
-vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
+vi.mock('../../src/render/shared/auth-gate-entry.mjs', () => ({
   serveAuthGatePage: vi.fn(async () =>
     new Response('<html>Auth Gate</html>', {
       headers: { 'Content-Type': 'text/html' },
@@ -305,7 +305,7 @@ vi.mock('../../src/database/migration-runner.mjs', () => ({
   runMigrations: vi.fn(async () => ({ applied: ['0001'], error: null })),
 }));
 
-vi.mock('../../src/workers/affiliate-pages.mjs', () => ({
+vi.mock('../../src/render/marketing/affiliate-entry.mjs', () => ({
   renderAffiliateApplicationPage: vi.fn(async () =>
     new Response('<html>Affiliate Apply</html>', { headers: { 'Content-Type': 'text/html' } }),
   ),
@@ -318,7 +318,7 @@ vi.mock('../../src/sharing/share-admin.mjs', () => ({
   handleAdminListShares: vi.fn(async () => stubResponse('adminListShares')),
 }));
 
-vi.mock('../../src/workers/integration-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/integration-routes.mjs', () => ({
   handleApiDocsPage: vi.fn(async () => stubResponse('apiDocs')),
   handleEmbeddedIntegrationMarketplacePage: vi.fn(async () => stubResponse('embeddedMarketplace')),
   handleEmbedConfig: vi.fn(async () => stubResponse('embedConfig')),
@@ -330,7 +330,7 @@ vi.mock('../../src/workers/integration-routes.mjs', () => ({
   handleWebhookDeliveryTest: vi.fn(async () => stubResponse('webhookTest')),
 }));
 
-vi.mock('../../src/workers/partner-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/partner-routes.mjs', () => ({
   handlePartnerPortal: vi.fn(async () => stubResponse('partnerPortal')),
   handlePartnerListTenants: vi.fn(async () => stubResponse('partnerListTenants')),
   handlePartnerGetTenantDetails: vi.fn(async () => stubResponse('partnerTenantDetails')),
@@ -346,7 +346,7 @@ vi.mock('../../src/workers/partner-routes.mjs', () => ({
   handleSlaStatus: vi.fn(async () => stubResponse('slaStatus')),
 }));
 
-vi.mock('../../src/workers/mobile-compliance-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/mobile-compliance-routes.mjs', () => ({
   handlePwaManifest: vi.fn(async () => stubResponse('pwaManifest')),
   handlePwaRegisterScript: vi.fn(async () => stubResponse('pwaRegister')),
   handleServiceWorkerScript: vi.fn(async () => stubResponse('serviceWorker')),
@@ -359,7 +359,7 @@ vi.mock('../../src/workers/mobile-compliance-routes.mjs', () => ({
   handleComplianceSummary: vi.fn(async () => stubResponse('complianceSummary')),
 }));
 
-vi.mock('../../src/workers/webhook-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/webhook-routes.mjs', () => ({
   handleListWebhooks: vi.fn(async () => stubResponse('listWebhooks')),
   handleCreateWebhook: vi.fn(async () => stubResponse('createWebhook')),
   handleUpdateWebhook: vi.fn(async () => stubResponse('updateWebhook')),
@@ -367,15 +367,15 @@ vi.mock('../../src/workers/webhook-routes.mjs', () => ({
   handleInternalWebhookDeliver: vi.fn(async () => stubResponse('internalWebhookDeliver')),
 }));
 
-vi.mock('../../src/workers/enterprise-sso-handler.mjs', () => ({
+vi.mock('../../src/auth/enterprise-sso-handler.mjs', () => ({
   handleEnterpriseSsoRoutes: vi.fn(async () => stubResponse('enterpriseSso')),
 }));
 
-vi.mock('../../src/workers/mobile-html-injection.mjs', () => ({
+vi.mock('../../src/visualization/shared/mobile-html-injection.mjs', () => ({
   injectMobileHeadElements: vi.fn((html) => html),
 }));
 
-vi.mock('../../src/workers/free-audit.mjs', () => ({
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({
   handleAuditPage: vi.fn(async () => stubResponse('auditPage')),
   handleAuditRequest: vi.fn(async () => stubResponse('auditRequest')),
   handleAuditConfirm: vi.fn(async () => stubResponse('auditConfirm')),
@@ -434,40 +434,40 @@ import {
   getRememberedEmail, getSessionUser, destroySession, createSession, clearRememberCookie,
 } from '../../src/workers/session.mjs';
 import { captureError } from '../../src/monitoring/error-monitor.mjs';
-import { logJourneyEvent } from '../../src/workers/journey-tracker.mjs';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
-import { handleCockpit } from '../../src/workers/cockpit-routes.mjs';
-import { handleHealthCheck } from '../../src/workers/health-routes.mjs';
+import { logJourneyEvent } from '../../src/feedback/journey-tracker.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
+import { handleCockpit } from '../../src/workers/routes/cockpit-routes.mjs';
+import { handleHealthCheck } from '../../src/workers/routes/health-routes.mjs';
 import { handleShareEmail } from '../../src/sharing/share-email.mjs';
 import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 import { emitPlatformEvent } from '../../src/platform/event-bus.mjs';
-import { handleAnalyticsAPI } from '../../src/workers/api-routes.mjs';
-import { handleDashboardActions } from '../../src/workers/dashboard-actions.mjs';
-import { handleVisualizationDashboard } from '../../src/workers/cockpit-routes.mjs';
+import { handleAnalyticsAPI } from '../../src/workers/routes/api-routes.mjs';
+import { handleDashboardActions } from '../../src/api/dashboard-actions.mjs';
+import { handleVisualizationDashboard } from '../../src/workers/routes/cockpit-routes.mjs';
 import { getMigrationStatus, runMigrations } from '../../src/database/migration-runner.mjs';
 import { getDiagnosticData } from '../../src/observability/sli-slo.mjs';
-import { handleGetErrors, handleClearErrors } from '../../src/workers/error-dashboard.mjs';
-import { handleAdminUsers } from '../../src/workers/admin-users-dashboard.mjs';
-import { handleAdminEnrich } from '../../src/workers/admin-enrichment.mjs';
-import { handleEnterpriseInquiry } from '../../src/workers/user-pages.mjs';
-import { handleUserCockpit } from '../../src/workers/user-cockpit.mjs';
-import { handleCockpitDataAPI } from '../../src/workers/cockpit-data-api.mjs';
-import { handleUserSettings, handleSaveUserSettings } from '../../src/workers/user-settings.mjs';
-import { handleBillingPage, handleCheckout, handlePaymentVerify, handleCouponValidate, handlePortal, handleStripeWebhook, handleRazorpayWebhook, handleBillingStatus, handleTierInfo } from '../../src/workers/payment-handler.mjs';
+import { handleGetErrors, handleClearErrors } from '../../src/render/admin/error-entry.mjs';
+import { handleAdminUsers } from '../../src/render/admin/users-entry.mjs';
+import { handleAdminEnrich } from '../../src/render/admin/enrichment-entry.mjs';
+import { handleEnterpriseInquiry } from '../../src/render/shared/user-pages.mjs';
+import { handleUserCockpit } from '../../src/api/user-cockpit-handler.mjs';
+import { handleCockpitDataAPI } from '../../src/api/cockpit-data-api.mjs';
+import { handleUserSettings, handleSaveUserSettings } from '../../src/api/user-settings-handler.mjs';
+import { handleBillingPage, handleCheckout, handlePaymentVerify, handleCouponValidate, handlePortal, handleStripeWebhook, handleRazorpayWebhook, handleBillingStatus, handleTierInfo } from '../../src/api/payment-handler.mjs';
 import { handleListShares, handleCreateShare, handleRevokeShare, handleTogglePause } from '../../src/sharing/share-routes.mjs';
 import { handleShareManagementPage } from '../../src/sharing/share-management-page.mjs';
 import { handleShareCockpit, handleShareAction } from '../../src/sharing/share-cockpit.mjs';
 import { handleShareCTATracking } from '../../src/sharing/share-events.mjs';
-import { handleOAuthRoutes } from '../../src/workers/oauth-handler.mjs';
+import { handleOAuthRoutes } from '../../src/auth/oauth-handler.mjs';
 import { handleTenantRoutes } from '../../src/tenancy/tenant-api.mjs';
-import { handleDataManagementRoutes, handleTestRoutes } from '../../src/workers/admin-routes.mjs';
-import { handleAIRequest } from '../../src/workers/ai-gate.mjs';
+import { handleDataManagementRoutes, handleTestRoutes } from '../../src/workers/routes/admin-routes.mjs';
+import { handleAIRequest } from '../../src/auth/ai-gate.mjs';
 import { handleAffiliateRoutes } from '../../src/workers/affiliate-handler.mjs';
-import { handleActionRoutes, handleFeedbackRoutes } from '../../src/workers/api-routes.mjs';
+import { handleActionRoutes, handleFeedbackRoutes } from '../../src/workers/routes/api-routes.mjs';
 import { handleAdminListShares } from '../../src/sharing/share-admin.mjs';
 import { handleOpenAPISpec } from '../../src/api/openapi-spec.mjs';
-import { handleManualTrigger } from '../../src/workers/health-routes.mjs';
-import { handleCockpitCSS, handleCockpitJS } from '../../src/workers/cockpit-assets.mjs';
+import { handleManualTrigger } from '../../src/workers/routes/health-routes.mjs';
+import { handleCockpitCSS, handleCockpitJS } from '../../src/assets/cockpit-assets.mjs';
 
 
 // ═══════════════════════════════════════════════════════════════════════

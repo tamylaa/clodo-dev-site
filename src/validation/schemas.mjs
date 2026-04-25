@@ -312,6 +312,7 @@ export const CheckoutRequestSchema = z.object({
 // Helper: Parse and Validate URL Query Params
 // ═══════════════════════════════════════════════════════════════
 
+/** @param {*} url @param {*} schema */
 export function validateQueryParams(url, schema) {
   try {
     const urlObj = new URL(url);
@@ -329,6 +330,7 @@ export function validateQueryParams(url, schema) {
 // Helper: Safe JSON Parse with Schema
 // ═══════════════════════════════════════════════════════════════
 
+/** @param {*} json @param {*} schema */
 export function parseJSON(json, schema) {
   try {
     const parsed = JSON.parse(json);

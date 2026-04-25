@@ -19,7 +19,7 @@ vi.mock('../../src/config/ttl.mjs', () => ({
   TTL: { OAUTH_TOKEN: 86400 },
 }));
 
-import { serveSitePickerPage, handleEnterpriseInquiry } from '../../src/workers/user-pages.mjs';
+import { serveSitePickerPage, handleEnterpriseInquiry } from '../../src/render/shared/user-pages.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

@@ -31,9 +31,14 @@ const SANDBOX_MUTATION_ALLOWLIST = [
   /^\/api\/auth\/sso\/.+/,
 ];
 
+/** @typedef {{ environment?: string, allowlist?: RegExp[] }} MutationGuardOptions */
+
 /**
  * Block mutating requests when a tenant is in sandbox mode.
  * Returns a Response when blocked, otherwise null.
+ * @param {*} request
+ * @param {*} tenant
+ * @param {MutationGuardOptions} [options]
  */
 export function enforceProductionMutationGuard(request, tenant, options = {}) {
   const method = String(request?.method || 'GET').toUpperCase();
@@ -101,6 +106,7 @@ export function enforceProductionMutationGuard(request, tenant, options = {}) {
  * Constant-time string comparison to mitigate timing side-channels.
  * Both strings are encoded to bytes and XOR'd over the longer length.
  */
+/** @param {string} a @param {string} b */
 function _timingSafeEqual(a, b) {
   const enc = new TextEncoder();
   const aBytes = enc.encode(a);
@@ -117,6 +123,7 @@ function _timingSafeEqual(a, b) {
  * Parse a primary + rollover secret into a candidates array.
  * Rollover can be comma-separated to support multiple old values during rotation.
  */
+/** @param {*} primary @param {*} rollover */
 function _parseTokenCandidates(primary, rollover) {
   const candidates = [];
   if (primary) {
@@ -136,6 +143,7 @@ function _parseTokenCandidates(primary, rollover) {
 /**
  * Check if a raw token string matches any candidate via timing-safe comparison.
  */
+/** @param {string} raw @param {string[]} candidates */
 function _hasMatchingToken(raw, candidates) {
   let matched = false;
   for (const candidate of candidates) {
@@ -151,6 +159,7 @@ function _hasMatchingToken(raw, candidates) {
  * Uses timing-safe comparison to prevent token-length side-channel leaks.
  * Supports zero-downtime rotation via the rollover pattern.
  */
+/** @param {*} token @param {*} env */
 export function verifyAdminToken(token, env) {
   if (!token || !token.startsWith('Bearer ')) {
     return false;
@@ -165,6 +174,7 @@ export function verifyAdminToken(token, env) {
 /**
  * Verify test key header.
  */
+/** @param {*} request @param {*} env */
 export function verifyTestKey(request, env) {
   const key = request.headers.get('x-test-key');
   if (!env.TEST_KEY) {
@@ -177,6 +187,7 @@ export function verifyTestKey(request, env) {
  * Check whether a request is from the same-origin dashboard (Referer/Origin match)
  * or carries a valid bearer token.
  */
+/** @param {*} request @param {*} env */
 async function getValidSession(request, env) {
   try {
     const session = await getSessionUser(request, env);
@@ -189,6 +200,7 @@ async function getValidSession(request, env) {
   }
 }
 
+/** @param {*} request */
 function _isLocalDevRequest(request) {
   try {
     const url = new URL(request.url);
@@ -198,6 +210,7 @@ function _isLocalDevRequest(request) {
   }
 }
 
+/** @param {*} request @param {*} env */
 export async function isAuthorizedAPIRequest(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) {
@@ -240,6 +253,7 @@ export async function isAuthorizedAPIRequest(request, env) {
  * for cross-worker auth. Hostname-based detection is unreliable because
  * custom domains or *.workers.dev could match unexpectedly.
  */
+/** @param {*} request @param {*} env */
 export function isServiceBindingOrAdmin(request, env) {
   const auth = request.headers.get('Authorization');
   if (auth && verifyAdminToken(auth, env)) {
@@ -301,6 +315,7 @@ export function isServiceBindingOrAdmin(request, env) {
  * (+ optional INTERNAL_SECRET_ROLLOVER). Timing-safe.
  * Does NOT include hostname heuristics — pure secret comparison only.
  */
+/** @param {*} headerValue @param {*} env */
 export function verifyInternalSecret(headerValue, env) {
   if (!env.INTERNAL_SECRET || !headerValue) {
     return false;
@@ -322,6 +337,7 @@ const RECOMMENDED_SECRETS = ['OAUTH_ENCRYPTION_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE
  * Returns an object with `ok` and `missing`/`warnings` arrays.
  * Call once per cold-start (guard with a module-level flag).
  */
+/** @param {*} env */
 export function validateRequiredSecrets(env) {
   const log = toStructuredConsole(
     workerLogger(env, SERVICE_NAMES.MIDDLEWARE, { component: 'secrets' })
@@ -340,10 +356,12 @@ export function validateRequiredSecrets(env) {
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────
 
+/** @param {*} value */
 function _isEnabled(value) {
   return value === true || value === 'true' || value === '1';
 }
 
+/** @param {*} value */
 function _toShadowBoolInt(value) {
   if (value === true) {
     return 1;
@@ -358,6 +376,7 @@ function _newShadowComparisonId() {
   return `shadow_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/** @param {*} env @param {*} payload */
 async function logShadowComparison(env, payload) {
   const createdAt = Math.floor((payload.timestamp || Date.now()) / 1000);
   const id = _newShadowComparisonId();
@@ -419,6 +438,7 @@ async function logShadowComparison(env, payload) {
   }
 }
 
+/** @param {*} kv @param {*} kvKey @param {*} maxRequests @param {*} windowSeconds */
 async function _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds) {
   const stored = await kv.get(kvKey, 'json');
   const now = Date.now();
@@ -442,6 +462,7 @@ async function _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds) {
   return { allowed: true };
 }
 
+/** @param {*} kv @param {*} kvKey @param {*} maxRequests @param {*} windowSeconds */
 async function _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds) {
   const now = Date.now();
   const ttl = windowSeconds + 60;
@@ -483,6 +504,14 @@ async function _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds) {
   return { allowed: false, retryAfter: 1, transient: true };
 }
 
+/**
+ * @param {*} kv
+ * @param {*} kvKey
+ * @param {*} maxRequests
+ * @param {*} windowSeconds
+ * @param {*} retryModeEnabled
+ * @param {*} failClosed
+ */
 async function _checkRateLimitKvPath(
   kv,
   kvKey,
@@ -496,7 +525,8 @@ async function _checkRateLimitKvPath(
       ? await _checkRateLimitWithRetry(kv, kvKey, maxRequests, windowSeconds)
       : await _checkRateLimitLegacy(kv, kvKey, maxRequests, windowSeconds);
 
-    if (result.transient && !failClosed) {
+    const transient = /** @type {*} */ (result).transient;
+    if (transient && !failClosed) {
       return { allowed: true };
     }
     return result;
@@ -511,6 +541,7 @@ async function _checkRateLimitKvPath(
  * KV-backed rate limiter for expensive operations (AI generation).
  * Returns { allowed: boolean, retryAfter?: number }.
  */
+/** @param {*} env @param {*} key @param {*} maxRequests @param {*} windowSeconds */
 export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
   const kvKey = `ratelimit:${key}`;
   // Use dedicated KV_CACHE namespace for high-frequency rate-limit counters
@@ -547,7 +578,10 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
       })),
     ]);
 
-    const doAllowed = typeof doResult?.['allowed'] === 'boolean' ? doResult['allowed'] : null;
+    const doAllowed =
+      typeof /** @type {*} */ (doResult).allowed === 'boolean'
+        ? /** @type {*} */ (doResult).allowed
+        : null;
     await logShadowComparison(env, {
       type: 'rate_limiter_shadow',
       endpoint,
@@ -569,7 +603,7 @@ export async function checkRateLimit(env, key, maxRequests, windowSeconds) {
 /** Allowed origins for CORS — only our own domains */
 const _CORS_ALLOWED_ORIGINS = new Set([`https://${_BRAND_HOST}`, PLATFORM_DEFAULTS.appUrlFallback]);
 
-/** Standard CORS headers for API responses (allowlist-based) */
+/** @param {*} request */
 export function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
   const workerOrigin = (() => {
@@ -597,6 +631,7 @@ export function corsHeaders(request) {
 }
 
 /** Wrap any Response with CORS headers (clones to avoid immutable headers) */
+/** @param {*} response @param {*} request */
 export function withCors(response, request) {
   const merged = new Response(response.body, response);
   for (const [k, v] of Object.entries(corsHeaders(request))) {
@@ -608,6 +643,7 @@ export function withCors(response, request) {
 // ─── Response Helpers ────────────────────────────────────────────────────────
 
 /** JSON error response with CORS */
+/** @param {*} message @param {*} status @param {*} request */
 export function jsonError(message, status, request) {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -628,8 +664,8 @@ export function jsonError(message, status, request) {
  * on the returned context; they must NOT read config.branding.* directly.
  *
  * @param {string} tenantId  — Tenant identifier (arbitrary for test)
- * @param {Object} config    — Full tenant config (branding, emailSender, domainControl, …)
- * @param {Object} env       — Worker env bindings
+ * @param {*} config    — Full tenant config (branding, emailSender, domainControl, …)
+ * @param {*} env       — Worker env bindings
  * @returns {TenantContext}
  */
 export function buildTenantContextFromConfig(tenantId, config, env) {

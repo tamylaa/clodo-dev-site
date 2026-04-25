@@ -18,7 +18,7 @@ import {
   renderComputedInsights,
   renderPageDetailCards,
   renderAIRecommendations,
-} from '../../src/visualization/insight-renderer.mjs';
+} from '../../src/visualization/shared/insight-renderer.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

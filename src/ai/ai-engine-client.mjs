@@ -32,6 +32,12 @@ import {
   SiteHealthPulseResponse,
   validateAiResponse,
 } from '../../shared/ai-engine-contracts.mjs';
+import { PAYLOAD_SCHEMA_VERSION } from '../visualization/cockpit/utils/payload-contracts.mjs';
+
+const AI_ENVELOPE = Object.freeze({
+  version: PAYLOAD_SCHEMA_VERSION,
+  source: 'visibility-analytics',
+});
 
 export class AiEngineClient {
   constructor(env) {
@@ -328,7 +334,11 @@ export class AiEngineClient {
     try {
       const response = await this._fetch('/ai/smart-forecast', {
         method: 'POST',
-        body: JSON.stringify({ timeSeries, ...options }),
+        body: JSON.stringify({
+          timeSeries,
+          ...options,
+          _envelope: AI_ENVELOPE,
+        }),
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -357,6 +367,7 @@ export class AiEngineClient {
           message,
           analyticsContext: context,
           history: context.history || [],
+          _envelope: AI_ENVELOPE,
         }),
       });
       if (!response.ok) {

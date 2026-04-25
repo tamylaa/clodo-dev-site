@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 /**
  * API Routes — Coverage Gap Tests
  *
- * Targets the top 20 uncovered branches in src/workers/api-routes.mjs
+ * Targets the top 20 uncovered branches in src/workers/routes/api-routes.mjs
  * identified by coverage analysis. Uses the same mock patterns as the
  * existing api-routes.test.mjs.
  *
@@ -119,7 +119,7 @@ describe('handleActionRoutes — uncovered branches', () => {
       getEffectivenessSummary: vi.fn(async () => ({ overall: {} })),
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleActionRoutes = mod.handleActionRoutes
   })
 
@@ -213,7 +213,7 @@ describe('handleActionRoutes — uncovered branches', () => {
       captureGranularBaseline: vi.fn(async () => { throw new Error('Baseline failed') }),
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleActionRoutes = mod.handleActionRoutes
 
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
@@ -349,7 +349,7 @@ describe('handleActionRoutes — uncovered branches', () => {
       createActionTracker: vi.fn(() => { throw new Error('Tracker init failed') })
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleActionRoutes = mod.handleActionRoutes
 
     const env = makeEnv()
@@ -383,7 +383,7 @@ describe('handleFeedbackRoutes — uncovered branches', () => {
       loadLearningMemory: vi.fn(async () => null),
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleFeedbackRoutes = mod.handleFeedbackRoutes
   })
 
@@ -495,7 +495,7 @@ describe('handleAnalyticsAPI — uncovered branches', () => {
       getEffectivenessSummary: vi.fn(async () => ({ overall: {} }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAnalyticsAPI = mod.handleAnalyticsAPI
   })
 
@@ -549,7 +549,7 @@ describe('handleAnalyticsAPI — Shopify routes', () => {
       createTrackedRecommendations: vi.fn((recs) => recs)
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAnalyticsAPI = mod.handleAnalyticsAPI
   })
 
@@ -608,7 +608,7 @@ describe('handleAnalyticsAPI — Shopify routes', () => {
       createTrackedRecommendations: vi.fn((recs) => recs)
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAnalyticsAPI = mod.handleAnalyticsAPI
 
     const env = makeEnv()
@@ -717,7 +717,7 @@ describe('handleAIRoutes — uncovered branches', () => {
         }))
       }))
 
-      const mod = await import('../../src/workers/api-routes.mjs')
+      const mod = await import('../../src/workers/routes/api-routes.mjs')
       handleAIRoutes = mod.handleAIRoutes
     }
   }
@@ -985,7 +985,7 @@ describe('handleAIRoutes — uncovered branches', () => {
     vi.doMock('../../src/ai/ai-engine-client.mjs', () => ({
       createAiEngineClient: vi.fn(() => ({ enabled: false }))
     }))
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv()
@@ -1042,7 +1042,7 @@ describe('handleAIRoutes — uncovered branches', () => {
     vi.doMock('../../src/ai/ai-engine-client.mjs', () => ({
       createAiEngineClient: vi.fn(() => ({ enabled: false }))
     }))
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv()
@@ -1069,7 +1069,7 @@ describe('handleAIRoutes — uncovered branches', () => {
       }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
@@ -1109,7 +1109,7 @@ describe('handleAIRoutes — uncovered branches', () => {
       }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv()
@@ -1154,7 +1154,7 @@ describe('handleAIRoutes — uncovered branches', () => {
       createAiEngineClient: vi.fn(() => { throw new Error('Module init explosion') })
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv()
@@ -1185,7 +1185,7 @@ describe('normalizeRewrites — edge cases', () => {
 
   beforeEach(async () => {
     vi.resetModules()
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     normalizeRewrites = mod.normalizeRewrites
   })
 

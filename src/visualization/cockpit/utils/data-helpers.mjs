@@ -3,7 +3,22 @@
  */
 
 import { COCKPIT_CACHE } from '../../../config/cockpit-cache-constants.mjs';
-import { getRenderTelemetry, SECTION_REASON } from './render-telemetry.mjs';
+import {
+  getRenderTelemetry,
+  SECTION_REASON,
+  ISSUE_KIND,
+  BOUNDARY_STAGE,
+} from './render-telemetry.mjs';
+import {
+  getMissingClientPayloadFields,
+  resolveFieldName,
+  logFieldAliasDrift,
+} from './payload-contracts.mjs';
+import {
+  isXrayFlagEnabled,
+  COCKPIT_XRAY_FLAG_KEYS,
+} from '../../../config/cockpit-xray-flags.mjs';
+import { recordRolloutEvent, ROLLOUT_EVENTS } from '../../../config/cockpit-xray-rollout.mjs';
 import {
   renderEmptyCard,
   renderLockedCard,
@@ -230,20 +245,59 @@ export function buildClientDataJSON(d, options = {}) {
   // By default, only send top N recommendations to reduce initial payload.
   // Full list is lazy-loaded on-demand when user switches to "All Recommendations" tab.
   // Set options.includeAllRecommendations = true to send full ranked array.
+  const telemetry = getRenderTelemetry(d);
+  const xrayFlags = d?.xrayFlags || {};
+  const strictBridge = isXrayFlagEnabled(xrayFlags, COCKPIT_XRAY_FLAG_KEYS.STRICT_BRIDGE);
+  const emitRolloutMetrics = isXrayFlagEnabled(xrayFlags, COCKPIT_XRAY_FLAG_KEYS.ROLLOUT_METRICS);
+  const aliasDriftLogging = isXrayFlagEnabled(xrayFlags, COCKPIT_XRAY_FLAG_KEYS.ALIAS_DRIFT_LOG);
+  telemetry?.recordStage(BOUNDARY_STAGE.SERIALIZE, {
+    includeAllRecommendations: options.includeAllRecommendations === true,
+  });
+
+  // XRAY-002: resolve canonical names for known aliases and emit drift telemetry.
+  // This keeps bridge field references centralized and prevents silent field-name drift.
+  const rankedField = resolveFieldName('ranked');
+  if (aliasDriftLogging) {
+    logFieldAliasDrift('priorities', telemetry, {
+      boundary: 'buildClientDataJSON',
+      consumer: 'data-helpers',
+      resolvedTo: rankedField,
+    });
+    logFieldAliasDrift('forecast', telemetry, {
+      boundary: 'buildClientDataJSON',
+      consumer: 'data-helpers',
+      resolvedTo: resolveFieldName('forecast'),
+    });
+    if (emitRolloutMetrics && telemetry) {
+      recordRolloutEvent(telemetry, ROLLOUT_EVENTS.ALIAS_DRIFT_DETECTED, {
+        boundary: 'buildClientDataJSON',
+      });
+    }
+  }
+  const rankedAll = Array.isArray(d[rankedField]) ? d[rankedField] : [];
+  if (!Array.isArray(d[rankedField]) && telemetry) {
+    telemetry.recordIssue(ISSUE_KIND.PAYLOAD_SCHEMA_DRIFT, {
+      boundary: 'buildClientDataJSON',
+      field: rankedField,
+      expected: 'array',
+      actual: typeof d[rankedField],
+    });
+  }
+
   const includeAllRecommendations = options.includeAllRecommendations === true;
   const rankedToSend = includeAllRecommendations
-    ? d.ranked
-    : d.ranked.slice(0, COCKPIT_CACHE.TOP_PRIORITIES_COUNT);
+    ? rankedAll
+    : rankedAll.slice(0, COCKPIT_CACHE.TOP_PRIORITIES_COUNT);
 
   const payload = {
     ranked: rankedToSend.map(serializeRecommendation),
     // Metadata about full recommendation set (for lazy loading)
-    rankedTotal: d.ranked.length,
+    rankedTotal: rankedAll.length,
     rankedBySeverity: {
-      critical: d.ranked.filter((p) => p.severity === 'critical').length,
-      high: d.ranked.filter((p) => p.severity === 'high').length,
-      medium: d.ranked.filter((p) => p.severity === 'medium').length,
-      low: d.ranked.filter((p) => p.severity === 'low').length,
+      critical: rankedAll.filter((p) => p.severity === 'critical').length,
+      high: rankedAll.filter((p) => p.severity === 'high').length,
+      medium: rankedAll.filter((p) => p.severity === 'medium').length,
+      low: rankedAll.filter((p) => p.severity === 'low').length,
     },
     // ── Client-consumed fields (used by modules) ────────────
     scatter: d.scatterData, // explore-charts, navigation
@@ -263,6 +317,31 @@ export function buildClientDataJSON(d, options = {}) {
     consolidatedData: d.consolidatedData || null, // CSV export (query rows)
     opportunities: d.opportunities || null, // CSV export + AI chat context
     authContext: d.authContext || null, // share URL auth, share detection
+    payloadMeta: d.payloadMeta || null, // payload provenance and schema info
   };
+
+  const missingClientFields = getMissingClientPayloadFields(payload);
+  if (missingClientFields.length && telemetry) {
+    telemetry.recordIssue(ISSUE_KIND.PAYLOAD_MISSING_FIELD, {
+      boundary: 'buildClientDataJSON',
+      fields: missingClientFields,
+    });
+    if (emitRolloutMetrics) {
+      recordRolloutEvent(telemetry, ROLLOUT_EVENTS.BRIDGE_MISSING_FIELD, {
+        fieldCount: missingClientFields.length,
+        fields: missingClientFields,
+      });
+      if (strictBridge) {
+        recordRolloutEvent(telemetry, ROLLOUT_EVENTS.STRICT_BRIDGE_VIOLATION, {
+          fieldCount: missingClientFields.length,
+        });
+      }
+    }
+  } else if (emitRolloutMetrics && telemetry) {
+    recordRolloutEvent(telemetry, ROLLOUT_EVENTS.BRIDGE_FIELD_COMPLETE, {
+      fieldCount: 0,
+    });
+  }
+
   return JSON.stringify(payload).replace(/<\//g, '<\\/');
 }

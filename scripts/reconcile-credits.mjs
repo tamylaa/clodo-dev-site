@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 import {
     runCreditReconciliation,
     canAutoCorrectMismatch,
-} from '../src/workers/credit-reconciler.mjs';
+} from '../src/billing/credit-reconciler.mjs';
 
 const execAsync = promisify(exec);
 

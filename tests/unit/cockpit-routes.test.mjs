@@ -25,14 +25,14 @@ let shouldCockpitRenderFail = false;
 let shouldDashboardRenderFail = false;
 let shouldLoadDataFail = false;
 
-vi.mock('../../src/workers/api-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/api-routes.mjs', () => ({
   loadLatestAnalyticsData: vi.fn(async () => {
     if (shouldLoadDataFail) throw new Error('Data load failed');
     return { ...mockAnalyticsData };
   }),
 }));
 
-vi.mock('../../src/workers/admin-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/admin-routes.mjs', () => ({
   handleLegacyDashboard: vi.fn(async () =>
     new Response('<html>legacy</html>', {
       status: 200,
@@ -55,7 +55,7 @@ vi.mock('../../src/config/ttl.mjs', () => ({
   TTL: { CACHE_MICRO: 60, CACHE_SHORT: 300 },
 }));
 
-vi.mock('../../src/visualization/dashboard-renderer.mjs', () => ({
+vi.mock('../../src/render/dashboard/dashboard-renderer.mjs', () => ({
   renderDashboard: vi.fn((data, branding) => {
     if (shouldDashboardRenderFail) throw new Error('Dashboard render failed');
     return mockDashboardHTML;
@@ -82,7 +82,7 @@ vi.mock('../../src/visualization/cockpit/cockpit-renderer.mjs', () => ({
   }),
 }));
 
-const { handleCockpit, handleVisualizationDashboard } = await import('../../src/workers/cockpit-routes.mjs');
+const { handleCockpit, handleVisualizationDashboard } = await import('../../src/workers/routes/cockpit-routes.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -198,7 +198,7 @@ describe('handleCockpit', () => {
   });
 
   it('uses public snapshot precomputed data when usePublicSnapshot=true', async () => {
-    const { loadLatestAnalyticsData } = await import('../../src/workers/api-routes.mjs');
+    const { loadLatestAnalyticsData } = await import('../../src/workers/routes/api-routes.mjs');
     const { streamRenderCockpit } = await import('../../src/visualization/cockpit/cockpit-renderer.mjs');
 
     await handleCockpit(createMockRequest(), createMockEnv(), createMockTenant(), { usePublicSnapshot: true });
@@ -214,7 +214,7 @@ describe('handleCockpit', () => {
   });
 
   it('uses live loader and null precomputed when usePublicSnapshot is false', async () => {
-    const { loadLatestAnalyticsData } = await import('../../src/workers/api-routes.mjs');
+    const { loadLatestAnalyticsData } = await import('../../src/workers/routes/api-routes.mjs');
     const { streamRenderCockpit } = await import('../../src/visualization/cockpit/cockpit-renderer.mjs');
 
     await handleCockpit(createMockRequest(), createMockEnv(), createMockTenant(), { usePublicSnapshot: false });
@@ -247,7 +247,7 @@ describe('handleVisualizationDashboard', () => {
   });
 
   it('passes branding to dashboard renderer', async () => {
-    const { renderDashboard } = await import('../../src/visualization/dashboard-renderer.mjs');
+    const { renderDashboard } = await import('../../src/render/dashboard/dashboard-renderer.mjs');
     const tenant = createMockTenant({ branding: { logo: '/custom-logo.png' } });
 
     await handleVisualizationDashboard(createMockRequest('/dashboard'), createMockEnv(), tenant);
@@ -260,7 +260,7 @@ describe('handleVisualizationDashboard', () => {
 
   it('falls back to legacy dashboard on render error', async () => {
     shouldDashboardRenderFail = true;
-    const { handleLegacyDashboard } = await import('../../src/workers/admin-routes.mjs');
+    const { handleLegacyDashboard } = await import('../../src/workers/routes/admin-routes.mjs');
 
     await handleVisualizationDashboard(createMockRequest('/dashboard'), createMockEnv(), createMockTenant());
 
@@ -269,7 +269,7 @@ describe('handleVisualizationDashboard', () => {
 
   it('falls back to legacy dashboard on data load error', async () => {
     shouldLoadDataFail = true;
-    const { handleLegacyDashboard } = await import('../../src/workers/admin-routes.mjs');
+    const { handleLegacyDashboard } = await import('../../src/workers/routes/admin-routes.mjs');
 
     await handleVisualizationDashboard(createMockRequest('/dashboard'), createMockEnv(), createMockTenant());
 

@@ -71,10 +71,10 @@ describe('AnalyticsFeatureFlags', () => {
   // ── Default Flags ────────────────────────────────────────────────
 
   describe('getDefaultFlags', () => {
-    it('returns 14 default flags', () => {
+    it('returns 18 default flags (including cockpit xray rollout flags)', () => {
       const flags = new AnalyticsFeatureFlags(makeEnv())
       const defaults = flags.getDefaultFlags()
-      expect(Object.keys(defaults).length).toBe(14)
+      expect(Object.keys(defaults).length).toBe(18)
     })
 
     it('each flag has enabled, rollout, description', () => {
@@ -114,6 +114,15 @@ describe('AnalyticsFeatureFlags', () => {
       expect(defaults['feedback-anomaly-detection']).toBeDefined()
       expect(defaults['feedback-auto-impact-measurement']).toBeDefined()
       expect(defaults['feedback-adaptive-prompting']).toBeDefined()
+    })
+
+    it('includes cockpit xray rollout flags', () => {
+      const flags = new AnalyticsFeatureFlags(makeEnv())
+      const defaults = flags.getDefaultFlags()
+      expect(defaults['cockpit-xray-provenance-ui']).toBeDefined()
+      expect(defaults['cockpit-xray-strict-bridge']).toBeDefined()
+      expect(defaults['cockpit-xray-rollout-metrics']).toBeDefined()
+      expect(defaults['cockpit-xray-alias-drift-log']).toBeDefined()
     })
 
     it('notification-email-enhanced has 50% rollout', () => {

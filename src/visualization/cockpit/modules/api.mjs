@@ -109,10 +109,11 @@ export function getAPICode() {
 
       fetch('/api/my/cockpit-data?refresh=1', { method: 'GET', credentials: 'same-origin' })
         .then(function(r) {
+          var refreshingHeader = r.headers && r.headers.get ? r.headers.get('X-Refreshing') : null;
           return r.json().then(function(body) {
-            return { ok: r.ok, status: r.status, body: body };
+            return { ok: r.ok, status: r.status, body: body, refreshingHeader: refreshingHeader };
           }).catch(function() {
-            return { ok: r.ok, status: r.status, body: {} };
+            return { ok: r.ok, status: r.status, body: {}, refreshingHeader: refreshingHeader };
           });
         })
         .then(function(resp) {
@@ -126,11 +127,16 @@ export function getAPICode() {
             return;
           }
 
-          if (myLabelEl) myLabelEl.textContent = 'Updated just now';
+          // SWR: server served cached + kicked a background refresh. Tell the
+          // user so the lack of instant change isn’t confusing.
+          var backgroundRefreshing = resp.refreshingHeader === '1' || (resp.body && resp.body.meta && resp.body.meta.refreshing);
+          if (myLabelEl) myLabelEl.textContent = backgroundRefreshing ? 'Refreshing…' : 'Updated just now';
           if (myBtn) myBtn.classList.remove('refreshing');
           if (myBtn) myBtn.classList.add('refresh-done');
-          window.showToast('✓ Data refreshed! Applying latest pipeline…');
-          setTimeout(navigateToMyRefreshUrl, 700);
+          window.showToast(backgroundRefreshing
+            ? 'Showing the latest cached view — fresh data landing shortly…'
+            : '✓ Data refreshed! Applying latest pipeline…');
+          setTimeout(navigateToMyRefreshUrl, backgroundRefreshing ? 1500 : 700);
         })
         .catch(function(err) {
           window.showToast('⚠️ Refresh failed: ' + err.message);

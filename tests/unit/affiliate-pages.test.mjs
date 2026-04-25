@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { renderAffiliateApplicationPage, renderAffiliatePortalPage, resolveMarketingUrl } from '../../src/workers/affiliate-pages.mjs';
+import { renderAffiliateApplicationPage, renderAffiliatePortalPage, resolveMarketingUrl } from '../../src/render/marketing/affiliate-entry.mjs';
 import { PLATFORM_DEFAULTS } from '@internal/cloudflare-wl-platform/brand';
 import {
   AFFILIATE_TIERS,

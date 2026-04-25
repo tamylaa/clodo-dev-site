@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { injectMobileHeadElements } from '../../src/workers/mobile-html-injection.mjs';
+import { injectMobileHeadElements } from '../../src/visualization/shared/mobile-html-injection.mjs';
 
 describe('injectMobileHeadElements', () => {
     it('injects missing mobile meta tags and PWA registration script', () => {

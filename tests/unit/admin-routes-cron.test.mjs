@@ -1,4 +1,4 @@
-import { handleDataManagementRoutes } from '../../src/workers/admin-routes.mjs';
+import { handleDataManagementRoutes } from '../../src/workers/routes/admin-routes.mjs';
 import { listAllTenants, resolveTenantContextForSite } from '@internal/cloudflare-wl-platform/tenancy';
 
 vi.mock('@internal/cloudflare-wl-platform/tenancy');

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 // Mock the insight-helpers dependency
-vi.mock('../../src/visualization/insight-helpers.mjs', () => ({
+vi.mock('../../src/visualization/shared/insight-helpers.mjs', () => ({
   capitalizeKeyword: vi.fn((kw) => kw.replace(/\b\w/g, c => c.toUpperCase())),
 }));
 
@@ -12,7 +12,7 @@ import {
   buildCrossPlatformInsight,
   buildIndexingInsight,
   buildAnomalyInsight,
-} from '../../src/visualization/insight-competitive.mjs';
+} from '../../src/visualization/shared/insight-competitive.mjs';
 
 // ── buildIntentMismatchCompetitiveInsight ──────────────────────────────
 

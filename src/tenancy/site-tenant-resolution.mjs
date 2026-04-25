@@ -7,7 +7,7 @@ import {
   acquireExtractionLock,
   buildCockpitVariantKey,
   releaseExtractionLock,
-} from '../workers/cockpit-extraction-state.mjs';
+} from '../materialization/cockpit-extraction-state.mjs';
 
 export function extractDomainFromSiteUrl(siteUrl) {
   if (!siteUrl) {

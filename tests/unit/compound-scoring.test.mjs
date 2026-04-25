@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 // Mock dependencies
-vi.mock('../../src/workers/free-audit.mjs', () => ({ analyzeHTML: vi.fn() }));
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({ analyzeHTML: vi.fn() }));
 vi.mock('../../src/enrichment/contact-extractor.mjs', () => ({
     extractContacts: vi.fn(),
     extractOutreachChannels: vi.fn(),

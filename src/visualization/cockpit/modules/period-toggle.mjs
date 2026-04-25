@@ -27,12 +27,67 @@ export function getPeriodToggleCode() {
   // Cache the server-rendered 7d diagnosis so we can restore it when toggling back
   var __serverDiagnosis7d = D.diagnosis || null;
 
+  // ── XRAY-010: Narrative richness constants ───────────────────────
+  // Minimum character length a client-computed narrative string must
+  // meet before it is allowed to overwrite SSR-rendered text.
+  // Below this threshold the string is considered too thin and the
+  // existing DOM content is preserved.
+  var NARRATIVE_MIN_RICHNESS_LENGTH = 20;
+
+  // Known generic/fallback phrases that indicate a thin client result.
+  // These are never rich enough to replace a richer SSR value.
+  var NARRATIVE_THIN_PATTERNS = [
+    'No significant changes this period',
+    'On track',
+    'Performance is consistent',
+  ];
+
+  /**
+   * Returns true when a candidate string meets the minimum richness
+   * threshold to overwrite an existing DOM value.
+   * @param {string} candidate
+   * @returns {boolean}
+   */
+  function _meetsRichnessThreshold(candidate) {
+    if (!candidate || typeof candidate !== 'string') { return false; }
+    var t = candidate.trim();
+    if (t.length < NARRATIVE_MIN_RICHNESS_LENGTH) { return false; }
+    for (var i = 0; i < NARRATIVE_THIN_PATTERNS.length; i++) {
+      if (t === NARRATIVE_THIN_PATTERNS[i]) { return false; }
+    }
+    return true;
+  }
+
+  /**
+   * Returns true when the candidate is allowed to replace the existing
+   * DOM content. Rules:
+   *   1. Always allow when mode is '7d' and the server diagnosis is used
+   *      (caller responsibility — this helper is for 28d / computed values).
+   *   2. Allow when the existing DOM content is empty or shorter than min.
+   *   3. Allow when the candidate meets the richness threshold.
+   *   4. Block (return false) when the candidate is thin and existing is rich.
+   * @param {string} candidate - incoming text from client diagnosis
+   * @param {Element|null} el - existing DOM element
+   * @returns {boolean}
+   */
+  function _allowNarrativePatch(candidate, el) {
+    var existing = el ? (el.textContent || '').trim() : '';
+    // No existing content → always safe to write
+    if (!existing || existing.length < NARRATIVE_MIN_RICHNESS_LENGTH) { return true; }
+    // Existing is rich; only overwrite if candidate is also rich
+    return _meetsRichnessThreshold(candidate);
+  }
+
   window.switchPeriod = function(mode) {
     if (mode !== '7d' && mode !== '28d') return;
 
     var kpiTrend = D.kpiTrend;
-    if (!kpiTrend || !kpiTrend.hasData || !kpiTrend.days || kpiTrend.days.length < 8) {
-      window.showToast && window.showToast('Not enough data for period switch', 'warning');
+    var minRequired = mode === '28d' ? 16 : 8; // 60% coverage floor
+    if (!kpiTrend || !kpiTrend.hasData || !kpiTrend.days || kpiTrend.days.length < minRequired) {
+      var msg = mode === '28d'
+        ? '28-day view needs 16+ days of history — not enough data yet.'
+        : 'Not enough data for period switch';
+      window.showToast && window.showToast(msg, 'warning');
       return;
     }
 
@@ -71,9 +126,41 @@ export function getPeriodToggleCode() {
   };
 
   /**
+   * Auto-disable period buttons when the underlying daily series does not
+   * have enough coverage. Keeps the toggle visible (so users know the
+   * feature exists) but prevents the confusing "nothing happens" click.
+   */
+  function _updatePeriodButtonAvailability() {
+    try {
+      var kpiTrend = D && D.kpiTrend;
+      var days = (kpiTrend && kpiTrend.days && kpiTrend.days.length) || 0;
+      var btn28 = document.querySelector('.period-btn[data-period="28d"]');
+      if (btn28) {
+        if (days < 16) {
+          btn28.disabled = true;
+          btn28.classList.add('period-btn-disabled');
+          btn28.title = '28-day view needs 16+ days of history';
+        } else {
+          btn28.disabled = false;
+          btn28.classList.remove('period-btn-disabled');
+          btn28.title = '';
+        }
+      }
+      var btn7 = document.querySelector('.period-btn[data-period="7d"]');
+      if (btn7 && days < 5) {
+        btn7.disabled = true;
+        btn7.classList.add('period-btn-disabled');
+        btn7.title = '7-day view needs ~5 days of history';
+      }
+    } catch (_) { /* best effort */ }
+  }
+  window.updatePeriodButtonAvailability = _updatePeriodButtonAvailability;
+
+  /**
    * Initialize period toggle on DOM ready — apply saved preference
    */
   window.addEventListener('DOMContentLoaded', function() {
+    _updatePeriodButtonAvailability();
     if (window.__pendingPeriod === '28d') {
       setTimeout(function() { window.switchPeriod('28d'); }, 100);
     }
@@ -155,6 +242,58 @@ export function getPeriodToggleCode() {
     };
   }
 
+  // ── Narrative richness guards (XRAY-010) ──────────────────────────
+  // Prevent thin client-computed copy from overwriting richer SSR content.
+
+  function _normText(v) {
+    if (v == null) return '';
+    return String(v).replace(/\\s+/g, ' ').trim();
+  }
+
+  function _wordCount(v) {
+    var t = _normText(v);
+    return t ? t.split(' ').length : 0;
+  }
+
+  function _isGenericNarrativeText(v) {
+    var t = _normText(v).toLowerCase();
+    if (!t) return true;
+    return (
+      t === 'on track' ||
+      t === 'no significant changes this period' ||
+      t === 'performance is stable' ||
+      t.indexOf('no significant changes') >= 0
+    );
+  }
+
+  function _shouldKeepSSRHeadline(existingHeadline, candidateHeadline) {
+    var existing = _normText(existingHeadline);
+    var candidate = _normText(candidateHeadline);
+    if (!candidate) return true;
+    if (!existing) return false;
+
+    var existingWords = _wordCount(existing);
+    var candidateWords = _wordCount(candidate);
+    if (candidateWords < 5 && existingWords >= 6) return true;
+    if (_isGenericNarrativeText(candidate) && !_isGenericNarrativeText(existing)) return true;
+
+    return false;
+  }
+
+  function _shouldKeepSSRSubline(existingSubline, candidateSubline) {
+    var existing = _normText(existingSubline);
+    var candidate = _normText(candidateSubline);
+    if (!candidate) return true;
+    if (!existing) return false;
+
+    var existingWords = _wordCount(existing);
+    var candidateWords = _wordCount(candidate);
+    if (candidateWords < 10 && existingWords >= 12) return true;
+    if (_isGenericNarrativeText(candidate) && !_isGenericNarrativeText(existing)) return true;
+
+    return false;
+  }
+
   // ── Lightweight client-side diagnosis ───────────────────────
   // Simplified version of the server-side engine for instant period switching
 
@@ -179,10 +318,13 @@ export function getPeriodToggleCode() {
     if (page1Keywords >= 10 && page1ZeroClick / page1Keywords > 0.6) {
       var zeroPct = Math.round((page1ZeroClick / page1Keywords) * 100);
       return {
+        templateId: 'page1-ctr-collapse',
         severity: 'needs_attention',
         headlineText: page1Keywords + ' page-1 rankings earn zero clicks \\u2014 snippet gap',
         diagnosisText: 'You\\'re ranking on page 1 for ' + page1Keywords + ' searches but earning clicks on almost none of them (' + zeroPct + '% zero-click). Your titles and descriptions aren\\'t matching what searchers expect to find \\u2014 this is a snippet problem, not a ranking problem.',
         confidence: 'high',
+        estimatedFixTime: '30 minutes',
+        primaryActionId: null,
         causeLabel: 'snippet gap'
       };
     }
@@ -190,69 +332,90 @@ export function getPeriodToggleCode() {
     // Template 1: Index coverage drop
     if (unindexed > 0 && impD < -0.15) {
       return {
+        templateId: 'index-coverage-drop',
         severity: 'needs_attention',
         headlineText: 'Impressions dropped ' + Math.abs(Math.round(impD * 100)) + '% — indexing',
         diagnosisText: unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' dropped out of Google\\'s index — that\\'s the direct cause of your ' + Math.abs(Math.round(impD * 100)) + '% impression drop.',
         confidence: 'high',
+        estimatedFixTime: '15 minutes',
+        primaryActionId: null,
         causeLabel: 'indexing'
       };
     }
     // Template 9: Broad decline
     if (impD < -0.20 && posD > 0.10 && clkD < -0.10) {
       return {
+        templateId: 'broad-decline',
         severity: 'needs_attention',
         headlineText: 'Impressions, clicks, and rankings all declined',
         diagnosisText: 'Impressions, clicks, and rankings all declined — this pattern typically indicates a Google algorithm update or significant technical issue.',
         confidence: 'low',
+        estimatedFixTime: null,
+        primaryActionId: null,
         causeLabel: 'algorithm shift'
       };
     }
     // Template 2: Coverage narrowing
     if (posD < -0.10 && impD < -0.10) {
       return {
+        templateId: 'coverage-narrowing',
         severity: 'watch_this',
         headlineText: 'Rankings improved ' + Math.abs(Math.round(posD * 100)) + '% but impressions fell — coverage narrowing',
         diagnosisText: 'You\\'re ranking better on fewer keywords. Check whether content was recently removed or consolidated.',
         confidence: 'medium',
+        estimatedFixTime: null,
+        primaryActionId: null,
         causeLabel: 'coverage narrowing'
       };
     }
     // Template 8: Impression growth without click growth
     if (impD > 0.15 && clkD < 0.05) {
       return {
+        templateId: 'impression-click-gap',
         severity: 'watch_this',
         headlineText: 'Impressions grew ' + Math.round(impD * 100) + '% but clicks didn\\'t follow — snippet gap',
-        diagnosisText: 'More people are seeing your site but clicks haven\\'t followed. Rewriting your top meta descriptions is the priority.',
+        diagnosisText: 'More people are seeing your site in search results — impressions grew ' + Math.round(impD * 100) + '% — but clicks haven\\'t followed. You\\'re winning visibility but your snippets aren\\'t compelling enough to earn the click. Rewriting your top-5 meta descriptions is the priority.',
         confidence: 'high',
+        estimatedFixTime: '20 minutes',
+        primaryActionId: null,
         causeLabel: 'snippet gap'
       };
     }
     // Template 5: New traction
     if (impD > 0.10) {
       return {
+        templateId: 'new-traction',
         severity: 'on_track',
         headlineText: 'Impressions growing ' + Math.round(impD * 100) + '% — momentum building',
         diagnosisText: 'Your visibility is increasing. Focus on converting these impressions into clicks by improving your snippets.',
         confidence: 'medium',
+        estimatedFixTime: null,
+        primaryActionId: null,
         causeLabel: 'new traction'
       };
     }
     // Template 7: Stable with potential
     if (Math.abs(impD) < 0.05 && pk.potential > 100) {
       return {
+        templateId: 'stable-untapped',
         severity: 'on_track',
         headlineText: 'Stable week with untapped potential — near-miss opportunity',
         diagnosisText: 'Performance is stable. Your biggest lever is near-miss keywords just outside the top 3 — moving these up would add an estimated ' + pk.potential + ' additional visitors.',
         confidence: 'medium',
+        estimatedFixTime: null,
+        primaryActionId: null,
         causeLabel: 'near-miss opportunity'
       };
     }
     // Template 10: Fallback
     return {
+      templateId: 'no-significant-change',
       severity: 'on_track',
       headlineText: 'No significant changes this period',
       diagnosisText: 'Your performance is consistent with recent trends. Focus on the priority task below to make steady progress.',
       confidence: null,
+      estimatedFixTime: null,
+      primaryActionId: null,
       causeLabel: null
     };
   }
@@ -275,6 +438,47 @@ export function getPeriodToggleCode() {
       ledeNums.textContent = pk.impressions.toLocaleString() + ' saw you \\u00b7 ' + pk.clicks.toLocaleString() + ' chose you' + potText;
     }
     if (ledeSection) ledeSection.setAttribute('data-severity', diagnosis.severity);
+
+    // Keep Narrative Stack top summary synchronized with period toggles.
+    var nsSection = document.querySelector('.narrative-stack');
+    var nsHeadline = document.querySelector('.ns-headline');
+    var nsSubline = document.querySelector('.ns-subline');
+    var nsSeverity = document.querySelector('.ns-severity');
+    if (nsSection) nsSection.setAttribute('data-severity', diagnosis.severity || 'on_track');
+    if (nsHeadline) {
+      var nextHeadline = diagnosis.headlineText || 'On track';
+      var keepHeadline = _shouldKeepSSRHeadline(nsHeadline.textContent, nextHeadline);
+      if (!keepHeadline) {
+        nsHeadline.textContent = nextHeadline;
+      }
+    }
+    if (nsSubline) {
+      var fixTime = diagnosis.estimatedFixTime || '20 minutes';
+      var nextSubline = '';
+      if (diagnosis.templateId === 'impression-click-gap') {
+        nextSubline =
+          'This ' + ctx.label + ', ' + pk.clicks.toLocaleString() +
+          ' people chose your site out of ' + pk.impressions.toLocaleString() +
+          ' search appearances - a ' + (pk.ctr ? Number(pk.ctr).toFixed(1) : '0.0') +
+          '% click-through rate. The main factor is snippet gap - and it is fixable in about ' + fixTime + '.';
+      } else {
+        nextSubline = diagnosis.diagnosisText || '';
+      }
+
+      var keepSubline = _shouldKeepSSRSubline(nsSubline.textContent, nextSubline);
+      if (!keepSubline) {
+        nsSubline.textContent = nextSubline;
+      }
+    }
+    if (nsSeverity) {
+      nsSeverity.className = 'ns-severity ns-severity-' + (diagnosis.severity || 'on_track');
+      nsSeverity.textContent = diagnosis.severity === 'needs_attention'
+        ? 'Action needed'
+        : diagnosis.severity === 'watch_this'
+          ? 'Watch this'
+          : 'On track';
+      nsSeverity.setAttribute('aria-label', nsSeverity.textContent);
+    }
 
     // Update badge
     var badge = document.querySelector('.lede-badge');

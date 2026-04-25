@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     handleAdminPricing,
     handleAdminPricingConfig,
-} from '../../src/workers/admin-pricing-dashboard.mjs';
+} from '../../src/render/admin/pricing-entry.mjs';
 
 function createKvMock(initial = {}) {
     const store = new Map(Object.entries(initial));

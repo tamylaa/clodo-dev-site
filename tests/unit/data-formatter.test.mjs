@@ -1,5 +1,5 @@
 /**
- * Tests for src/visualization/data-formatter.mjs
+ * Tests for src/visualization/shared/data-formatter.mjs
  * Phase 4: Visualization Layer — data transformation
  */
 import { describe, it, expect } from 'vitest';
@@ -12,7 +12,7 @@ import {
   formatImpactTimeline,
   formatKPICards,
   formatDistributionData
-} from '../../src/visualization/data-formatter.mjs';
+} from '../../src/visualization/shared/data-formatter.mjs';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────
 

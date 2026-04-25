@@ -5,7 +5,7 @@ import {
     canManageInstanceBranding,
     getPreferredBrandingScope,
     normalizeBrandingInput,
-} from '../../src/workers/user-settings-helpers.mjs';
+} from '../../src/render/settings/user-settings-helpers.mjs';
 import { BRANDING_CUSTOM_CODE_LIMITS } from '../../src/config/branding-security-policy.mjs';
 
 describe('user-settings helpers', () => {

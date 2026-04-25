@@ -10,35 +10,35 @@ vi.mock('../../src/workers/session.mjs', async (importOriginal) => {
   };
 });
 
-vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
+vi.mock('../../src/render/shared/auth-gate-entry.mjs', () => ({
   serveAuthGatePage: vi.fn((req, opts) => {
     const body = opts?.rememberedEmail ? 'welcome-back' : 'auth-gate';
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
   })
 }));
 
-vi.mock('../../src/workers/loading-page.mjs', () => ({
+vi.mock('../../src/render/shared/loading-entry.mjs', () => ({
   serveLoadingPage: vi.fn((workerUrl, siteDomain, siteUrl) => {
     return new Response('loading-interstitial', { status: 200, headers: { 'Content-Type': 'text/html' } });
   })
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(async () => ({ plan: 'trial', creditsRemaining: 20 }))
 }));
 
-vi.mock('../../src/workers/cockpit-ui-components.mjs', () => ({
+vi.mock('../../src/assets/cockpit-ui-components.mjs', () => ({
   buildSetupStatusBanner: vi.fn(() => ''),
   buildCreditBadge: vi.fn(() => ''),
   buildSupportFooter: vi.fn(() => ''),
   buildUpgradeNudge: vi.fn(() => ''),
 }));
 
-vi.mock('../../src/workers/user-pages.mjs', () => ({
+vi.mock('../../src/render/shared/user-pages.mjs', () => ({
   serveSitePickerPage: vi.fn(),
 }));
 
-vi.mock('../../src/workers/cockpit-precompute.mjs', () => ({
+vi.mock('../../src/materialization/cockpit-precompute.mjs', () => ({
   precomputeAndCache: vi.fn(async () => { }),
   loadPrecomputed: vi.fn(async () => null),
   isPrecomputedCompatible: vi.fn(() => true),
@@ -50,10 +50,10 @@ vi.mock('../../src/validation/schemas.mjs', () => ({
   }
 }));
 
-import { handleUserCockpit } from '../../src/workers/user-cockpit.mjs';
+import { handleUserCockpit } from '../../src/api/user-cockpit-handler.mjs';
 import { getSessionUser, getRememberedEmail } from '../../src/workers/session.mjs';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
-import { serveLoadingPage } from '../../src/workers/loading-page.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
+import { serveLoadingPage } from '../../src/render/shared/loading-entry.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

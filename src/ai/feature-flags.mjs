@@ -92,6 +92,34 @@ export class AnalyticsFeatureFlags {
         rollout: 1.0,
         description: 'Inject historical effectiveness data into AI prompts',
       },
+
+      // ── Cockpit X-Ray rollout flags (XRAY-019) ───────────────────────
+      // Stage 0: static defaults. Promote to per-user KV rollout in Stage 1.
+      // Reference: src/config/cockpit-xray-flags.mjs for SSR-safe defaults.
+      'cockpit-xray-provenance-ui': {
+        enabled: true,
+        rollout: 1.0,
+        description:
+          'Show AI provenance and freshness chips in cockpit briefing and forecast surfaces',
+      },
+      'cockpit-xray-strict-bridge': {
+        enabled: false,
+        rollout: 0.0,
+        description:
+          'Enforce strict SSR-to-client bridge mode (all critical fields required); staged rollout after parity coverage verified',
+      },
+      'cockpit-xray-rollout-metrics': {
+        enabled: true,
+        rollout: 1.0,
+        description:
+          'Emit rollout measurement events for provenance and bridge quality baseline tracking',
+      },
+      'cockpit-xray-alias-drift-log': {
+        enabled: true,
+        rollout: 1.0,
+        description:
+          'Log deprecated field alias usage to telemetry for XRAY-002 drift detection',
+      },
     };
   }
 

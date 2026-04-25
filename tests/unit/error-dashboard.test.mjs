@@ -23,7 +23,7 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   isServiceBindingOrAdmin: vi.fn(() => false),
 }));
 
-import { handleGetErrors, handleClearErrors } from '../../src/workers/error-dashboard.mjs';
+import { handleGetErrors, handleClearErrors } from '../../src/render/admin/error-entry.mjs';
 import { getRecentErrors, clearOldErrorLogs } from '../../src/monitoring/error-monitor.mjs';
 import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
 

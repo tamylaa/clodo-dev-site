@@ -13,7 +13,7 @@
  */
 
 import { getSessionUser } from '../workers/session.mjs';
-import { checkSubscriptionStatus } from '../workers/payment-handler.mjs';
+import { checkSubscriptionStatus } from '../api/payment-handler.mjs';
 import { listShares } from './share-token-manager.mjs';
 import {
   SHARE_SCOPES,
@@ -27,8 +27,8 @@ import { resolveBrand } from '@internal/cloudflare-wl-platform/brand';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 import { buildNavLinks } from '../config/page-nav.mjs';
 import { escapeHtml, escapeJsString } from '../utils/sanitize.mjs';
-import { serveAuthGatePage } from '../workers/auth-gate-page.mjs';
-import { resolveEffectiveTier } from '../workers/tier-gate.mjs';
+import { serveAuthGatePage } from '../render/shared/auth-gate-entry.mjs';
+import { resolveEffectiveTier } from '../auth/tier-gate.mjs';
 
 /** Scope display metadata for the UI. */
 const SCOPE_META = {

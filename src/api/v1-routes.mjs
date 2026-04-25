@@ -36,9 +36,9 @@ import {
 } from '../platform/automation-policy.mjs';
 import { isUninstallPolicyEnforced, ShopLifecycle } from '../platform/shop-lifecycle.mjs';
 import { TTL } from '../config/ttl.mjs';
-import { resolveEffectiveTier, meetsMinimumTier } from '../workers/tier-gate.mjs';
+import { resolveEffectiveTier, meetsMinimumTier } from '../auth/tier-gate.mjs';
 import { validateCoupon } from '../workers/pricing-config.mjs';
-import { handleEnterpriseInquiry } from '../workers/user-pages.mjs';
+import { handleEnterpriseInquiry } from '../render/shared/user-pages.mjs';
 import {
   createShare,
   countActiveShares,
@@ -60,11 +60,11 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'v1-routes' });
 
 // ── Lazy-loaded handlers (keep cold-start minimal) ──────────────────────
-const loadCockpitData = () => import('../workers/cockpit-data-api.mjs');
-const loadPayment = () => import('../workers/payment-handler.mjs');
-const loadAPIRoutes = () => import('../workers/api-routes.mjs');
-const loadAIGate = () => import('../workers/ai-gate.mjs');
-const loadHealth = () => import('../workers/health-routes.mjs');
+const loadCockpitData = () => import('./cockpit-data-api.mjs');
+const loadPayment = () => import('./payment-handler.mjs');
+const loadAPIRoutes = () => import('../workers/routes/api-routes.mjs');
+const loadAIGate = () => import('../auth/ai-gate.mjs');
+const loadHealth = () => import('../workers/routes/health-routes.mjs');
 const loadSLI = () => import('../observability/sli-slo.mjs');
 
 const API_KEY_PREFIX = 'apikey:';
@@ -1019,7 +1019,7 @@ v1.post('/shares', async (c) => {
     scopes: record.scopes,
     role: record.role,
     tier,
-  }).catch(() => {});
+  }).catch(() => { });
 
   return apiOk(_mapShareCreateResponse({ token, record, origin: new URL(c.req.url).origin }), {
     request: c.req.raw,
@@ -1068,7 +1068,7 @@ v1.delete('/shares/:token', async (c) => {
     return apiNotFound('Share not found or already revoked', c.req.raw);
   }
 
-  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => {});
+  emitShareEvent(c.env, 'share.revoked', { owner: actor.email, token }).catch(() => { });
   return apiOk({ revoked: true }, { request: c.req.raw });
 });
 
@@ -1553,7 +1553,7 @@ v1.post('/events/click', async (c) => {
 
 v1.get('/cockpit', async (c) => {
   const { handleCockpitDataAPI } = await loadCockpitData();
-  const raw = await handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
+  const raw = await handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
   try {
     const data = await raw.json();
     // Wrap legacy response in envelope

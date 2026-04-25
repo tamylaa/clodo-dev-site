@@ -59,7 +59,7 @@ vi.mock('../../src/api/agent-auth.mjs', () => ({
     resolveAgentKey: vi.fn(async () => ({ valid: false })),
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
     checkSubscriptionStatus: vi.fn(async () => ({
         active: mockState.tier !== 'free',
         plan: mockState.tier,

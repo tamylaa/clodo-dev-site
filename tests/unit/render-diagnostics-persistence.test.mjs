@@ -15,7 +15,7 @@ vi.mock('../../src/workers/session.mjs', () => ({
 import {
     persistRenderDiagnostics,
     handleRenderDiagnosticsAdmin,
-} from '../../src/workers/user-cockpit.mjs';
+} from '../../src/api/user-cockpit-handler.mjs';
 import {
     createRenderTelemetry,
     SECTION_REASON,

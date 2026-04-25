@@ -105,7 +105,7 @@ describe('handleFeedbackRoutes', () => {
       }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleFeedbackRoutes = mod.handleFeedbackRoutes
   })
 
@@ -215,7 +215,7 @@ describe('handleAnalyticsAPI', () => {
       }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAnalyticsAPI = mod.handleAnalyticsAPI
   })
 
@@ -326,7 +326,7 @@ describe('AI Chat Response Normalization', () => {
         }))
       }))
 
-      const mod = await import('../../src/workers/api-routes.mjs')
+      const mod = await import('../../src/workers/routes/api-routes.mjs')
       handleAIRoutes = mod.handleAIRoutes
     }
   }
@@ -411,7 +411,7 @@ describe('AI Chat Response Normalization', () => {
         enabled: false
       }))
     }))
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv()
@@ -443,7 +443,7 @@ describe('AI Chat Response Normalization', () => {
         })
       }))
     }))
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
 
     const env = makeEnv({ 'latest-consolidated': JSON.stringify({ gsc: { queries: [], pages: [] } }) })
@@ -483,7 +483,7 @@ describe('AI content-rewrites & generate-rewrites', () => {
       }))
     }))
 
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleAIRoutes = mod.handleAIRoutes
   })
 
@@ -538,7 +538,7 @@ describe('processAIResponse', () => {
 
   beforeEach(async () => {
     vi.resetModules()
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     processAIResponse = mod.processAIResponse
   })
 
@@ -632,7 +632,7 @@ describe('handleActionRoutes error handling', () => {
   beforeEach(async () => {
     vi.resetModules()
     vi.clearAllMocks()
-    const mod = await import('../../src/workers/api-routes.mjs')
+    const mod = await import('../../src/workers/routes/api-routes.mjs')
     handleActionRoutes = mod.handleActionRoutes
   })
 

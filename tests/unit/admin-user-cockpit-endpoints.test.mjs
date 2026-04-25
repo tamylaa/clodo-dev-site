@@ -3,7 +3,7 @@
  *
  * Covers `handleAdminUserCockpitCacheList`,
  * `handleAdminUserConsolidatedRead`, and `handleAdminUserCockpitWarm`
- * exported from `src/workers/user-cockpit.mjs`.
+ * exported from `src/api/user-cockpit-handler.mjs`.
  *
  * Warm happy-path is exercised at integration-test depth (live OAuth +
  * GSC fetch); here we only assert auth + input-validation branches.
@@ -22,7 +22,7 @@ import {
     handleAdminUserCockpitCacheList,
     handleAdminUserConsolidatedRead,
     handleAdminUserCockpitWarm,
-} from '../../src/workers/user-cockpit.mjs';
+} from '../../src/api/user-cockpit-handler.mjs';
 import { CONSOLIDATED_SCHEMA_VERSION } from '../../src/config/consolidated-cache.mjs';
 
 function makeKv(seed = {}) {

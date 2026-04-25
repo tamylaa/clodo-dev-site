@@ -12,7 +12,7 @@ import {
   handleCreateWebhook,
   handleUpdateWebhook,
   handleDeleteWebhook,
-} from '../../src/workers/webhook-routes.mjs';
+} from '../../src/workers/routes/webhook-routes.mjs';
 
 // ── KV stub ─────────────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ import {
   renderGeoTable,
   renderExecutiveSummary,
   renderContentAuditSection,
-} from '../../src/visualization/section-renderers.mjs';
+} from '../../src/visualization/shared/section-renderers.mjs';
 import { escapeHtml } from '../../src/utils/sanitize.mjs';
 
 // ── escHtml ──────────────────────────────────────────────────────────────────

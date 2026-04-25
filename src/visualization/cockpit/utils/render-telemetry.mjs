@@ -14,7 +14,7 @@
  *   - `utils/data-helpers.mjs::sectionGate` records each gate decision.
  *   - `components/debug-overlay.mjs` renders the collected records.
  *   - `components/data-health-strip.mjs` summarizes issues for all users.
- *   - `workers/user-cockpit.mjs` can persist the snapshot to KV for admin
+ *   - `api/user-cockpit-handler.mjs` can persist the snapshot to KV for admin
  *     post-mortems (Phase A6).
  *
  * @module visualization/cockpit/utils/render-telemetry
@@ -53,6 +53,18 @@ export const ISSUE_KIND = Object.freeze({
     STALE_DATA: 'stale-data',
     CACHE_VARIANT_MISMATCH: 'cache-variant-mismatch',
     CACHE_V1_EVICTED: 'cache-v1-evicted',
+    PAYLOAD_MISSING_FIELD: 'payload-missing-field',
+    PAYLOAD_SCHEMA_DRIFT: 'payload-schema-drift',
+    PAYLOAD_BOUNDARY_STAGE: 'payload-boundary-stage',
+});
+
+export const BOUNDARY_STAGE = Object.freeze({
+    CONTRACTS: 'contracts',
+    COMPUTE: 'compute',
+    RENDER: 'render',
+    SERIALIZE: 'serialize',
+    STREAM: 'stream',
+    PERSIST: 'persist',
 });
 
 // ─────────────────────────────────────────────────────────────────────
@@ -117,6 +129,18 @@ export function createRenderTelemetry(opts = {}) {
         },
 
         /**
+         * Record payload movement across key architecture boundaries.
+         * @param {string} stage - BOUNDARY_STAGE.*
+         * @param {object} detail - structured boundary context
+         */
+        recordStage(stage, detail = {}) {
+            this.recordIssue(ISSUE_KIND.PAYLOAD_BOUNDARY_STAGE, {
+                stage,
+                ...(detail && typeof detail === 'object' ? detail : { value: detail }),
+            });
+        },
+
+        /**
          * Return an immutable-ish snapshot suitable for JSON serialization.
          * @returns {RenderTelemetrySnapshot}
          */
@@ -150,6 +174,7 @@ export function createRenderTelemetry(opts = {}) {
  * @typedef {Object} RenderTelemetry
  * @property {(name:string,state:string,reason:string,meta?:object)=>void} recordSection
  * @property {(kind:string,detail?:object)=>void} recordIssue
+ * @property {(stage:string,detail?:object)=>void} recordStage
  * @property {()=>RenderTelemetrySnapshot} snapshot
  */
 

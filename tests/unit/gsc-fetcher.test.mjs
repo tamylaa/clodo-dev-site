@@ -26,7 +26,7 @@ vi.mock('../../src/observability/sli-slo.mjs', () => ({
 }));
 
 const { resilientFetch } = await import('../../src/utils/resilient-fetch.mjs');
-const { fetchGSCData } = await import('../../src/workers/gsc-fetcher.mjs');
+const { fetchGSCData } = await import('../../src/extractors/gsc-fetcher.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

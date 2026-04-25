@@ -22,7 +22,7 @@ import { scheduledSLOCheck } from '../observability/sli-slo.mjs';
 import { recordPipelineRun } from '../observability/execution-tracker.mjs';
 import { runDiscovery } from '../outbound/prospect-discovery.mjs';
 import { enrichBatch, applyScoreDecay } from '../outbound/prospect-enrichment.mjs';
-import { runScheduledCreditReconciler } from './credit-reconciler.mjs';
+import { runScheduledCreditReconciler } from '../billing/credit-reconciler.mjs';
 import { addCredits } from '../database/credit-manager.mjs';
 import { TIERS } from '../billing/pricing-engine.mjs';
 import {
@@ -42,7 +42,7 @@ import {
   isContentAuditCompatible,
   normalizeContentAuditForRead,
   stampContentAuditSchemaVersion,
-} from './content-audit-compat.mjs';
+} from '../analysis/content-audit-compat.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })

@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SCORE_DECAY, PROSPECT_STATUS } from '../../src/config/outbound-constants.mjs';
 
 // Mock only the modules score decay does NOT use directly.
-vi.mock('../../src/workers/free-audit.mjs', () => ({ analyzeHTML: vi.fn() }));
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({ analyzeHTML: vi.fn() }));
 vi.mock('../../src/enrichment/contact-extractor.mjs', () => ({
     extractContacts: vi.fn(),
     extractOutreachChannels: vi.fn(),

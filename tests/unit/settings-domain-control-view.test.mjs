@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderDomainControlSection } from '../../src/workers/settings-domain-control-view.mjs';
+import { renderDomainControlSection } from '../../src/render/settings/domain-control-entry.mjs';
 
 describe('renderDomainControlSection', () => {
     it('renders rollout guidance, readiness state, and reconcile affordances', () => {

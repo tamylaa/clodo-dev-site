@@ -44,7 +44,7 @@ vi.mock('../../src/database/platform-api-tracker.mjs', () => ({
   logPlatformApiUsage: (...args) => mockLogPlatformApiUsage(...args),
 }));
 
-import { handleAdminEnrich } from '../../src/workers/admin-enrichment.mjs';
+import { handleAdminEnrich } from '../../src/render/admin/enrichment-entry.mjs';
 import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────

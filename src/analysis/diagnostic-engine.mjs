@@ -194,7 +194,7 @@ const TEMPLATES = [
         s.untappedPotentialClicks > 100
       );
     },
-    headline(s) {
+    headline(_s) {
       return `Stable week with untapped potential — near-miss opportunity`;
     },
     diagnose(s) {
@@ -232,11 +232,11 @@ const TEMPLATES = [
     match(s) {
       return s.impressionsDelta < -0.2 && s.positionDelta > 0.1 && s.clicksDelta < -0.1;
     },
-    headline(s) {
+    headline(_s) {
       // Low confidence: don't assert cause in headline
       return `Impressions, clicks, and rankings all declined this week`;
     },
-    diagnose(s) {
+    diagnose(_s) {
       return `Impressions, clicks, and rankings all declined this week — this pattern typically indicates a Google algorithm update affected your content category, or a significant technical issue. Check Google Search Status Dashboard for any announced updates this week.`;
     },
   },
@@ -402,6 +402,9 @@ function buildResult(tmpl, signals) {
     estimatedFixTime: tmpl.estimatedFixTime,
     primaryActionId: signals.topPriorityId || null,
     causeLabel: tmpl.causeLabel,
+    // Preserve source signals so downstream narrative layers can cite
+    // concrete drivers (top keyword slide, unindexed count, etc.).
+    signals,
     secondary: null,
   };
 }

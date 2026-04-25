@@ -27,9 +27,9 @@ vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   },
 }));
 
-vi.mock('../../src/workers/gsc-fetcher.mjs', () => ({
+vi.mock('../../src/extractors/gsc-fetcher.mjs', () => ({
   fetchGSCData: vi.fn(async () => ({
-    summary: { totalClicks: 1000 },
+    summary: { totalClicks: 1000, totalImpressions: 25000, avgCTR: 0.04, avgPosition: 9.2 },
     queries: [{ query: 'test' }],
   })),
 }));
@@ -47,9 +47,9 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   checkRateLimit: vi.fn(async () => ({ allowed: true })),
 }));
 
-import { handleCockpitDataAPI } from '../../src/workers/cockpit-data-api.mjs';
+import { handleCockpitDataAPI } from '../../src/api/cockpit-data-api.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
-import { fetchGSCData } from '../../src/workers/gsc-fetcher.mjs';
+import { fetchGSCData } from '../../src/extractors/gsc-fetcher.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -302,6 +302,41 @@ describe('cockpit-data-api.mjs', () => {
       expect(body.consolidatedData.summary.totalClicks).toBe(1000); // fresh fetch
     });
 
+    it('serves stale cache and triggers background refresh via ctx.waitUntil (SWR)', async () => {
+      getSessionUser.mockResolvedValue({ email: 'user@test.com' });
+      const env = makeEnv();
+      // Cache is usable (< 4h) but past SWR threshold (> 2h) so we should
+      // serve the cached payload immediately and schedule a background refresh.
+      const STALE_AGE_MS = 2.5 * 60 * 60 * 1000;
+      env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+        if (key.includes('latest-consolidated')) {
+          return {
+            data: { summary: { totalClicks: 42 } },
+            cachedAt: Date.now() - STALE_AGE_MS,
+            siteUrl: 'https://example.com',
+            days: 90,
+          };
+        }
+        return null;
+      });
+      const ctx = { waitUntil: vi.fn() };
+
+      const resp = await handleCockpitDataAPI(
+        makeRequest('/api/my/cockpit-data?site=https://example.com'),
+        env,
+        tenant,
+        ctx
+      );
+      expect(resp.status).toBe(200);
+      expect(resp.headers.get('X-Refreshing')).toBe('1');
+      expect(resp.headers.get('X-Cache-Age-Minutes')).toBeTruthy();
+      const body = await resp.json();
+      expect(body.consolidatedData.summary.totalClicks).toBe(42); // stale served
+      expect(body.meta.cached).toBe(true);
+      expect(body.meta.refreshing).toBe(true);
+      expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
+    });
+
     it('coalesces 3 simultaneous uncached requests into one extraction and two pending responses', async () => {
       getSessionUser.mockResolvedValue({ email: 'user@test.com' });
 
@@ -355,8 +390,12 @@ describe('cockpit-data-api.mjs', () => {
       expect(body).toHaveProperty('ranked');
       expect(body).toHaveProperty('appState');
       expect(body).toHaveProperty('materialization');
+      expect(body).toHaveProperty('kpis');
+      expect(body).toHaveProperty('siteStats');
       expect(body.meta.siteDomain).toBe('example.com');
       expect(Array.isArray(body.ranked)).toBe(true);
+      expect(body.kpis.clicks).toBe(1000);
+      expect(body.kpis.impressions).toBe(25000);
       expect(body.materialization.schemaVersion).toBe('cockpit-materialized-v1');
     });
   });

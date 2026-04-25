@@ -133,7 +133,7 @@ const mockRunScheduledCreditReconciler = vi.fn(async () => ({
   },
 }));
 
-vi.mock('../../src/workers/credit-reconciler.mjs', () => ({
+vi.mock('../../src/billing/credit-reconciler.mjs', () => ({
   runScheduledCreditReconciler: mockRunScheduledCreditReconciler,
 }));
 

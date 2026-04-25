@@ -10,7 +10,7 @@ import {
   precomputeAndCache,
   loadPrecomputed,
   isPrecomputedCompatible,
-} from '../../src/workers/cockpit-precompute.mjs';
+} from '../../src/materialization/cockpit-precompute.mjs';
 import { COCKPIT_CACHE } from '../../src/config/cockpit-cache-constants.mjs';
 
 // ── Mock computeCockpitData ──────────────────────────────────────────────────

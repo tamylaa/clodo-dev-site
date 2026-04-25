@@ -69,7 +69,7 @@ import {
     handleAuditExport,
     handleDpaStatus,
     handleComplianceSummary,
-} from '../../src/workers/mobile-compliance-routes.mjs';
+} from '../../src/workers/routes/mobile-compliance-routes.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

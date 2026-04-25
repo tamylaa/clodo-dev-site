@@ -13,7 +13,7 @@
  */
 
 import { getSessionUser } from '../workers/session.mjs';
-import { checkSubscriptionStatus } from '../workers/payment-handler.mjs';
+import { checkSubscriptionStatus } from '../api/payment-handler.mjs';
 import {
   createShare,
   listShares,
@@ -38,7 +38,7 @@ import {
   apiCreated,
 } from '../utils/api-envelope.mjs';
 import { emitShareEvent } from './share-events.mjs';
-import { resolveEffectiveTier } from '../workers/tier-gate.mjs';
+import { resolveEffectiveTier } from '../auth/tier-gate.mjs';
 
 // ── Route Handlers ────────────────────────────────────────────────────
 

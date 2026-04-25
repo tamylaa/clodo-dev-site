@@ -53,7 +53,7 @@ import {
   buildSupportFooter,
   buildUpgradeNudge,
   buildFirstRunBanner,
-} from '../../src/workers/cockpit-ui-components.mjs';
+} from '../../src/assets/cockpit-ui-components.mjs';
 
 // ═══════════════════════════════════════════════════════════════════════
 // buildSetupStatusBanner

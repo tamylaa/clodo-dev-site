@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleTenantRoutes } from '../../src/tenancy/tenant-api.mjs';
-import { handlePartnerTenantOffboard } from '../../src/workers/partner-routes.mjs';
+import { handlePartnerTenantOffboard } from '../../src/workers/routes/partner-routes.mjs';
 
 function createMockKV(data = {}) {
     const store = { ...data };

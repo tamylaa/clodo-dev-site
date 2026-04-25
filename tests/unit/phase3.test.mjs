@@ -259,7 +259,7 @@ describe('P3.1 — Guided Tour Module', () => {
 
 describe('P3.2 — First-Run Banner', () => {
   it('buildFirstRunBanner returns HTML with welcome message', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('Your traffic grew 25%', 'Visibility Analytics');
     expect(html).toContain('first-run-banner');
     expect(html).toContain('Welcome to Visibility Analytics!');
@@ -267,28 +267,28 @@ describe('P3.2 — First-Run Banner', () => {
   });
 
   it('buildFirstRunBanner escapes XSS in headline', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('<script>alert(1)</script>', 'Test');
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;');
   });
 
   it('buildFirstRunBanner escapes XSS in product name', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('headline', '<img onerror=alert(1)>');
     expect(html).not.toContain('<img onerror');
     expect(html).toContain('&lt;img');
   });
 
   it('buildFirstRunBanner has dismiss button with JS handler', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('test', 'Product');
     expect(html).toContain('dismissFirstRun');
     expect(html).toContain('Got it');
   });
 
   it('buildFirstRunBanner shows the feedback loop steps', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('test', 'Product');
     expect(html).toContain('Read your insight');
     expect(html).toContain('Take the action');
@@ -297,7 +297,7 @@ describe('P3.2 — First-Run Banner', () => {
   });
 
   it('buildFirstRunBanner handles empty headline', async () => {
-    const { buildFirstRunBanner } = await import('../../src/workers/cockpit-ui-components.mjs');
+    const { buildFirstRunBanner } = await import('../../src/assets/cockpit-ui-components.mjs');
     const html = buildFirstRunBanner('', 'Product');
     expect(html).toContain('Your first insight is loading');
   });

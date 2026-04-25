@@ -22,7 +22,7 @@ describe('SSRF Protection — isPrivateOrReserved', () => {
   let handleAuditRequest;
 
   beforeEach(async () => {
-    ({ handleAuditRequest } = await import('../../src/workers/free-audit.mjs'));
+    ({ handleAuditRequest } = await import('../../src/api/marketing/free-audit-handler.mjs'));
   });
 
   /**
@@ -162,7 +162,7 @@ describe('Audit Rate Limiting — checkAuditRateLimit', () => {
   let handleAuditRequest;
 
   beforeEach(async () => {
-    ({ handleAuditRequest } = await import('../../src/workers/free-audit.mjs'));
+    ({ handleAuditRequest } = await import('../../src/api/marketing/free-audit-handler.mjs'));
   });
 
   function makeAuditRequest(url, ip = '203.0.113.1') {
@@ -527,7 +527,7 @@ describe('Tier-Gate — tierRank and meetsMinimumTier', () => {
   let tierRank, meetsMinimumTier, tierHasFeature, resolveEffectiveTier, TIER_ORDER;
 
   beforeEach(async () => {
-    const mod = await import('../../src/workers/tier-gate.mjs');
+    const mod = await import('../../src/auth/tier-gate.mjs');
     tierRank = mod.tierRank;
     meetsMinimumTier = mod.meetsMinimumTier;
     tierHasFeature = mod.tierHasFeature;

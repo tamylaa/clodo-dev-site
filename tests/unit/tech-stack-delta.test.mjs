@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { SEO_TOOLS } from '../../src/config/outbound-constants.mjs';
 
 // Mock dependencies so the enrichment module can be imported
-vi.mock('../../src/workers/free-audit.mjs', () => ({ analyzeHTML: vi.fn() }));
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({ analyzeHTML: vi.fn() }));
 vi.mock('../../src/enrichment/contact-extractor.mjs', () => ({
     extractContacts: vi.fn(),
     extractOutreachChannels: vi.fn(),

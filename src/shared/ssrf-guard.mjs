@@ -5,7 +5,7 @@
  * destinations) that resolve to private, loopback, link-local, or cloud
  * metadata IP ranges.
  *
- * Used by: src/workers/free-audit.mjs, src/enrichment/contact-extractor.mjs
+ * Used by: src/api/marketing/free-audit-handler.mjs, src/enrichment/contact-extractor.mjs
  *
  * @module shared/ssrf-guard
  */

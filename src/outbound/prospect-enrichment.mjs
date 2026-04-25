@@ -18,7 +18,7 @@
  * @module outbound/prospect-enrichment
  */
 
-import { analyzeHTML } from '../workers/free-audit.mjs';
+import { analyzeHTML } from '../api/marketing/free-audit-handler.mjs';
 import { extractContacts, extractOutreachChannels } from '../enrichment/contact-extractor.mjs';
 import { extractTopics } from '../enrichment/topic-extractor.mjs';
 import {

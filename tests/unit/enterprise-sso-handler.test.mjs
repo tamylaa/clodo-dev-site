@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { handleEnterpriseSsoRoutes } from '../../src/workers/enterprise-sso-handler.mjs';
+import { handleEnterpriseSsoRoutes } from '../../src/auth/enterprise-sso-handler.mjs';
 
 function createMockEnv() {
     const store = {};

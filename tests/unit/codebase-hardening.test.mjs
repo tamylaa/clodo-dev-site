@@ -237,7 +237,7 @@ describe('Consolidator — gsc.queries null safety', () => {
 describe('Payment handler — minimum amount check', () => {
   it('MIN_AMOUNTS constant exists', async () => {
     const fs = await import('fs');
-    const code = fs.readFileSync('src/workers/payment-handler.mjs', 'utf-8');
+    const code = fs.readFileSync('src/api/payment-handler.mjs', 'utf-8');
     // Verify the min-amount enforcement exists after the amount === 0 check
     expect(code).toContain('amount > 0 && amount < minAmount');
     // Ensure user-facing text is routed through i18n instead of inline literals.
@@ -250,7 +250,7 @@ describe('Payment handler — minimum amount check', () => {
 describe('Payment handler — credit pack lookup', () => {
   it('does not silently fallback to 50 credits', async () => {
     const fs = await import('fs');
-    const code = fs.readFileSync('src/workers/payment-handler.mjs', 'utf-8');
+    const code = fs.readFileSync('src/api/payment-handler.mjs', 'utf-8');
     // The old code had `|| 50` as a silent fallback — should be gone
     const creditCaseMatch = code.match(/case 'credits':[\s\S]{0,1500}/);
     expect(creditCaseMatch).toBeTruthy();
@@ -265,9 +265,9 @@ describe('Payment handler — credit pack lookup', () => {
 
 describe('Request.json() safety — all endpoints guarded', () => {
   const filesToCheck = [
-    'src/workers/payment-handler.mjs',
-    'src/workers/oauth-handler.mjs',
-    'src/workers/user-pages.mjs',
+    'src/api/payment-handler.mjs',
+    'src/auth/oauth-handler.mjs',
+    'src/render/shared/user-pages.mjs',
     'src/sharing/share-email.mjs',
     'src/sharing/share-events.mjs',
     'src/tenancy/tenant-api.mjs',

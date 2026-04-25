@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderCommunicationsSection } from '../../src/workers/settings-communications-view.mjs';
+import { renderCommunicationsSection } from '../../src/render/settings/communications-entry.mjs';
 
 describe('renderCommunicationsSection', () => {
     it('renders tenant-facing messaging and webhook controls', () => {

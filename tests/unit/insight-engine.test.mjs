@@ -14,11 +14,11 @@ beforeEach(async () => {
   vi.clearAllMocks()
 
   // Mock section-renderers (escHtml)
-  vi.doMock('../../src/visualization/section-renderers.mjs', () => ({
+  vi.doMock('../../src/visualization/shared/section-renderers.mjs', () => ({
     escHtml: vi.fn(s => s || '')
   }))
 
-  const mod = await import('../../src/visualization/insight-engine.mjs')
+  const mod = await import('../../src/visualization/shared/insight-engine.mjs')
   computeDataDrivenInsights = mod.computeDataDrivenInsights
 })
 

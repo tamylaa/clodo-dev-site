@@ -22,7 +22,7 @@ vi.mock('../../src/workers/middleware.mjs', async (importOriginal) => {
     };
 });
 
-const { handleAdminOutboundHighIntent } = await import('../../src/workers/admin-outbound-dashboard.mjs');
+const { handleAdminOutboundHighIntent } = await import('../../src/render/admin/outbound-entry.mjs');
 const { HIGH_INTENT_LIMITS } = await import('../../src/config/outbound-admin-config.mjs');
 
 function row(overrides = {}) {

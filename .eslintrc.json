@@ -88,6 +88,48 @@
       "rules": {
         "no-console": "off"
       }
+    },
+    {
+      "files": [
+        "src/render/**/*.mjs"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "warn",
+          {
+            "patterns": [
+              { "group": ["**/workers/**"], "message": "src/render/** must not import from src/workers/. Render is a pure SSR layer." },
+              { "group": ["**/api/**"], "message": "src/render/** must not import from src/api/. Render is a pure SSR layer." },
+              { "group": ["**/materialization/**"], "message": "src/render/** must not import from src/materialization/. Pass an already-built envelope as an argument." },
+              { "group": ["**/storage/**"], "message": "src/render/** must not import from src/storage/. No KV access inside render." },
+              { "group": ["**/tenancy/**"], "message": "src/render/** must not import from src/tenancy/. No tenant/KV side effects inside render." },
+              { "group": ["**/oauth/**"], "message": "src/render/** must not import from src/oauth/." }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "warn",
+          { "name": "fetch", "message": "src/render/** must be side-effect-free. Move data fetching to src/api/ or src/materialization/." },
+          { "name": "caches", "message": "src/render/** must be side-effect-free." }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/materialization/**/*.mjs"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "warn",
+          {
+            "patterns": [
+              { "group": ["**/render/**"], "message": "src/materialization/** must not import from src/render/. Envelopes are consumed by render, not the other way around." },
+              { "group": ["**/workers/**"], "message": "src/materialization/** must not import from src/workers/. Keep workers at the HTTP edge." },
+              { "group": ["**/api/**"], "message": "src/materialization/** must not import from src/api/. Envelopes are consumed by api handlers." }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

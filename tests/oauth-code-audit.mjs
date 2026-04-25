@@ -35,7 +35,7 @@ const CRITICAL_FILES = [
   'src/oauth/audit-logger.mjs',
   'src/oauth/admin-diagnostics.mjs',
   'src/oauth/multi-app-manager.mjs',
-  'src/workers/oauth-handler.mjs',
+  'src/auth/oauth-handler.mjs',
   'src/workers/index-notification.mjs',
   'shopify-app/src/oauth/shopify-oauth-client.mjs',
   'src/tenancy/tenant-context.mjs',
@@ -209,7 +209,7 @@ class CodeAudit {
     console.log('\n🛣️  Checking OAuth routes registration...');
 
     const workerContent = this.readFile('src/workers/index-notification.mjs');
-    const oauthHandlerContent = this.readFile('src/workers/oauth-handler.mjs');
+    const oauthHandlerContent = this.readFile('src/auth/oauth-handler.mjs');
 
     // Check if OAuth handler is imported
     if (workerContent.includes('handleOAuthRoutes')) {
@@ -344,7 +344,7 @@ class CodeAudit {
     console.log('\n🔐 Checking security...');
 
     const tokenManagerContent = this.readFile('src/oauth/token-manager.mjs');
-    const handlerContent = this.readFile('src/workers/oauth-handler.mjs');
+    const handlerContent = this.readFile('src/auth/oauth-handler.mjs');
 
     // Check token encryption
     if (tokenManagerContent.includes('AES-256') || tokenManagerContent.includes('encrypt')) {

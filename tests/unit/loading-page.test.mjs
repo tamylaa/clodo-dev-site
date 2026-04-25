@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { serveLoadingPage } from '../../src/workers/loading-page.mjs';
+import { serveLoadingPage } from '../../src/render/shared/loading-entry.mjs';
 
 describe('loading-page.mjs', () => {
 

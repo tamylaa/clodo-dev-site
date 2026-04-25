@@ -8,7 +8,7 @@ vi.mock('../../src/analysis/schema-generator.mjs', () => ({
   getCMSInstructions: vi.fn(() => ['Step 1: paste into header']),
 }));
 
-vi.mock('../../src/visualization/insight-helpers.mjs', async (importOriginal) => {
+vi.mock('../../src/visualization/shared/insight-helpers.mjs', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
@@ -27,7 +27,7 @@ import {
   buildContentDepthInsight,
   buildInternalLinkingInsight,
   buildTechnicalSEOInsight,
-} from '../../src/visualization/insight-site-wide.mjs';
+} from '../../src/visualization/shared/insight-site-wide.mjs';
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 

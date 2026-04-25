@@ -19,15 +19,15 @@ vi.mock('../../src/workers/session.mjs', () => ({
   getSessionUser: vi.fn(),
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(async () => ({ active: true, plan: 'growth' })),
 }));
 
-vi.mock('../../src/workers/tier-gate.mjs', () => ({
+vi.mock('../../src/auth/tier-gate.mjs', () => ({
   resolveEffectiveTier: vi.fn(() => 'growth'),
 }));
 
-vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
+vi.mock('../../src/render/shared/auth-gate-entry.mjs', () => ({
   serveAuthGatePage: vi.fn(() => new Response('login-required', { status: 200 })),
 }));
 
@@ -55,9 +55,9 @@ vi.mock('../../src/utils/sanitize.mjs', () => ({
 
 import { handleShareManagementPage } from '../../src/sharing/share-management-page.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
-import { checkSubscriptionStatus } from '../../src/workers/payment-handler.mjs';
-import { resolveEffectiveTier } from '../../src/workers/tier-gate.mjs';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
+import { checkSubscriptionStatus } from '../../src/api/payment-handler.mjs';
+import { resolveEffectiveTier } from '../../src/auth/tier-gate.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
 import { listShares } from '../../src/sharing/share-token-manager.mjs';
 
 // ── Helpers ───────────────────────────────────────────────────────────

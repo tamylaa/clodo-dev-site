@@ -66,16 +66,27 @@ function _summaryLine(diagnosis) {
  * Secondary descriptive note shown in the always-visible summary row.
  * Keeps the Pulse top-line explanatory even when detail body is collapsed.
  */
-function _summaryNote(diagnosis) {
+function _summaryNote(diagnosis, timeContext, periodKPIs) {
     if (!diagnosis) {
         return _tr('pulse.narrativeStack.summaryNoteDefault', 'We will surface what to do next as soon as enough signal is available.');
     }
+
+    // Preserve richer human context for the common visibility-vs-clicks gap.
+    if (diagnosis.templateId === 'impression-click-gap' && periodKPIs) {
+        const impressions = Number(periodKPIs.impressions || 0);
+        const clicks = Number(periodKPIs.clicks || 0);
+        const ctr = Number(periodKPIs.ctr || 0);
+        const label = timeContext?.label || 'this week';
+        const fixTime = diagnosis.estimatedFixTime || '20 minutes';
+        return `This ${label}, ${clicks.toLocaleString()} people chose your site out of ${impressions.toLocaleString()} search appearances - a ${ctr.toFixed(1)}% click-through rate. The main factor is snippet gap - and it is fixable in about ${fixTime}.`;
+    }
+
     const raw = diagnosis.diagnosisText || diagnosis.narrativeText || '';
     const trimmed = String(raw).trim();
     if (!trimmed) {
         return _tr('pulse.narrativeStack.summaryNoteOnTrack', 'Your visibility trend is being monitored for notable changes.');
     }
-    return trimmed.length > 180 ? `${trimmed.slice(0, 177)}...` : trimmed;
+    return trimmed.length > 260 ? `${trimmed.slice(0, 257)}...` : trimmed;
 }
 
 /**
@@ -139,6 +150,55 @@ function _streakPill(streakState) {
  * @param {boolean}     [params.defaultExpanded] Start expanded.
  * @returns {string} HTML
  */
+/**
+ * Always-on "next action" pill. Auto-pilot surface so the summary row never
+ * looks silent — even when diagnosis is null or metrics are empty we tell
+ * the user exactly what one click will do. Accepts a minimal shape
+ * `{ label, href, kind }` so callers control copy + routing; falls back to
+ * a neutral "Refresh" affordance if nothing is provided.
+ */
+function _nextActionPill(nextAction) {
+    if (!nextAction || !nextAction.label) {
+        return '';
+    }
+    const kind = nextAction.kind || 'default';
+    const href = nextAction.href || '#';
+    const icon = nextAction.icon || '→';
+    return `<a class="ns-next-action ns-next-action-${esc(kind)}" href="${esc(href)}" role="button" data-auto-pilot="next-action"><span class="ns-next-action-icon" aria-hidden="true">${esc(icon)}</span><span class="ns-next-action-label">${esc(nextAction.label)}</span></a>`;
+}
+
+/**
+ * Freshness chip. Tells the user how old the data is in human terms so they
+ * never wonder whether the screen is live. Shows a live dot when a
+ * background refresh is in flight (SWR).
+ */
+function _freshnessChip(freshness) {
+    if (!freshness) {
+        return '';
+    }
+    const { ageMinutes = null, refreshing = false, label = null } = freshness;
+    let humanAge = label;
+    if (!humanAge && ageMinutes != null) {
+        if (ageMinutes < 2) {
+            humanAge = 'Just now';
+        } else if (ageMinutes < 60) {
+            humanAge = `Updated ${Math.round(ageMinutes)}m ago`;
+        } else if (ageMinutes < 60 * 24) {
+            humanAge = `Updated ${Math.round(ageMinutes / 60)}h ago`;
+        } else {
+            humanAge = `Updated ${Math.round(ageMinutes / (60 * 24))}d ago`;
+        }
+    }
+    if (!humanAge && !refreshing) {
+        return '';
+    }
+    const dot = refreshing
+        ? '<span class="ns-fresh-dot ns-fresh-dot-refreshing" aria-hidden="true"></span>'
+        : '<span class="ns-fresh-dot" aria-hidden="true"></span>';
+    const text = refreshing ? `${humanAge || 'Refreshing'} · live refresh` : humanAge;
+    return `<span class="ns-freshness" role="status" aria-live="polite">${dot}<span class="ns-freshness-text">${esc(text)}</span></span>`;
+}
+
 export function renderNarrativeStack({
     diagnosis,
     timeContext,
@@ -149,14 +209,18 @@ export function renderNarrativeStack({
     ranked = [],
     streakState = null,
     weekState = {},
+    nextAction = null,
+    freshness = null,
     defaultExpanded = DEFAULT_EXPANDED,
 } = {}) {
     const severity = diagnosis?.severity || 'on_track';
     const summary = _summaryLine(diagnosis);
-    const summaryNote = _summaryNote(diagnosis);
+    const summaryNote = _summaryNote(diagnosis, timeContext, periodKPIs);
     const severityPill = _severityPill(diagnosis);
     const healthPill = _healthPill(siteHealth);
     const streakPill = _streakPill(streakState);
+    const nextActionPill = _nextActionPill(nextAction);
+    const freshnessChip = _freshnessChip(freshness);
 
     const expanded = defaultExpanded ? 'true' : 'false';
     const bodyHidden = defaultExpanded ? '' : 'hidden';
@@ -191,6 +255,8 @@ export function renderNarrativeStack({
           ${severityPill}
           ${healthPill}
           ${streakPill}
+          ${freshnessChip}
+          ${nextActionPill}
         </div>
       </div>
       <button

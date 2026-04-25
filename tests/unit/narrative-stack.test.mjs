@@ -98,6 +98,26 @@ describe('renderNarrativeStack', () => {
         expect(html).toContain('data-severity="on_track"');
     });
 
+    it('renders richer snippet-gap context in the visible summary row', () => {
+        const html = renderNarrativeStack({
+            ...baseArgs(),
+            diagnosis: {
+                templateId: 'impression-click-gap',
+                severity: 'watch_this',
+                headlineText: 'Impressions grew 25% but clicks did not follow',
+                diagnosisText: 'Generic fallback text that should not be used for the top summary.',
+                estimatedFixTime: '20 minutes',
+            },
+            timeContext: { period: '28d', label: 'last 28 days' },
+            periodKPIs: { clicks: 125, impressions: 5400, ctr: 2.3, position: 8.4 },
+        });
+
+        expect(html).toContain('This last 28 days, 125 people chose your site out of 5,400 search appearances');
+        expect(html).toContain('2.3% click-through rate');
+        expect(html).toContain('snippet gap');
+        expect(html).toContain('20 minutes');
+    });
+
     it('embeds the nested pulse-lede output inside the body', () => {
         const html = renderNarrativeStack(baseArgs());
         expect(html).toContain('pulse-lede');

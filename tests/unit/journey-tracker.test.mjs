@@ -5,7 +5,7 @@ import {
   getRecentJourneyEvents,
   insertJourneyEvent,
   JOURNEY_EVENTS
-} from '../../src/workers/journey-tracker.mjs';
+} from '../../src/feedback/journey-tracker.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

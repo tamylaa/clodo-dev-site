@@ -1,0 +1,958 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title> â Know what changed, why it matters, what to do next</title>
+  <meta name="description" content="Your search data, interpreted. Not another dashboard â an operating system for organic growth. Connect Google Search Console and get actionable insights in 30 seconds.">
+  <meta name="color-scheme" content="dark">
+  
+  <meta property="og:type" content="website">
+  <meta property="og:title" content=" â Know what changed, why it matters, what to do next">
+  <meta property="og:description" content="Know what changed. Why it matters. What to do next. A diagnostic engine for hands-on tech founders.">
+  <meta property="og:url" content="https://visibility.clodo.dev/my">
+  <meta property="og:image" content="https://visibility.clodo.dev/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content=" â Know what changed, why it matters, what to do next">
+  <meta name="twitter:description" content="Know what changed. Why it matters. What to do next.">
+  <meta name="twitter:image" content="https://visibility.clodo.dev/og-image.png">
+  <link rel="canonical" href="https://visibility.clodo.dev/my">
+  <style nonce="n/iqx4lmVfAGXT9YW6QOLA">
+     /* ââ Design tokens â same as dashboard ââ */
+    :root {
+      --space-xs:4px; --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px; --space-2xl:48px;
+      --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-full:999px;
+      --max-width:920px;
+      --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+      --font-mono:'SF Mono','Fira Code','Consolas',monospace;
+      --text-hero:2.25rem; --text-lg:1.3rem; --text-base:1.0625rem; --text-sm:0.9375rem; --text-xs:0.8125rem;
+      --leading-tight:1.3; --leading-normal:1.55;
+    }
+    [data-theme="dark"] {
+      --bg-body:#0c0f17; --bg-card:#151923; --bg-card-hover:#1c2233; --bg-inset:#1a1f2e; --bg-topbar:#111520;
+      --border:#262d3d; --border-focus:#3b82f6;
+      --text-primary:#e8ecf4; --text-secondary:#94a3b8; --text-tertiary:#64748b; --text-inverse:#ffffff;
+      --shadow-sm:0 1px 2px rgba(0,0,0,0.2); --shadow-md:0 2px 8px rgba(0,0,0,0.25); --shadow-lg:0 8px 24px rgba(0,0,0,0.3);
+      --shadow-glow:0 0 0 3px rgba(59,130,246,0.15);
+      --accent:#3b82f6; --accent-hover:#2563eb; --accent-bg:rgba(59,130,246,0.08);
+      --success:#10b981; --success-bg:rgba(16,185,129,0.08);
+      --warning:#f59e0b; --danger:#ef4444; --purple:#8b5cf6;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:var(--font); background:var(--bg-body); color:var(--text-primary); min-height:100vh; -webkit-font-smoothing:antialiased; }
+
+    /* ââ Topbar â identical to dashboard ââ */
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:var(--space-sm) var(--space-lg); background:var(--bg-topbar); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; height:52px; }
+    .topbar-left { display:flex; align-items:center; gap:0.6rem; }
+    .logo { font-size:1.25rem; color:var(--accent); }
+    .logo-text { font-weight:700; font-size:1rem; }
+    .topbar-right { display:flex; gap:1rem; align-items:center; }
+    .topbar-right a { color:var(--text-secondary); text-decoration:none; font-size:var(--text-sm); transition:color 0.2s; }
+    .topbar-right a:hover { color:var(--text-primary); }
+
+    /* ââ Layout ââ */
+    .page { max-width:var(--max-width); margin:0 auto; padding:var(--space-2xl) var(--space-lg) 4rem; }
+
+    /* ââ Hero ââ */
+    .hero { margin-bottom:var(--space-2xl); }
+    .hero-label { display:inline-flex; align-items:center; gap:6px; padding:4px 14px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:600; color:var(--accent); background:var(--accent-bg); border:1px solid rgba(59,130,246,0.15); margin-bottom:var(--space-md); letter-spacing:0.3px; }
+    .hero h1 { font-size:var(--text-hero); font-weight:700; line-height:var(--leading-tight); margin-bottom:var(--space-sm); color:var(--text-primary); }
+    .hero h1 em { font-style:normal; color:var(--accent); }
+    .hero .sub { font-size:var(--text-base); color:var(--text-secondary); line-height:var(--leading-normal); max-width:720px; }
+    .hero-positioning { font-size:var(--text-xs); font-weight:600; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:var(--space-md); }
+    .hero-demo-bar { display:flex; align-items:center; gap:var(--space-md); margin-top:var(--space-lg); flex-wrap:wrap; }
+    .hero-cta { font-size:var(--text-base); padding:14px 28px; }
+    .hero-cta svg { width:20px; height:20px; }
+    .hero-demo-btn { display:inline-flex; align-items:center; gap:8px; padding:12px 24px; background:var(--accent); color:#fff; border-radius:var(--radius-md); font-size:var(--text-sm); font-weight:600; text-decoration:none; transition:all 0.2s; }
+    .hero-demo-btn:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(59,130,246,0.25); }
+    .hero-demo-btn .arrow { transition:transform 0.2s; }
+    .hero-demo-btn:hover .arrow { transform:translateX(3px); }
+    .hero-demo-hint { font-size:var(--text-xs); color:var(--text-tertiary); }
+    .demo-link { color:var(--accent) !important; font-weight:600 !important; transition:opacity 0.2s; }
+    .demo-link:hover { opacity:0.8; }
+
+    /* ââ Trust and proof signals ââ */
+    .proof-section { margin-bottom:var(--space-2xl); }
+    .proof-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .proof-section .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .proof-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .proof-grid { grid-template-columns:1fr; } }
+    .proof-card { display:block; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); text-decoration:none; transition:border-color 0.2s, transform 0.2s; }
+    .proof-card:hover { border-color:var(--accent); transform:translateY(-1px); }
+    .proof-card .title { font-size:var(--text-sm); font-weight:600; color:var(--text-primary); margin-bottom:3px; }
+    .proof-card .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    .consent-panel { margin-top:var(--space-sm); padding:var(--space-sm); background:var(--bg-inset); border:1px solid var(--border); border-radius:var(--radius-sm); }
+    .consent-check { display:flex; align-items:flex-start; gap:8px; font-size:var(--text-xs); color:var(--text-secondary); line-height:var(--leading-normal); }
+    .consent-check input { margin-top:2px; accent-color:var(--accent); }
+    .consent-check a { color:var(--accent); text-decoration:none; }
+    .consent-check a:hover { text-decoration:underline; }
+    .consent-note { margin-top:6px; font-size:11px; color:var(--text-tertiary); }
+
+    /* ââ Insight preview ââ */
+    .insight-preview { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); margin-bottom:var(--space-xl); position:relative; overflow:hidden; }
+    .insight-preview::before { content:'LIVE EXAMPLE'; position:absolute; top:var(--space-sm); right:var(--space-md); font-size:var(--text-xs); font-weight:600; color:var(--success); letter-spacing:0.5px; opacity:0.7; }
+    .insight-headline { font-size:var(--text-lg); font-weight:700; line-height:var(--leading-tight); margin-bottom:var(--space-sm); }
+    .insight-body { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .insight-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--space-sm); }
+    .insight-kpi { background:var(--bg-inset); border-radius:var(--radius-sm); padding:var(--space-sm) var(--space-md); }
+    .insight-kpi .val { font-size:var(--text-lg); font-weight:700; color:var(--text-primary); }
+    .insight-kpi .lbl { font-size:var(--text-xs); color:var(--text-tertiary); }
+    .insight-kpi .delta { font-size:var(--text-xs); font-weight:600; }
+    .insight-kpi .delta.up { color:var(--success); }
+    .insight-kpi .delta.down { color:var(--danger); }
+    .insight-so-what { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); padding-top:var(--space-md); border-top:1px solid var(--border); margin-top:var(--space-md); }
+    .insight-so-what strong { color:var(--text-primary); }
+
+    /* ââ CTA section ââ */
+    .cta-section { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); margin-bottom:var(--space-2xl); }
+    @media(max-width:640px) { .cta-section { grid-template-columns:1fr; } }
+    .cta-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); transition:all 0.2s; }
+    .cta-card:hover { border-color:var(--accent); box-shadow:var(--shadow-glow); }
+    .cta-card.primary { border-color:var(--accent); }
+    .cta-badge { display:inline-flex; padding:3px 10px; border-radius:12px; font-size:var(--text-xs); font-weight:600; margin-bottom:var(--space-md); }
+    .cta-badge.trial { background:var(--accent-bg); color:var(--accent); }
+    .cta-badge.enterprise { background:rgba(139,92,246,0.1); color:var(--purple); }
+    .cta-title { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-xs); }
+    .cta-desc { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .cta-steps { list-style:none; margin-bottom:var(--space-lg); }
+    .cta-steps li { font-size:var(--text-sm); color:var(--text-secondary); padding:4px 0; display:flex; gap:8px; align-items:baseline; }
+    .cta-steps li .num { flex-shrink:0; width:20px; height:20px; border-radius:50%; background:var(--accent-bg); color:var(--accent); font-size:var(--text-xs); font-weight:700; display:flex; align-items:center; justify-content:center; }
+
+    /* ââ Buttons ââ */
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 20px; border-radius:var(--radius-md); font-size:var(--text-sm); font-weight:600; cursor:pointer; transition:all 0.2s; border:none; text-decoration:none; width:100%; font-family:var(--font); }
+    .btn:disabled { opacity:0.5; cursor:not-allowed; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover:not(:disabled) { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(59,130,246,0.25); }
+    .btn-outline { background:transparent; color:var(--purple); border:1px solid var(--border); }
+    .btn-outline:hover { border-color:var(--purple); background:rgba(139,92,246,0.05); }
+    .btn svg { width:16px; height:16px; flex-shrink:0; }
+
+    /* ââ What makes this different ââ */
+    .diff-section { margin-bottom:var(--space-2xl); }
+    .diff-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); }
+    .diff-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .diff-grid { grid-template-columns:1fr; } }
+    .alt-connect-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:768px) { .alt-connect-grid { grid-template-columns:1fr 1fr; } }
+    @media(max-width:480px) { .alt-connect-grid { grid-template-columns:1fr; } }
+    .diff-item { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); }
+    .diff-item .icon { font-size:1.25rem; margin-bottom:var(--space-xs); display:block; }
+    .diff-item .title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .diff-item .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+    .diff-item .instead { font-size:var(--text-xs); color:var(--text-tertiary); margin-top:6px; padding-top:6px; border-top:1px solid var(--border); font-style:italic; }
+
+    /* ââ What you get ââ */
+    .layers { margin-bottom:var(--space-2xl); }
+    .layers h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); }
+    .layer-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); margin-bottom:var(--space-sm); display:flex; gap:var(--space-md); align-items:flex-start; }
+    .layer-icon { flex-shrink:0; width:36px; height:36px; border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+    .layer-icon.pulse { background:var(--accent-bg); }
+    .layer-icon.action { background:var(--success-bg); }
+    .layer-icon.explore { background:rgba(139,92,246,0.08); }
+    .layer-icon.ai { background:rgba(249,115,22,0.08); }
+    .layer-content { flex:1; }
+    .layer-title { font-size:var(--text-sm); font-weight:600; margin-bottom:2px; }
+    .layer-desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+    .layer-tag { display:inline-flex; padding:2px 8px; border-radius:var(--radius-full); font-size:9px; font-weight:600; margin-left:6px; letter-spacing:0.3px; }
+    .layer-tag.free { background:var(--success-bg); color:var(--success); }
+    .layer-tag.credits { background:rgba(249,115,22,0.08); color:#f97316; }
+
+    /* ââ Data sources ââ */
+    .sources-note { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); margin-bottom:var(--space-2xl); }
+    .sources-note .label { font-size:var(--text-xs); font-weight:600; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:var(--space-sm); }
+    .sources-list { display:flex; flex-wrap:wrap; gap:6px; }
+    .source-pill { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:var(--radius-full); font-size:var(--text-xs); font-weight:500; }
+    .source-pill.included { background:var(--success-bg); color:var(--success); }
+    .source-pill.credentials { background:rgba(245,158,11,0.08); color:var(--warning); border:1px solid rgba(245,158,11,0.2); }
+    .source-pill.addon { background:var(--bg-inset); color:var(--text-tertiary); border:1px solid var(--border); }
+
+    /* ââ Enterprise form ââ */
+    .ent-form { display:none; margin-top:var(--space-md); }
+    .ent-form.show { display:block; }
+    #api-key-form { display:none; }
+    #api-key-form.show { display:block; }
+    #cf-form, #ga4-form { display:none; }
+    #cf-form.show, #ga4-form.show { display:block; }
+    #api-key-status { display:none; }
+    #api-key-status.show { display:block; }
+    #api-key-status.state-accent { color:var(--accent); }
+    #api-key-status.state-success { color:var(--success); }
+    #api-key-status.state-danger { color:var(--danger); }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:480px) { .form-grid { grid-template-columns:1fr; } }
+    .field { display:flex; flex-direction:column; gap:4px; }
+    .field.full { grid-column:1/-1; }
+    .field label { font-size:var(--text-xs); font-weight:500; color:var(--text-secondary); }
+    .field input, .field select { padding:8px 12px; background:var(--bg-body); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-primary); font-size:var(--text-sm); font-family:var(--font); outline:none; transition:border 0.2s; }
+    .field input:focus, .field select:focus { border-color:var(--border-focus); }
+    .field input::placeholder { color:var(--text-tertiary); }
+    .form-success { display:none; text-align:center; padding:var(--space-xl) var(--space-md); }
+    .form-success.show { display:block; }
+
+
+    /* ââ Sharing & Collaboration ââ */
+    .collab-section { margin-bottom:var(--space-2xl); }
+    .collab-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .collab-section .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .collab-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-sm); }
+    @media(max-width:640px) { .collab-grid { grid-template-columns:1fr; } }
+    .collab-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); }
+    .collab-card .icon { font-size:1.25rem; margin-bottom:var(--space-xs); display:block; }
+    .collab-card .title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .collab-card .desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    /* ââ AI Workflow ââ */
+    .ai-workflow { margin-bottom:var(--space-2xl); }
+    .ai-workflow h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-sm); }
+    .ai-workflow .sub { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .ai-flow-steps { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-sm); }
+    @media(max-width:640px) { .ai-flow-steps { grid-template-columns:1fr; } }
+    .ai-flow-step { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-md); text-align:center; position:relative; }
+    .ai-flow-step .step-num { display:inline-flex; width:24px; height:24px; border-radius:50%; background:rgba(249,115,22,0.1); color:#f97316; font-size:var(--text-xs); font-weight:700; align-items:center; justify-content:center; margin-bottom:var(--space-sm); }
+    .ai-flow-step .step-title { font-size:var(--text-sm); font-weight:600; margin-bottom:4px; }
+    .ai-flow-step .step-desc { font-size:var(--text-xs); color:var(--text-tertiary); line-height:var(--leading-normal); }
+
+    /* ââ Product Stats ââ */
+    .stats-section { margin-bottom:var(--space-2xl); }
+    .stats-section h2 { font-size:var(--text-base); font-weight:700; margin-bottom:var(--space-md); text-align:center; }
+    .stats-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-md); }
+    @media(max-width:640px) { .stats-grid { grid-template-columns:1fr; } }
+    .stat-item { text-align:center; }
+    .stat-item .val { font-size:1.75rem; font-weight:700; color:var(--accent); }
+    .stat-item .lbl { font-size:var(--text-xs); color:var(--text-tertiary); margin-top:2px; }
+
+    /* ââ Focus & Accessibility ââ */
+    :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:var(--radius-sm); }
+
+    /* ââ Mobile Responsive ââ */
+    @media(max-width:768px) {
+      .page { padding:var(--space-xl) var(--space-md) 3rem; }
+      .hero h1 { font-size:1.75rem; }
+      .hero .sub { max-width:100%; }
+      .hero-demo-bar { flex-direction:column; align-items:flex-start; }
+      .topbar-right { gap:0.5rem; }
+      .topbar-right a { font-size:var(--text-xs); }
+      .insight-kpis { grid-template-columns:1fr; gap:var(--space-xs); }
+      .insight-kpi { display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-xs) var(--space-md); }
+      .insight-kpi .val { font-size:var(--text-base); }
+      .layer-card { flex-direction:column; gap:var(--space-sm); }
+      .cta-section { gap:var(--space-sm); }
+      .sources-list { gap:4px; }
+    }
+    @media(max-width:480px) {
+      .page { padding:var(--space-lg) var(--space-sm) 2rem; }
+      .hero h1 { font-size:1.5rem; }
+      .hero-positioning { font-size:0.65rem; letter-spacing:1px; }
+      .hero-label { font-size:0.7rem; padding:3px 10px; }
+      .topbar { padding:var(--space-xs) var(--space-sm); height:44px; }
+      .topbar-right a:not(.demo-link) { display:none; }
+      .logo-text { font-size:var(--text-sm); }
+      .stat-item .val { font-size:1.4rem; }
+      .cta-card { padding:var(--space-md); }
+      .diff-item { padding:var(--space-sm); }
+      .collab-card { padding:var(--space-sm); }
+    }
+
+    /* ââ Error ââ */
+    .error-msg { color:var(--danger); padding:var(--space-md); background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.15); border-radius:var(--radius-md); font-size:var(--text-sm); margin-bottom:var(--space-lg); text-align:center; }
+
+    /* ââ Footer ââ */
+    .page-footer { text-align:center; padding:var(--space-lg) 0; border-top:1px solid var(--border); margin-top:var(--space-2xl); font-size:var(--text-xs); color:var(--text-tertiary); }
+    .page-footer a { color:var(--text-secondary); text-decoration:none; }
+    .footer-links { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:8px; }
+
+    /* ââ Animations ââ */
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+    .page > * { animation:fadeIn 0.4s ease both; }
+    .page > *:nth-child(2) { animation-delay:0.05s; }
+    .page > *:nth-child(3) { animation-delay:0.1s; }
+    .page > *:nth-child(4) { animation-delay:0.15s; }
+    .page > *:nth-child(5) { animation-delay:0.2s; }
+    .page > *:nth-child(6) { animation-delay:0.25s; }
+    .page > *:nth-child(7) { animation-delay:0.3s; }
+    .page > *:nth-child(8) { animation-delay:0.35s; }
+    .page > *:nth-child(9) { animation-delay:0.4s; }
+    .page > *:nth-child(10) { animation-delay:0.45s; }
+
+    /* ââ Inline Audit Section ââ */
+    .audit-inline { margin-bottom:var(--space-2xl); }
+    .audit-inline-divider { text-align:center; color:var(--text-tertiary); font-size:var(--text-xs); margin-bottom:var(--space-md); display:flex; align-items:center; gap:12px; }
+    .audit-inline-divider::before, .audit-inline-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .audit-inline-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); transition:border-color 0.2s; }
+    .audit-inline-card:hover { border-color:var(--accent); box-shadow:var(--shadow-glow); }
+    .audit-inline-header { display:flex; align-items:center; gap:var(--space-sm); margin-bottom:var(--space-xs); }
+    .audit-inline-icon { font-size:1.3rem; }
+    .audit-inline-title { font-size:var(--text-base); font-weight:700; }
+    .audit-inline-desc { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-normal); margin-bottom:var(--space-md); }
+    .audit-inline-form { display:flex; gap:var(--space-sm); }
+    .audit-inline-form input { flex:1; padding:10px 14px; background:var(--bg-body); border:1px solid var(--border); border-radius:var(--radius-md); color:var(--text-primary); font-size:var(--text-sm); font-family:var(--font); outline:none; transition:border 0.2s; }
+    .audit-inline-form input:focus { border-color:var(--border-focus); }
+    .audit-inline-form input::placeholder { color:var(--text-tertiary); }
+    .audit-inline-form button { white-space:nowrap; width:auto; }
+    .audit-result-inline { display:none; margin-top:var(--space-md); }
+    .audit-result-inline.show { display:block; }
+    .audit-mini-score { display:inline-flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm) var(--space-md); background:var(--bg-inset); border-radius:var(--radius-md); font-size:var(--text-sm); }
+    .audit-mini-score .score-val { font-size:1.1rem; font-weight:700; }
+    @media(max-width:480px) { .audit-inline-form { flex-direction:column; } .audit-inline-form button { width:100%; } }
+  
+/* Extracted from inline style attributes */
+.inl-0 { position:absolute; top:-40px; left:16px; background:var(--accent); color:#fff; padding:8px 16px; border-radius:0 0 var(--radius-sm) var(--radius-sm); z-index:1000; font-size:var(--text-sm); font-weight:600; text-decoration:none; transition:top 0.2s; }
+.inl-1 { color:var(--text-secondary); font-size:0.85rem; }
+.inl-2 { color:var(--accent); text-decoration:underline; }
+.inl-3 { margin-top:var(--space-lg); }
+.inl-4 { grid-template-columns:1fr; max-width:480px; margin:0 auto var(--space-2xl); }
+.inl-5 { margin-bottom:var(--space-2xl); }
+.inl-6 { cursor:pointer; color:var(--text-secondary); font-size:var(--text-sm); text-align:center; }
+.inl-7 { margin-top:var(--space-md); }
+.inl-8 { grid-template-columns:1fr; }
+.inl-9 { margin-top:var(--space-xs); }
+.inl-10 { font-size:2rem; display:block; margin-bottom:var(--space-sm); }
+.inl-11 { font-weight:600; margin-bottom:4px; }
+.inl-12 { font-size:var(--text-sm); color:var(--text-secondary); }
+.inl-13 { text-align:center; color:var(--text-tertiary); font-size:var(--text-xs); margin-bottom:var(--space-md); display:flex; align-items:center; gap:12px; }
+.inl-14 { flex:1; height:1px; background:var(--border); }
+.inl-15 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:var(--space-sm); }
+.inl-16 { border-color:var(--border); flex-direction:column; align-items:center; gap:0; }
+.inl-17 { font-size:1.25rem; margin-bottom:4px; }
+.inl-18 { font-size:var(--text-xs); color:var(--text-tertiary); margin-top:4px; }
+.inl-19 { display:none; margin-top:var(--space-md); background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-lg); }
+.inl-20 { display:none; }
+.inl-21 { font-weight:600; margin-bottom:var(--space-sm); }
+.inl-22 { margin-bottom:var(--space-sm); }
+.inl-23 { font-size:var(--text-xs); color:var(--text-secondary); display:block; margin-bottom:4px; }
+.inl-24 { width:100%; padding:8px 12px; background:var(--bg-body); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-primary); font-size:var(--text-sm); font-family:var(--font); }
+.inl-25 { margin-bottom:var(--space-md); }
+.inl-26 { font-size:var(--text-xs); color:var(--text-secondary); margin-bottom:var(--space-sm); line-height:var(--leading-normal); }
+.inl-27 { display:none; margin-top:var(--space-sm); font-size:var(--text-xs); text-align:center; }
+</style>
+    
+
+<meta name="theme-color" content="#3b82f6">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="x-partner-origin" content="https://visibility.clodo.dev">
+</head>
+<body>
+  <a href="#main-content" class="skip-link inl-0">Skip to main content</a>
+  <style nonce="n/iqx4lmVfAGXT9YW6QOLA">.skip-link:focus{top:0;}</style>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo">â</span>
+      <span class="logo-text"></span>
+    </div>
+    <div class="topbar-right">
+      <a href="https://visibility.clodo.dev/cockpit" class="demo-link">See Live Demo â</a>
+      <a href="https://visibility.clodo.dev/trust" class="inl-1">Trust Center</a>
+      <a href="https://visibility.clodo.dev/methodology" target="_blank" rel="noopener" class="inl-1">Help</a>
+      <a href="https://shopify-seo.clodo.dev/landing" title="For Shopify merchants" class="inl-1">ðï¸ Shopify App</a>
+      <a href="https://visibility.clodo.dev/affiliate" class="inl-1">ðÂ Refer & Earn</a>
+      
+      
+    </div>
+  </header>
+
+  <div class="page" id="main-content">
+    
+
+    <!-- âââ 1. HERO â Frame the problem âââ -->
+    <div class="hero">
+      <span class="hero-label">â For site owners who do their own SEO</span>
+      <h1>Your site has SEO issues.<br>Other tools show you charts.<br><em>We fix them.</em></h1>
+      <p class="sub">Connect Google Search Console. Get a diagnosis in 90 seconds. Approve a fix. Watch the numbers move. The engine measures every action so the next recommendation is sharper.</p>
+      <div class="hero-demo-bar">
+        <button class="btn btn-primary hero-cta" id="hero-connect-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          Connect Google Account
+        </button>
+        <span class="hero-demo-hint">or <a href="https://visibility.clodo.dev/cockpit" class="inl-2">explore the live demo</a> â no sign-up needed</span>
+      </div>
+    </div>
+
+    <!-- âââ 2. THE ENGINE â Diagnose â Prioritize â Fix â Measure âââ -->
+    <div class="diff-section">
+      <h2>Diagnose â Prioritize â Fix â Measure</h2>
+      <div class="diff-grid">
+        <div class="diff-item">
+          <span class="icon">ð©º</span>
+          <div class="title">1. Diagnose</div>
+          <div class="desc">The engine reads your Search Console data and tells you <strong>what happened and why</strong> â not a chart, a diagnosis. "Impressions grew 36% but clicks didn't follow â snippet gap."</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">ð¯</span>
+          <div class="title">2. Prioritize</div>
+          <div class="desc">One action at a time. Today's single highest-impact task, with step-by-step instructions. Complete it, get the next. Three tasks per week â focused, not overwhelming.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">ð¤</span>
+          <div class="title">3. Fix</div>
+          <div class="desc">The AI agent proposes a fix. You approve it with one click. Low-risk fixes auto-execute. You stay in control â the engine does the work.</div>
+        </div>
+        <div class="diff-item">
+          <span class="icon">ð</span>
+          <div class="title">4. Measure</div>
+          <div class="desc">Every fix is tracked. Did clicks go up? Did rankings improve? The before/after proof feeds back into the engine so recommendations get sharper over time.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- âââ INSIGHT PREVIEW âââ -->
+    <div class="insight-preview">
+      <div class="insight-headline">Impressions grew 36% but clicks didn't follow â snippet gap</div>
+      <div class="insight-body">More people are seeing your site in search results but aren't choosing to click. Your titles and meta descriptions need to be more compelling, or you're ranking too low for searchers to notice you.</div>
+      <div class="insight-kpis">
+        <div class="insight-kpi">
+          <div class="val">255</div>
+          <div class="lbl">People who saw you</div>
+          <div class="delta up">â 36%</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">0</div>
+          <div class="lbl">People who chose you</div>
+          <div class="delta">â</div>
+        </div>
+        <div class="insight-kpi">
+          <div class="val">23.4</div>
+          <div class="lbl">Avg position</div>
+          <div class="delta up">â 18%</div>
+        </div>
+      </div>
+      <div class="insight-so-what"><strong>This is a real headline</strong> from a  user. Not a chart. A sentence that tells you what happened and why â then the agent proposes a fix you can approve with one click.</div>
+    </div>
+
+    <!-- âââ INLINE AUDIT â try before you connect âââ -->
+    <div class="audit-inline">
+      <div class="audit-inline-divider">or try a free diagnostic first</div>
+      <div class="audit-inline-card">
+        <div class="audit-inline-header">
+          <span class="audit-inline-icon">ð</span>
+          <span class="audit-inline-title">Instant Visibility Diagnostic</span>
+        </div>
+        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate â no sign-in required.</div>
+        <form class="audit-inline-form" id="inlineAuditForm">
+          <input type="text" name="url" placeholder="https://your-website.com" required autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
+        </form>
+        <div class="audit-result-inline" id="auditResultInline"></div>
+      </div>
+    </div>
+
+    <!-- âââ 3. PROOF âââ -->
+    <div class="stats-section">
+      <h2>Proof this engine works</h2>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="val">30s</div>
+          <div class="lbl">Setup time - Google sign-in to first insight</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">17</div>
+          <div class="lbl">Diagnostic types - from a single Google sign-in</div>
+        </div>
+        <div class="stat-item">
+          <div class="val">3</div>
+          <div class="lbl">Tasks per week â focused, not overwhelming</div>
+        </div>
+      </div>
+      <div class="proof-grid inl-3">
+        <a class="proof-card" href="https://visibility.clodo.dev/cockpit">
+          <div class="title">Live demo cockpit</div>
+          <div class="desc">Real diagnostic views â explore before connecting.</div>
+        </a>
+        <a class="proof-card" href="https://visibility.clodo.dev/health">
+          <div class="title">Platform health</div>
+          <div class="desc">Machine-readable runtime health for the production worker.</div>
+        </a>
+        <a class="proof-card" href="https://visibility.clodo.dev/trust">
+          <div class="title">Trust center</div>
+          <div class="desc">Privacy, security, data practices, and consent records.</div>
+        </a>
+        <a class="proof-card" href="https://visibility.clodo.dev/methodology">
+          <div class="title">AI methodology</div>
+          <div class="desc">Pipeline steps, prompt surfaces, and output evidence model.</div>
+        </a>
+      </div>
+    </div>
+
+    <!-- âââ 4. FOR AGENCIES âââ -->
+    <div class="collab-section">
+      <h2>For agencies: your brand, your clients, one dashboard</h2>
+      <p class="sub">Run it on your domain. Manage all your client sites from one portfolio view. Your clients see your brand, not ours.</p>
+      <div class="collab-grid">
+        <div class="collab-card">
+          <span class="icon">ð·ï¸</span>
+          <div class="title">White-label</div>
+          <div class="desc">Custom domain, your logo, your colors. Shared reports carry your brand identity.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">ð</span>
+          <div class="title">Portfolio dashboard</div>
+          <div class="desc">Health scores, issue counts, and trends across all client sites at a glance. Drill into any site in one click.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">â¡</span>
+          <div class="title">Batch actions</div>
+          <div class="desc">Fix low-risk issues across all sites at once. Export monthly client reports with one click.</div>
+        </div>
+        <div class="collab-card">
+          <span class="icon">ð¤</span>
+          <div class="title">Delegate tasks</div>
+          <div class="desc">Share scoped tasks via link, email, WhatsApp, or Slack. Recipients see only what you allow. Links expire automatically.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- âââ 5. GET STARTED âââ -->
+    <div class="cta-section inl-4">
+      <div class="cta-card primary">
+        <span class="cta-badge trial">â¡ READY IN 90 SECONDS</span>
+        <div class="cta-title">Connect your site</div>
+        <div class="cta-desc">Sign in with Google, pick your site, and your dashboard is ready. Most first connections complete in under a minute.</div>
+        <ol class="cta-steps">
+          <li><span class="num">1</span>Sign in with your Google account</li>
+          <li><span class="num">2</span>Pick which site to analyze</li>
+          <li><span class="num">3</span>Read this week's headline â done</li>
+        </ol>
+        <button class="btn btn-primary" id="connect-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          Connect Google Account
+        </button>
+        <div class="consent-panel">
+          <label class="consent-check" for="consent-check">
+            <input type="checkbox" id="consent-check">
+            <span>
+              I have reviewed and accept the
+              <a href="https://visibility.clodo.dev/privacy" target="_blank" rel="noopener">Privacy Policy</a>,
+              <a href="https://visibility.clodo.dev/security" target="_blank" rel="noopener">Security Overview</a>,
+              <a href="https://visibility.clodo.dev/data-practices" target="_blank" rel="noopener">Data Practices</a>, and
+              <a href="https://visibility.clodo.dev/consent" target="_blank" rel="noopener">Consent Recording</a>.
+            </span>
+          </label>
+          <div class="consent-note">Policy version 2026-04-04. A consent event is logged before authentication starts.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- âââ ENTERPRISE + OTHER PLATFORMS (collapsed) âââ -->
+    <details class="inl-5">
+      <summary class="inl-6">Enterprise self-hosted or other platforms â</summary>
+      <div class="inl-7">
+        <div class="cta-section inl-8">
+          <div class="cta-card" id="enterprise-card">
+            <span class="cta-badge enterprise">ENTERPRISE</span>
+            <div class="cta-title">Self-hosted deployment</div>
+            <div class="cta-desc">Run the engine on your own Cloudflare account. Full data sovereignty, custom domain, white-label branding.</div>
+            <button class="btn btn-outline" id="toggle-ent-btn" type="button">Request a call back</button>
+            <div class="ent-form" id="ent-form">
+              <div class="form-grid">
+                <div class="field"><label>Name *</label><input id="ent-name" placeholder="Jane Smith"></div>
+                <div class="field"><label>Company</label><input id="ent-company" placeholder="Acme Corp"></div>
+                <div class="field full"><label>Email *</label><input type="email" id="ent-email" placeholder="jane@acme.com"></div>
+                <div class="field">
+                  <label>Country Code</label>
+                  <select id="ent-country">
+                    <option value="+91">ð®ð³ +91</option>
+                    <option value="+1">ðºð¸ +1</option>
+                    <option value="+44">ð¬ð§ +44</option>
+                    <option value="+49">ð©ðª +49</option>
+                    <option value="+61">ð¦ðº +61</option>
+                    <option value="+971">ð¦ðª +971</option>
+                    <option value="+65">ð¸ð¬ +65</option>
+                    <option value="+81">ð¯ðµ +81</option>
+                    <option value="+33">ð«ð· +33</option>
+                    <option value="+55">ð§ð· +55</option>
+                  </select>
+                </div>
+                <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
+                <div class="field full inl-9"><button class="btn btn-primary" id="ent-submit" type="button">Submit inquiry</button></div>
+              </div>
+            </div>
+            <div class="form-success" id="ent-success">
+              <span class="inl-10">â</span>
+              <div class="inl-11">Thank you</div>
+              <div class="inl-12">We'll get back to you within 24 hours.</div>
+            </div>
+          </div>
+        </div>
+        <div class="alt-connect inl-7">
+          <div class="inl-13">
+            <span class="inl-14"></span>
+            Other platforms &amp; tools
+            <span class="inl-14"></span>
+          </div>
+          <div class="alt-connect-grid inl-15">
+            <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-outline inl-16">
+              <span class="inl-17">ðï¸</span>
+              <span>Shopify SEO App</span>
+              <span class="inl-18">For Shopify stores</span>
+            </a>
+            <button class="btn btn-outline inl-16" type="button" data-platform="cloudflare">
+              <span class="inl-17">âï¸</span>
+              <span>Cloudflare</span>
+              <span class="inl-18">Analytics only</span>
+            </button>
+            <button class="btn btn-outline inl-16" type="button" data-platform="firebase">
+              <span class="inl-17">ð¥</span>
+              <span>Firebase / GA4</span>
+              <span class="inl-18">Analytics only</span>
+            </button>
+          </div>
+          <div id="api-key-form" class="inl-19">
+            <div id="cf-form" class="inl-20">
+              <div class="inl-21">âï¸ Cloudflare Analytics</div>
+              <div class="field inl-22"><label class="inl-23">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" class="inl-24"></div>
+              <div class="field inl-25"><label class="inl-23">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" class="inl-24"></div>
+              <button class="btn btn-primary" id="connect-cloudflare-btn" type="button">Connect &amp; view your dashboard</button>
+            </div>
+            <div id="ga4-form" class="inl-20">
+              <div class="inl-21">ð¥ Firebase / GA4</div>
+              <div class="inl-26">
+                GA4 uses the same Google sign-in as Search Console. We'll request analytics read-only access instead.
+              </div>
+              <div class="field inl-25"><label class="inl-23">GA4 Property ID</label><input id="ga4-prop" placeholder="properties/123456789" class="inl-24"></div>
+              <button class="btn btn-primary" id="connect-ga4-btn" type="button">Sign in with Google (Analytics)</button>
+            </div>
+          </div>
+          <div id="api-key-status" class="inl-27"></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- âââ Footer âââ -->
+    <div class="page-footer">
+      <p> Â· Built on Cloudflare Workers Â· <a href="https://visibility.clodo.dev/cockpit" class="demo-link">Explore Demo â</a></p>
+      <div class="footer-links">
+        <a href="https://visibility.clodo.dev/methodology" target="_blank" rel="noopener">Documentation</a>
+        <a href="https://visibility.clodo.dev/trust">Trust Center</a>
+        <a href="https://visibility.clodo.dev/status">Status</a>
+        <a href="https://visibility.clodo.dev/changelog">Changelog</a>
+        <a href="https://visibility.clodo.dev/methodology">Methodology</a>
+        <a href="https://visibility.clodo.dev/evidence">Evidence</a>
+        <a href="https://visibility.clodo.dev/privacy">Privacy</a>
+        <a href="https://visibility.clodo.dev/security">Security</a>
+        <a href="https://visibility.clodo.dev/data-practices">Data Practices</a>
+        <a href="https://visibility.clodo.dev/consent">Consent</a>
+        <a href="https://visibility.clodo.dev/methodology" target="_blank" rel="noopener">Documentation</a><a href="https://visibility.clodo.dev/methodology" target="_blank" rel="noopener">Help</a>
+      </div>
+    </div>
+  </div>
+
+  <script nonce="n/iqx4lmVfAGXT9YW6QOLA">
+    var LOGIN_BRANDING = {"primaryAuthFlow":"google_oauth","primaryButtonLabel":"Connect Google Account","primaryConsentScope":"gsc-oauth","primaryInitiatePath":"/api/oauth/google/initiate?provider=gsc&returnUrl=/my?_just_oauth=1"};
+
+    function resolvePartnerOrigin() {
+      var fromMeta = document.querySelector('meta[name="x-partner-origin"]')?.content || '';
+      var candidate = (fromMeta || '').trim();
+      if (!candidate) {
+        return 'https://visibility.clodo.dev';
+      }
+      try {
+        return new URL(candidate).origin;
+      } catch (_) {
+        return 'https://visibility.clodo.dev';
+      }
+    }
+
+    var PARTNER_ORIGIN = resolvePartnerOrigin();
+
+    function partnerUrl(path) {
+      var normalizedPath = String(path || '');
+      if (!normalizedPath.startsWith('/')) {
+        normalizedPath = '/' + normalizedPath;
+      }
+      return PARTNER_ORIGIN + normalizedPath;
+    }
+
+    async function reconnectOAuth(btn) {
+      btn.disabled = true;
+      btn.textContent = 'Reconnectingâ¦';
+      try {
+        var resp = await fetch(btn.dataset.reconnectUrl);
+        if (!resp.ok) throw new Error('Failed to start reconnect');
+        var data = await resp.json();
+        if (data.authUrl) {
+          window.location.href = data.authUrl;
+        } else {
+          throw new Error('No auth URL received');
+        }
+      } catch (e) {
+        // Fallback: try popup-based OAuth
+        try {
+          startOAuth();
+        } catch (e2) {
+          alert('Reconnect failed: ' + e.message + '. Please refresh the page and try again.');
+          btn.disabled = false;
+          btn.textContent = 'Reconnect account';
+        }
+      }
+    }
+
+    function toggleEntForm() {
+      document.getElementById('ent-form').classList.toggle('show');
+    }
+
+    async function submitEnterprise() {
+      var btn = document.getElementById('ent-submit');
+      var name = document.getElementById('ent-name').value.trim();
+      var email = document.getElementById('ent-email').value.trim();
+      var phone = document.getElementById('ent-phone').value.trim();
+      if (!name || !email || !phone) { alert('Please fill in all required fields.'); return; }
+      btn.disabled = true; btn.textContent = 'Submitting...';
+      try {
+        var resp = await fetch(partnerUrl('/my/enterprise'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name, email: email, phone: phone, company: document.getElementById('ent-company').value.trim(), countryCode: document.getElementById('ent-country').value })
+        });
+        if (!resp.ok) throw new Error('Submission failed');
+        document.getElementById('ent-form').classList.remove('show');
+        document.getElementById('ent-success').classList.add('show');
+      } catch (e) { alert(e.message); btn.disabled = false; btn.textContent = 'Submit inquiry'; }
+    }
+
+    var CONSENT_POLICY_VERSION = '2026-04-04';
+
+    async function ensureConsent(scope) {
+      var consentCheck = document.getElementById('consent-check');
+      if (!consentCheck || !consentCheck.checked) {
+        alert('Please review and accept the privacy and security disclosures before connecting data.');
+        if (consentCheck) consentCheck.focus();
+        return false;
+      }
+
+      try {
+        var resp = await fetch(partnerUrl('/api/compliance/consent'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            disclosuresAccepted: true,
+            scope: scope,
+            policyVersion: CONSENT_POLICY_VERSION,
+            page: window.location.pathname,
+          }),
+        });
+        if (!resp.ok) {
+          var err = await resp.json().catch(function() { return {}; });
+          throw new Error(err.error || 'Consent recording failed');
+        }
+      } catch (e) {
+        alert('Unable to record consent right now: ' + e.message);
+        return false;
+      }
+
+      return true;
+    }
+
+    async function startOAuth() {
+      var btn = document.getElementById('connect-btn');
+      var primaryLabel = LOGIN_BRANDING.primaryButtonLabel || 'Continue';
+      btn.disabled = true;
+      btn.textContent = LOGIN_BRANDING.primaryAuthFlow === 'enterprise_sso'
+        ? 'Redirecting to organization sign-inâ¦'
+        : 'Opening Google Sign-inâ¦';
+      try {
+        var consentOk = await ensureConsent(LOGIN_BRANDING.primaryConsentScope || 'gsc-oauth');
+        if (!consentOk) {
+          btn.disabled = false;
+          btn.textContent = primaryLabel;
+          return;
+        }
+
+        if (LOGIN_BRANDING.primaryAuthFlow === 'enterprise_sso') {
+          window.location.href = partnerUrl(LOGIN_BRANDING.primaryInitiatePath);
+          return;
+        }
+
+        var resp = await fetch(partnerUrl(LOGIN_BRANDING.primaryInitiatePath));
+        if (!resp.ok) throw new Error('Failed to start OAuth');
+        var d = await resp.json();
+        var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
+        if (!popup) { window.location.href = d.authUrl; return; }
+        // The popup success page sends postMessage({type:'oauth-success'}) as soon
+        // as the token is written. We listen for it and wait 1.5 s before navigating
+        // â this gives Cloudflare KV time to propagate the token to this edge PoP.
+        // The popup.closed poll below is a fallback in case postMessage is missed.
+        var navigated = false;
+        function oauthMsgHandler(e) {
+          if (e.origin !== window.location.origin) return;
+          if (e.data && e.data.type === 'oauth-success') {
+            navigated = true;
+            clearInterval(interval);
+            window.removeEventListener('message', oauthMsgHandler);
+            // Use ?_just_oauth=1 so /my can run its post-OAuth KV retry logic
+            // if this browser lands on an edge PoP before token propagation.
+            window.location.href = partnerUrl('/my?_just_oauth=1');
+          }
+        }
+        window.addEventListener('message', oauthMsgHandler);
+        var interval = setInterval(function() {
+          if (popup.closed && !navigated) {
+            navigated = true;
+            clearInterval(interval);
+            window.removeEventListener('message', oauthMsgHandler);
+            // popup.closed fallback: KV write happened before the success page
+            // rendered, so by the time the user closes it, propagation is done.
+            // ?_just_oauth=1 triggers the server retry loop for the rare cold-PoP case.
+            window.location.href = partnerUrl('/my?_just_oauth=1');
+          }
+        }, 1000);
+        setTimeout(function() { clearInterval(interval); window.removeEventListener('message', oauthMsgHandler); if (!popup.closed) popup.close(); }, 300000);
+      } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+        btn.textContent = primaryLabel;
+      }
+    }
+
+    function normalizeAuditUrlInput(raw) {
+      var value = (raw || '').trim();
+      if (!value) return '';
+      if (value.indexOf('//') === 0) {
+        value = 'https:' + value;
+      }
+      if (!new RegExp('^[a-zA-Z][a-zA-Z0-9+.-]*://').test(value)) {
+        value = 'https://' + value;
+      }
+      return value;
+    }
+
+    function runInlineAudit(e) {
+      e.preventDefault();
+      var btn = document.getElementById('inlineAuditBtn');
+      var input = document.querySelector('#inlineAuditForm input');
+      var url = normalizeAuditUrlInput(input.value);
+      if (!url) return;
+      input.value = url;
+      btn.disabled = true;
+      btn.textContent = 'Analyzingâ¦';
+      // Navigate to the audit results page
+      window.location.href = '/audit?url=' + encodeURIComponent(url);
+    }
+
+    function showApiKeyForm(platform) {
+      var form = document.getElementById('api-key-form');
+      var cloudflareForm = document.getElementById('cf-form');
+      var ga4Form = document.getElementById('ga4-form');
+      form.classList.add('show');
+      cloudflareForm.classList.toggle('show', platform === 'cloudflare');
+      ga4Form.classList.toggle('show', platform === 'firebase');
+      form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    async function connectCloudflare() {
+      var token = document.getElementById('cf-token').value.trim();
+      var zone = document.getElementById('cf-zone').value.trim();
+      if (!token || !zone) { alert('Please enter both API Token and Zone ID.'); return; }
+      var consentOk = await ensureConsent('cloudflare-apikey');
+      if (!consentOk) return;
+      var status = document.getElementById('api-key-status');
+      status.classList.add('show', 'state-accent');
+      status.classList.remove('state-success', 'state-danger');
+      status.textContent = 'Validating credentialsâ¦';
+      try {
+        // First initiate a minimal OAuth session (auto-creates session for API-key-only users)
+        var resp = await fetch(partnerUrl('/api/oauth/apikey-connect'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ platform: 'cloudflare', credentials: { cloudflareToken: token, cloudflareZoneId: zone } })
+        });
+        if (!resp.ok) { var err = await resp.json().catch(function() { return {}; }); throw new Error(err.error || 'Connection failed'); }
+        status.classList.add('state-success');
+        status.classList.remove('state-accent', 'state-danger');
+        status.textContent = 'â Connected! Redirecting to your dashboardâ¦';
+        setTimeout(function() { window.location.href = partnerUrl('/my'); }, 1000);
+      } catch (e) {
+        status.classList.add('state-danger');
+        status.classList.remove('state-accent', 'state-success');
+        status.textContent = 'â ' + e.message;
+      }
+    }
+
+    async function connectGA4() {
+      var propId = document.getElementById('ga4-prop').value.trim();
+      if (!propId) { alert('Please enter your GA4 Property ID (e.g. properties/123456789).'); return; }
+      var consentOk = await ensureConsent('ga4-oauth');
+      if (!consentOk) return;
+      // Store the property ID in localStorage, then kick off Google OAuth with analytics scope
+      try {
+        localStorage.setItem('_vis_ga4_prop', propId);
+      } catch (e) { /* localStorage may be unavailable */ }
+      try {
+        var resp = await fetch(partnerUrl('/api/oauth/google/initiate?provider=ga4&returnUrl=%2Fmy%3F_just_oauth%3D1&ga4PropertyId=' + encodeURIComponent(propId)));
+        if (!resp.ok) throw new Error('Failed to start OAuth');
+        var d = await resp.json();
+        var popup = window.open(d.authUrl, 'oauth', 'width=600,height=700');
+        if (!popup) { window.location.href = d.authUrl; return; }
+        var navigated = false;
+        function ga4MsgHandler(e) {
+          if (e.origin !== window.location.origin) return;
+          if (e.data && e.data.type === 'oauth-success') {
+            navigated = true; clearInterval(interval);
+            window.removeEventListener('message', ga4MsgHandler);
+            window.location.href = partnerUrl('/my?_just_oauth=1');
+          }
+        }
+        window.addEventListener('message', ga4MsgHandler);
+        var interval = setInterval(function() {
+          if (popup.closed && !navigated) { navigated = true; clearInterval(interval); window.removeEventListener('message', ga4MsgHandler); window.location.href = partnerUrl('/my?_just_oauth=1'); }
+        }, 1000);
+        setTimeout(function() { clearInterval(interval); if (!popup.closed) popup.close(); }, 300000);
+      } catch (e) { alert(e.message); }
+    }
+
+    function bindAuthGateHandlers() {
+      var reconnectBtn = document.getElementById('reconnect-oauth-btn');
+      if (reconnectBtn) {
+        reconnectBtn.addEventListener('click', function() {
+          reconnectOAuth(reconnectBtn);
+        });
+      }
+
+      var connectBtn = document.getElementById('connect-btn');
+      if (connectBtn) {
+        connectBtn.addEventListener('click', startOAuth);
+      }
+
+      var heroConnectBtn = document.getElementById('hero-connect-btn');
+      if (heroConnectBtn) {
+        heroConnectBtn.addEventListener('click', startOAuth);
+      }
+
+      var toggleEntBtn = document.getElementById('toggle-ent-btn');
+      if (toggleEntBtn) {
+        toggleEntBtn.addEventListener('click', toggleEntForm);
+      }
+
+      var entSubmitBtn = document.getElementById('ent-submit');
+      if (entSubmitBtn) {
+        entSubmitBtn.addEventListener('click', submitEnterprise);
+      }
+
+      var inlineAuditForm = document.getElementById('inlineAuditForm');
+      if (inlineAuditForm) {
+        inlineAuditForm.addEventListener('submit', runInlineAudit);
+      }
+
+      var platformButtons = document.querySelectorAll('[data-platform]');
+      for (var i = 0; i < platformButtons.length; i += 1) {
+        var btn = platformButtons[i];
+        btn.addEventListener('click', function(event) {
+          showApiKeyForm(event.currentTarget.dataset.platform);
+        });
+      }
+
+      var cloudflareBtn = document.getElementById('connect-cloudflare-btn');
+      if (cloudflareBtn) {
+        cloudflareBtn.addEventListener('click', connectCloudflare);
+      }
+
+      var ga4Btn = document.getElementById('connect-ga4-btn');
+      if (ga4Btn) {
+        ga4Btn.addEventListener('click', connectGA4);
+      }
+    }
+
+    bindAuthGateHandlers();
+  </script>
+  
+<script nonce="n/iqx4lmVfAGXT9YW6QOLA">(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.nonce='n/iqx4lmVfAGXT9YW6QOLA';d.innerHTML="window.__CF$cv$params={r:'9f1afc3f0cbd811b',t:'MTc3NzA5NTMzNg=='};var a=document.createElement('script');a.nonce='n/iqx4lmVfAGXT9YW6QOLA';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" nonce="n/iqx4lmVfAGXT9YW6QOLA" data-cf-beacon='{"version":"2024.11.0","token":"ed9c0001880742d2af072758495676cf","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>

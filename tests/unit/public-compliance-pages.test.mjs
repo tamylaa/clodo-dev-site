@@ -13,7 +13,7 @@ import {
     handleStatusJsonOptions,
     handleStatusPage,
     handleTrustPage,
-} from '../../src/workers/public-compliance-pages.mjs';
+} from '../../src/render/marketing/public-compliance-entry.mjs';
 
 function makeRequest(path, init = {}) {
     return new Request(`https://visibility.clodo.dev${path}`, init);

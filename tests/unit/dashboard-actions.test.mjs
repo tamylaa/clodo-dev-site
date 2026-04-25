@@ -189,7 +189,7 @@ beforeEach(async () => {
     )
   }))
 
-  const mod = await import('../../src/workers/dashboard-actions.mjs')
+  const mod = await import('../../src/api/dashboard-actions.mjs')
   handleDashboardActions = mod.handleDashboardActions
 })
 
@@ -1675,7 +1675,7 @@ describe('/dashboard/ai-* routes', () => {
     vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
     vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
     vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
-    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const mod = await import('../../src/api/dashboard-actions.mjs')
     const env = makeEnv()
     const req = makeRequest('/dashboard/ai-check', { body: {} })
     const res = await mod.handleDashboardActions(req, env)
@@ -1821,7 +1821,7 @@ describe('/dashboard/ai-* routes', () => {
     vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
     vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
     vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
-    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const mod = await import('../../src/api/dashboard-actions.mjs')
     const env = makeEnv({}, { 'latest-consolidated': JSON.stringify({ gsc: { queries: [{ query: 'test' }] } }) })
     const req = makeRequest('/dashboard/ai-intent', { body: {} })
     const res = await mod.handleDashboardActions(req, env)
@@ -1856,7 +1856,7 @@ describe('/dashboard/ai-* routes', () => {
     vi.doMock('../../src/extractors/pagespeed.mjs', () => ({ runPageSpeedAudit: vi.fn() }))
     vi.doMock('../../src/ai/keyword-intent.mjs', () => ({ classifyAllQueries: vi.fn() }))
     vi.doMock('../../src/workers/ai-engine-test.mjs', () => ({ handleAIEngineTest: vi.fn() }))
-    const mod = await import('../../src/workers/dashboard-actions.mjs')
+    const mod = await import('../../src/api/dashboard-actions.mjs')
     const env = makeEnv()
     const req = makeRequest('/dashboard/ai-check', { body: {} })
     const res = await mod.handleDashboardActions(req, env)

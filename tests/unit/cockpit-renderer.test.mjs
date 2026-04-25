@@ -114,7 +114,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
 
   // Mock data-formatter
-  vi.doMock('../../src/visualization/data-formatter.mjs', () => ({
+  vi.doMock('../../src/visualization/shared/data-formatter.mjs', () => ({
     formatScatterPlotData: vi.fn(() => ({ series: [] })),
     formatSparklineData: vi.fn(() => ({ sparklines: [] })),
     formatGeoHeatmapData: vi.fn(() => ({ rows: [] })),
@@ -136,7 +136,7 @@ beforeEach(async () => {
   }))
 
   // Mock insight-engine
-  vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+  vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
     computeDataDrivenInsights: vi.fn(() => ({
       verdict: { grade: 'B', summary: 'Good' },
       findings: [{ type: 'positive', text: 'Traffic growing' }],
@@ -598,7 +598,7 @@ describe('computeHealthScore — CTR scoring thresholds', () => {
 
   it('should assign grade A for CTR >= 5 and position <= 5 with no critical insights and positive trend', () => {
     vi.resetModules()
-    vi.doMock('../../src/visualization/data-formatter.mjs', async () => ({
+    vi.doMock('../../src/visualization/shared/data-formatter.mjs', async () => ({
       formatScatterPlotData: vi.fn(() => ({ series: [] })),
       formatSparklineData: vi.fn(() => ({ sparklines: [] })),
       formatGeoHeatmapData: vi.fn(() => ({ rows: [] })),
@@ -613,7 +613,7 @@ describe('computeHealthScore — CTR scoring thresholds', () => {
         ]
       }))
     }))
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'A', summary: 'Excellent' },
         findings: [],
@@ -672,7 +672,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
   it('should limit Quick Wins to maximum 3 items', () => {
     vi.resetModules()
     // Mock insight engine to return many quick wins
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'B', summary: 'Good' },
         findings: [],
@@ -699,7 +699,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
   })
 
   it('should filter out tasks that mention "1-2 hours" or "2-5 hours"', () => {
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'B', summary: 'Good' },
         findings: [],
@@ -727,7 +727,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
   })
 
   it('should exclude tasks over 15 minutes', () => {
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'B', summary: 'Good' },
         findings: [],
@@ -762,7 +762,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
       ]
     }]
 
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'B', summary: 'Good' },
         findings: [],
@@ -796,7 +796,7 @@ describe('extractQuickWins (via renderCockpit output)', () => {
 
   it('should fall through to insight-level effortTime when page-level is missing', () => {
     vi.resetModules()
-    vi.doMock('../../src/visualization/insight-engine.mjs', () => ({
+    vi.doMock('../../src/visualization/shared/insight-engine.mjs', () => ({
       computeDataDrivenInsights: vi.fn(() => ({
         verdict: { grade: 'B', summary: 'Good' },
         findings: [],

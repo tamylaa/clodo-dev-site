@@ -64,7 +64,7 @@ import {
     handleRateLimitUsageDashboard,
     handleWebhookDeliveryOverview,
     handleWebhookDeliveryTest,
-} from '../../src/workers/integration-routes.mjs';
+} from '../../src/workers/routes/integration-routes.mjs';
 
 function makeRequest(path = '/', method = 'GET', body = null) {
     const init = { method };

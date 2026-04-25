@@ -12,8 +12,8 @@
  * - AI chat context references correct field paths
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildClientDataJSON, sectionGate, getMissedClicks } from '../../src/visualization/cockpit/utils/data-helpers.mjs';
+import { describe, it, expect } from 'vitest';
+import { buildClientDataJSON, sectionGate } from '../../src/visualization/cockpit/utils/data-helpers.mjs';
 
 // ── buildClientDataJSON ──────────────────────────────────────────────────────
 
@@ -37,6 +37,7 @@ describe('buildClientDataJSON — client data completeness', () => {
       consolidatedData: null,
       opportunities: null,
       authContext: null,
+      payloadMeta: null,
       ...overrides,
     };
   }
@@ -89,7 +90,7 @@ describe('buildClientDataJSON — client data completeness', () => {
     expect(json).toContain('<\\/script>');
   });
 
-  it('preserves all 17 client fields', () => {
+  it('preserves all 18 client fields', () => {
     const data = makeComputedData();
     const json = buildClientDataJSON(data);
     const parsed = JSON.parse(json);
@@ -97,7 +98,7 @@ describe('buildClientDataJSON — client data completeness', () => {
       'ranked', 'scatter', 'geo', 'sparklines', 'health', 'kpis',
       'meta', 'siteStats', 'keywordTrends', 'contentRewrites',
       'aiForecasts', 'kpiTrend', 'actionEvents', 'diagnosis',
-      'consolidatedData', 'opportunities', 'authContext',
+      'consolidatedData', 'opportunities', 'authContext', 'payloadMeta',
     ];
     for (const field of expectedFields) {
       expect(field in parsed).toBe(true);

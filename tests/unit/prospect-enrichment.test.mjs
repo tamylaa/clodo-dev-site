@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // ── Mock Setup ───────────────────────────────────────────────────────────
 
 // Mock analyzeHTML
-vi.mock('../../src/workers/free-audit.mjs', () => ({
+vi.mock('../../src/api/marketing/free-audit-handler.mjs', () => ({
   analyzeHTML: vi.fn(() => ({
     score: 45,
     grade: 'D',
@@ -104,7 +104,7 @@ global.AbortSignal = { timeout: vi.fn(() => ({})) };
 
 // Now import the module under test
 const { enrichBatch } = await import('../../src/outbound/prospect-enrichment.mjs');
-const { analyzeHTML } = await import('../../src/workers/free-audit.mjs');
+const { analyzeHTML } = await import('../../src/api/marketing/free-audit-handler.mjs');
 const { extractContacts } = await import('../../src/enrichment/contact-extractor.mjs');
 const { extractTopics } = await import('../../src/enrichment/topic-extractor.mjs');
 const { emitPlatformEvent } = await import('../../src/platform/event-bus.mjs');

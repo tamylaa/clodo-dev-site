@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /**
  * admin-routes.mjs — Comprehensive Coverage Tests
  *
- * Targets all uncovered branches in src/workers/admin-routes.mjs:
+ * Targets all uncovered branches in src/workers/routes/admin-routes.mjs:
  *  - handleDataManagementRoutes (admin auth, all routes, tenant vs non-tenant, error paths)
  *  - handleTestRoutes (seed, measure, clear, error paths)
  *  - handleLegacyDashboard (success + error)
@@ -123,7 +123,7 @@ describe('handleDataManagementRoutes', () => {
 
     env = makeEnv();
     tenant = makeTenant(env);
-    mod = await import('../../src/workers/admin-routes.mjs');
+    mod = await import('../../src/workers/routes/admin-routes.mjs');
   });
 
   // ── Fail-closed: no tenant ───────────────────────────────────
@@ -212,7 +212,7 @@ describe('handleDataManagementRoutes', () => {
     vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({
       analyzePages: vi.fn(async () => ({})),
     }));
-    const mod2 = await import('../../src/workers/admin-routes.mjs');
+    const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
     const req = makeRequest('/api/data-storage-report', { headers: adminHeaders });
     const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     const json = await res.json();
@@ -443,7 +443,7 @@ describe('handleDataManagementRoutes', () => {
       vi.doMock('../../src/storage/data-lifecycle.mjs', () => ({
         getStorageReport: vi.fn(async () => ({})),
       }));
-      const mod2 = await import('../../src/workers/admin-routes.mjs');
+      const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
       const req = makeRequest('/admin/crawl-content', {
         method: 'POST',
         headers: adminHeaders,
@@ -496,7 +496,7 @@ describe('handleDataManagementRoutes', () => {
       vi.doMock('../../src/storage/data-lifecycle.mjs', () => ({
         getStorageReport: vi.fn(async () => ({})),
       }));
-      const mod2 = await import('../../src/workers/admin-routes.mjs');
+      const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
       const req = makeRequest('/admin/crawl-content', {
         method: 'POST',
         headers: adminHeaders,
@@ -745,7 +745,7 @@ describe('handleDataManagementRoutes', () => {
       vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({
         analyzePages: vi.fn(async () => ({})),
       }));
-      const mod2 = await import('../../src/workers/admin-routes.mjs');
+      const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
 
       // Env where KV_ANALYTICS is a proxy that always throws
       const badEnv = makeEnv();
@@ -829,7 +829,7 @@ describe('handleDataManagementRoutes', () => {
     vi.doMock('../../src/extractors/content-analyzer.mjs', () => ({
       analyzePages: vi.fn(async () => ({})),
     }));
-    const mod2 = await import('../../src/workers/admin-routes.mjs');
+    const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
     const req = makeRequest('/api/data-status', { headers: adminHeaders });
     const res = await mod2.handleDataManagementRoutes(req, env, verifyAdminTrue, tenant);
     expect(res.status).toBe(500);
@@ -950,7 +950,7 @@ describe('handleTestRoutes', () => {
     }));
 
     env = makeEnv();
-    mod = await import('../../src/workers/admin-routes.mjs');
+    mod = await import('../../src/workers/routes/admin-routes.mjs');
   });
 
   // ── Auth ─────────────────────────────────────────────────────
@@ -1171,7 +1171,7 @@ describe('handleTestRoutes', () => {
         measureImpact: vi.fn(async () => { throw new Error('tracker boom'); }),
       })),
     }));
-    const mod2 = await import('../../src/workers/admin-routes.mjs');
+    const mod2 = await import('../../src/workers/routes/admin-routes.mjs');
     const req = makeRequest('/__test/measure', {
       method: 'POST',
       body: { recId: 'r1', currentMetrics: { a: 1 }, baselineMetrics: { a: 0 } },
@@ -1198,7 +1198,7 @@ describe('handleLegacyDashboard', () => {
       TTL: { CONSOLIDATED_DATA: 604800 },
     }));
     env = makeEnv();
-    mod = await import('../../src/workers/admin-routes.mjs');
+    mod = await import('../../src/workers/routes/admin-routes.mjs');
   });
 
   it('returns HTML dashboard', async () => {

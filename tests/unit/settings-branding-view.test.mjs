@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderBrandingSection } from '../../src/workers/settings-branding-view.mjs';
+import { renderBrandingSection } from '../../src/render/settings/branding-entry.mjs';
 
 describe('renderBrandingSection', () => {
     it('renders the white-label guidance and trusted custom-js controls', () => {

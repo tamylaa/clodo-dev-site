@@ -342,7 +342,7 @@ export async function handleOAuthCallback(request, env, tenant) {
       // D1 funnel event — enables SQL conversion-rate queries on journey_events
       try {
         const { insertJourneyEvent, JOURNEY_EVENTS } =
-          await import('../workers/journey-tracker.mjs');
+          await import('../feedback/journey-tracker.mjs');
         insertJourneyEvent(env, {
           event: JOURNEY_EVENTS.OUTBOUND_CONVERTED,
           visitorId: storedState.visitorId || linkedVisitorId || null,

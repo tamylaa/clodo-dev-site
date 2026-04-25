@@ -14,13 +14,13 @@ vi.mock('../../src/workers/session.mjs', () => ({
   userSiteId: vi.fn((email) => `user:${email}`),
 }));
 
-vi.mock('../../src/workers/auth-gate-page.mjs', () => ({
+vi.mock('../../src/render/shared/auth-gate-entry.mjs', () => ({
   serveAuthGatePage: vi.fn((req, opts) =>
     new Response('auth-gate', { status: 200, headers: { 'Content-Type': 'text/html' } })
   ),
 }));
 
-vi.mock('../../src/workers/journey-tracker.mjs', () => ({
+vi.mock('../../src/feedback/journey-tracker.mjs', () => ({
   logJourneyEvent: vi.fn(async () => { }),
   JOURNEY_EVENTS: { SETTINGS_VIEWED: 'settings_viewed' },
 }));
@@ -54,9 +54,9 @@ vi.mock('../../src/oauth/oauth-integration.mjs', () => ({
   },
 }));
 
-import { handleUserSettings, handleSaveUserSettings } from '../../src/workers/user-settings.mjs';
+import { handleUserSettings, handleSaveUserSettings } from '../../src/api/user-settings-handler.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
 import { saveConfig, listConfigRevisions } from '@internal/cloudflare-wl-platform/config';
 
 // ── Helpers ──────────────────────────────────────────────────────────────

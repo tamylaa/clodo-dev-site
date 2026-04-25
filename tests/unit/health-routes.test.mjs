@@ -32,7 +32,7 @@ vi.mock('../../src/ai/ai-engine-client.mjs', () => ({
   })),
 }));
 
-const { handleHealthCheck, handleManualTrigger } = await import('../../src/workers/health-routes.mjs');
+const { handleHealthCheck, handleManualTrigger } = await import('../../src/workers/routes/health-routes.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

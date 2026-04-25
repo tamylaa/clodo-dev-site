@@ -86,7 +86,7 @@ describe('Error information disclosure — no stack/message leaks', () => {
   });
 
   it('dashboard-actions.mjs does not leak error.message to client', () => {
-    const code = fs.readFileSync('src/workers/dashboard-actions.mjs', 'utf-8');
+    const code = fs.readFileSync('src/api/dashboard-actions.mjs', 'utf-8');
     // The outer catch should use generic message
     expect(code).toContain("error: 'Internal server error'");
     // Should NOT have raw error.message in response JSON
@@ -95,7 +95,7 @@ describe('Error information disclosure — no stack/message leaks', () => {
   });
 
   it('api-routes.mjs does not leak error.message in AI route catches', () => {
-    const code = fs.readFileSync('src/workers/api-routes.mjs', 'utf-8');
+    const code = fs.readFileSync('src/workers/routes/api-routes.mjs', 'utf-8');
     // Check the catch blocks in AI routes don't leak
     const aiCatchBlocks = code.match(/catch \(error\)[\s\S]{0,200}?error\.message/g) || [];
     // Filter to only response-facing leaks (not console.error)
@@ -106,7 +106,7 @@ describe('Error information disclosure — no stack/message leaks', () => {
   });
 
   it('cockpit-data-api.mjs uses generic error', () => {
-    const code = fs.readFileSync('src/workers/cockpit-data-api.mjs', 'utf-8');
+    const code = fs.readFileSync('src/api/cockpit-data-api.mjs', 'utf-8');
     const catchBlock = code.match(/catch \(error\)[\s\S]{0,300}/);
     expect(catchBlock).toBeTruthy();
     expect(catchBlock[0]).toContain("'Internal server error'");
@@ -114,18 +114,18 @@ describe('Error information disclosure — no stack/message leaks', () => {
   });
 
   it('oauth-handler.mjs uses generic OAuth error', () => {
-    const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
+    const code = fs.readFileSync('src/auth/oauth-handler.mjs', 'utf-8');
     expect(code).toContain("'OAuth initiation failed'");
   });
 
   it('user-cockpit.mjs does not leak error.message to HTML', () => {
-    const code = fs.readFileSync('src/workers/user-cockpit.mjs', 'utf-8');
+    const code = fs.readFileSync('src/api/user-cockpit-handler.mjs', 'utf-8');
     expect(code).not.toContain('Something went wrong: ${error.message}');
     expect(code).toContain('Something went wrong. Please try again.');
   });
 
   it('health-routes.mjs does not leak error.message', () => {
-    const code = fs.readFileSync('src/workers/health-routes.mjs', 'utf-8');
+    const code = fs.readFileSync('src/workers/routes/health-routes.mjs', 'utf-8');
     // The JSON response body should use generic message, not error.message
     const responseBlock = code.match(/JSON\.stringify\(\{[\s\S]{0,300}unhealthy[\s\S]{0,300}\}\)/);
     expect(responseBlock).toBeTruthy();
@@ -158,13 +158,13 @@ describe('OAuth integration — returnUrl validation', () => {
 
 describe('OAuth first-connect enrichment marker flow', () => {
   it('uses done marker key for idempotent enrichment gate', () => {
-    const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
+    const code = fs.readFileSync('src/auth/oauth-handler.mjs', 'utf-8');
     expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_DONE_SUFFIX');
     expect(code).toContain("shouldRunFirstConnectEnrichment = doneMarker !== '1'");
   });
 
   it('writes completion markers and clears pending marker after enrichment', () => {
-    const code = fs.readFileSync('src/workers/oauth-handler.mjs', 'utf-8');
+    const code = fs.readFileSync('src/auth/oauth-handler.mjs', 'utf-8');
     expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_TS_SUFFIX');
     expect(code).toContain('COCKPIT_CACHE.FIRST_CONNECT_PENDING_SUFFIX');
     expect(code).toContain('firstConnectPendingKey');
@@ -179,7 +179,7 @@ describe('KV list() calls — bounded with limits', () => {
     { file: 'src/storage/history-manager.js', pattern: /\.list\(\{[^}]*\}/g },
     { file: 'src/storage/contact-manager.js', pattern: /\.list\(\{[^}]*\}/g },
     { file: 'src/monitoring/error-monitor.mjs', pattern: /\.list\(\{[^}]*\}/g },
-    { file: 'src/workers/admin-routes.mjs', pattern: /\.list\(\{[^}]*\}/g },
+    { file: 'src/workers/routes/admin-routes.mjs', pattern: /\.list\(\{[^}]*\}/g },
   ];
 
   for (const { file, pattern } of filesToCheck) {

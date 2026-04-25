@@ -85,12 +85,12 @@ describe('OAuth callback runtime enrichment markers', () => {
             clearRememberCookie: vi.fn(async () => 'remember=; Max-Age=0; Path=/'),
         }));
 
-        vi.doMock('../../src/workers/payment-handler.mjs', () => ({
+        vi.doMock('../../src/api/payment-handler.mjs', () => ({
             fulfillPurchase: vi.fn(async () => ({ success: true })),
             getSubscription: vi.fn(async () => null),
         }));
 
-        vi.doMock('../../src/workers/journey-tracker.mjs', () => ({
+        vi.doMock('../../src/feedback/journey-tracker.mjs', () => ({
             logJourneyEvent: vi.fn(async () => { }),
             JOURNEY_EVENTS: {
                 OAUTH_STARTED: 'oauth_started',
@@ -144,7 +144,7 @@ describe('OAuth callback runtime enrichment markers', () => {
             },
         };
 
-        const mod = await import('../../src/workers/oauth-handler.mjs');
+        const mod = await import('../../src/auth/oauth-handler.mjs');
         handleOAuthRoutes = mod.handleOAuthRoutes;
     });
 

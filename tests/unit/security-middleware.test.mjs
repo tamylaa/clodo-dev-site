@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 let workerModule;
 
 // Mock all route handlers to isolate security layer
-vi.mock('../../src/workers/api-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/api-routes.mjs', () => ({
   handleActionRoutes: vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
   handleFeedbackRoutes: vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
   handleAnalyticsAPI: vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
@@ -18,13 +18,13 @@ vi.mock('../../src/workers/api-routes.mjs', () => ({
   loadLatestAnalyticsData: vi.fn(async () => ({}))
 }));
 
-vi.mock('../../src/workers/admin-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/admin-routes.mjs', () => ({
   handleDataManagementRoutes: vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
   handleTestRoutes: vi.fn(async () => new Response('{"ok":true}', { status: 200 })),
   handleLegacyDashboard: vi.fn(async () => new Response('ok', { status: 200 }))
 }));
 
-vi.mock('../../src/workers/dashboard-actions.mjs', () => ({
+vi.mock('../../src/api/dashboard-actions.mjs', () => ({
   handleDashboardActions: vi.fn(async () => new Response('{"ok":true}', { status: 200 }))
 }));
 

@@ -5,7 +5,7 @@ import {
     consumeCredits,
     initializeCredits,
 } from '../../src/database/credit-manager.mjs';
-import { runCreditReconciliation } from '../../src/workers/credit-reconciler.mjs';
+import { runCreditReconciliation } from '../../src/billing/credit-reconciler.mjs';
 import { RateLimiterDO } from '../../src/durables/rate-limiter-do.mjs';
 import { CreditLedgerDO } from '../../src/durables/credit-ledger-do.mjs';
 import {

@@ -17,7 +17,7 @@ vi.mock('../../src/billing/pricing-engine.mjs', () => ({
   },
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(async () => ({ active: true, plan: 'growth' })),
 }));
 
@@ -29,7 +29,7 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   isServiceBindingOrAdmin: vi.fn(() => false),
 }));
 
-vi.mock('../../src/workers/shopify-plan-context.mjs', () => ({
+vi.mock('../../src/billing/shopify-plan-context.mjs', () => ({
   extractShopifyPlanContext: vi.fn(() => null),
 }));
 
@@ -50,12 +50,12 @@ import {
   TIER_ORDER,
   requireTier,
   requireFeature,
-} from '../../src/workers/tier-gate.mjs';
+} from '../../src/auth/tier-gate.mjs';
 
-import { checkSubscriptionStatus } from '../../src/workers/payment-handler.mjs';
+import { checkSubscriptionStatus } from '../../src/api/payment-handler.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
 import { isServiceBindingOrAdmin } from '../../src/workers/middleware.mjs';
-import { extractShopifyPlanContext } from '../../src/workers/shopify-plan-context.mjs';
+import { extractShopifyPlanContext } from '../../src/billing/shopify-plan-context.mjs';
 
 // ═══════════════════════════════════════════════════════════════════════
 // Pure logic tests (no mocks needed)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

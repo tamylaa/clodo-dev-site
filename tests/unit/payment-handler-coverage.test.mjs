@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * Payment Handler — Comprehensive Coverage Tests
  *
  * Covers all exported functions and internal branches in
- * src/workers/payment-handler.mjs including:
+ * src/api/payment-handler.mjs including:
  *
  * - fulfillPurchase (trial / base / credits / tier / unknown)
  * - getSubscription / saveSubscription / checkSubscriptionStatus
@@ -276,13 +276,13 @@ beforeEach(async () => {
 
   // ── billing-page-template mock ──
   mockBuildBillingPage = vi.fn(() => '<html>billing</html>');
-  vi.doMock('../../src/workers/billing-page-template.mjs', () => ({
+  vi.doMock('../../src/render/marketing/billing-entry.mjs', () => ({
     buildBillingPage: (...args) => mockBuildBillingPage(...args),
   }));
 
   // ── journey-tracker mock ──
   mockLogJourneyEvent = vi.fn(async () => { });
-  vi.doMock('../../src/workers/journey-tracker.mjs', () => ({
+  vi.doMock('../../src/feedback/journey-tracker.mjs', () => ({
     logJourneyEvent: (...args) => mockLogJourneyEvent(...args),
     JOURNEY_EVENTS: { BILLING_VIEWED: 'billing.viewed' },
   }));
@@ -343,7 +343,7 @@ beforeEach(async () => {
   // ── zod passthrough mock (real zod is fine, but ensure it loads) ──
   // zod is a real dependency, no mock needed
 
-  const mod = await import('../../src/workers/payment-handler.mjs');
+  const mod = await import('../../src/api/payment-handler.mjs');
   fulfillPurchase = mod.fulfillPurchase;
   getSubscription = mod.getSubscription;
   saveSubscription = mod.saveSubscription;
@@ -2357,7 +2357,7 @@ describe('Re-exported constants', () => {
   let mod;
 
   beforeEach(async () => {
-    mod = await import('../../src/workers/payment-handler.mjs');
+    mod = await import('../../src/api/payment-handler.mjs');
   });
 
   it('should re-export PLANS', () => {

@@ -1,0 +1,23 @@
+flowchart TD
+   A[analyticsData and contractData] --> B[buildContracts]
+   B --> C[computeCockpitData]
+
+   C --> D1[Deterministic local transforms<br/>scatterData sparklineData geoData pageData kpis]
+   C --> D2[Deterministic insight and ranking<br/>allInsights ranked quickWins]
+   C --> D3[Deterministic causal analysis<br/>extractDiagnosticSignals -> diagnose]
+   C --> D4[Deterministic time normalization<br/>timeContext periodKPIs kpiTrend]
+
+   E1[PredictiveAnalyticsService] --> E2[aiEngine.generateForecast]
+   E3[user-cockpit background enrichment] --> E4[aiEngine.converse]
+   E2 --> F1[SmartForecastResponse validated]
+   E4 --> F2[ChatResponse validated]
+
+   D1 --> G[canonical d]
+   D2 --> G
+   D3 --> G
+   D4 --> G
+   F1 --> G
+   F2 --> G
+
+   H[Deterministic behavior] --> H1[Same input should reproduce same output]
+   I[Non-deterministic behavior] --> I1[External model response may vary even for same prompt]

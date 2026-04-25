@@ -1,9 +1,9 @@
 /**
- * Tests for src/visualization/dashboard-renderer.mjs
+ * Tests for src/render/dashboard/dashboard-renderer.mjs
  * Phase 4: Visualization Layer — dashboard HTML generation
  */
 import { describe, it, expect } from 'vitest';
-import { renderDashboard } from '../../src/visualization/dashboard-renderer.mjs';
+import { renderDashboard } from '../../src/render/dashboard/dashboard-renderer.mjs';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────
 

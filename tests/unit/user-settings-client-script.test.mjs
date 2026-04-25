@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderSettingsClientScript } from '../../src/workers/user-settings-client-script.mjs';
+import { renderSettingsClientScript } from '../../src/assets/user-settings-client-script.mjs';
 
 describe('renderSettingsClientScript', () => {
   it('renders the preview, save, and rollback helpers with the expected tenant context', () => {

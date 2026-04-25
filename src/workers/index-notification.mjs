@@ -27,26 +27,26 @@ import {
   enforceProductionMutationGuard,
 } from './middleware.mjs';
 import { captureError, ErrorSeverity } from '../monitoring/error-monitor.mjs';
-import { handleGetErrors, handleClearErrors } from './error-dashboard.mjs';
+import { handleGetErrors, handleClearErrors } from '../render/admin/error-entry.mjs';
 
 // ── Observability & Performance ───────────────────────────────────────────
 import { sliMiddleware } from '../observability/sli-slo.mjs';
 import { etagMiddleware } from '../utils/etag.mjs';
 
 // ── Route Handlers ────────────────────────────────────────────────────────
-import { handleHealthCheck, handleManualTrigger } from './health-routes.mjs';
-import { handleCockpit, handleVisualizationDashboard } from './cockpit-routes.mjs';
-import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm } from './user-cockpit.mjs';
-import { handleCockpitDataAPI } from './cockpit-data-api.mjs';
-import { handleRecommendationsAPI } from './recommendations-api.mjs';
-import { handleCockpitCSS, handleCockpitJS } from './cockpit-assets.mjs';
-import { handleUserSettings, handleSaveUserSettings } from './user-settings.mjs';
-import { handleEnterpriseInquiry } from './user-pages.mjs';
-import { handleAIRequest } from './ai-gate.mjs';
-import { handleOAuthRoutes } from './oauth-handler.mjs';
+import { handleHealthCheck, handleManualTrigger } from './routes/health-routes.mjs';
+import { handleCockpit, handleVisualizationDashboard } from './routes/cockpit-routes.mjs';
+import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm } from '../api/user-cockpit-handler.mjs';
+import { handleCockpitDataAPI } from '../api/cockpit-data-api.mjs';
+import { handleRecommendationsAPI } from '../api/recommendations-api.mjs';
+import { handleCockpitCSS, handleCockpitJS } from '../assets/cockpit-assets.mjs';
+import { handleUserSettings, handleSaveUserSettings } from '../api/user-settings-handler.mjs';
+import { handleEnterpriseInquiry } from '../render/shared/user-pages.mjs';
+import { handleAIRequest } from '../auth/ai-gate.mjs';
+import { handleOAuthRoutes } from '../auth/oauth-handler.mjs';
 import { OAuthIntegration } from '../oauth/oauth-integration.mjs';
 import { userSiteId } from './session.mjs';
-import { handleEnterpriseSsoRoutes } from './enterprise-sso-handler.mjs';
+import { handleEnterpriseSsoRoutes } from '../auth/enterprise-sso-handler.mjs';
 import {
   handleBillingPage,
   handleCheckout,
@@ -57,12 +57,12 @@ import {
   handleRazorpayWebhook,
   handleBillingStatus,
   handleTierInfo,
-} from './payment-handler.mjs';
-import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI } from './api-routes.mjs';
-import { handleDataManagementRoutes, handleTestRoutes } from './admin-routes.mjs';
-import { handleDashboardActions } from './dashboard-actions.mjs';
-import { handleAdminUsers } from './admin-users-dashboard.mjs';
-import { handleAdminEnrich, handleAdminMyDiagnostic } from './admin-enrichment.mjs';
+} from '../api/payment-handler.mjs';
+import { handleActionRoutes, handleFeedbackRoutes, handleAnalyticsAPI } from './routes/api-routes.mjs';
+import { handleDataManagementRoutes, handleTestRoutes } from './routes/admin-routes.mjs';
+import { handleDashboardActions } from '../api/dashboard-actions.mjs';
+import { handleAdminUsers } from '../render/admin/users-entry.mjs';
+import { handleAdminEnrich, handleAdminMyDiagnostic } from '../render/admin/enrichment-entry.mjs';
 import { handleTenantRoutes } from '../tenancy/tenant-api.mjs';
 import { resolveTenantContext } from '@internal/cloudflare-wl-platform/tenancy';
 import { buildMobileMetaTags } from '../config/mobile.mjs';
@@ -73,10 +73,10 @@ import {
   clearRememberCookie,
   getSessionUser,
 } from './session.mjs';
-import { logJourneyEvent, JOURNEY_EVENTS } from './journey-tracker.mjs';
+import { logJourneyEvent, JOURNEY_EVENTS } from '../feedback/journey-tracker.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { handleAffiliateRoutes, affiliateAttributionMiddleware } from './affiliate-handler.mjs';
-import { requireTier } from './tier-gate.mjs';
+import { requireTier } from '../auth/tier-gate.mjs';
 import { rateLimitMiddleware } from './rate-limiter.mjs';
 import { getMessage } from '../config/i18n-messages.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
@@ -108,7 +108,7 @@ import {
   handleUpdateWebhook,
   handleDeleteWebhook,
   handleInternalWebhookDeliver,
-} from './webhook-routes.mjs';
+} from './routes/webhook-routes.mjs';
 
 // ── Partner Admin Portal ───────────────────────────────────────────
 import {
@@ -125,7 +125,7 @@ import {
   handlePartnerTenantOffboard,
   handlePartnerIncidentNotification,
   handleSlaStatus,
-} from './partner-routes.mjs';
+} from './routes/partner-routes.mjs';
 import {
   handlePwaManifest,
   handlePwaRegisterScript,
@@ -137,8 +137,8 @@ import {
   handleAuditExport,
   handleDpaStatus,
   handleComplianceSummary,
-} from './mobile-compliance-routes.mjs';
-import { injectMobileHeadElements } from './mobile-html-injection.mjs';
+} from './routes/mobile-compliance-routes.mjs';
+import { injectMobileHeadElements } from '../visualization/shared/mobile-html-injection.mjs';
 import {
   handleApiDocsPage,
   handleEmbeddedIntegrationMarketplacePage,
@@ -149,10 +149,10 @@ import {
   handleRateLimitUsageDashboard,
   handleWebhookDeliveryOverview,
   handleWebhookDeliveryTest,
-} from './integration-routes.mjs';
+} from './routes/integration-routes.mjs';
 
 // ── Free Audit (public, no-auth) ──────────────────────────────────────────
-import { handleAuditPage, handleAuditRequest, handleAuditConfirm } from './free-audit.mjs';
+import { handleAuditPage, handleAuditRequest, handleAuditConfirm } from '../api/marketing/free-audit-handler.mjs';
 
 // ── Agent API (versioned) ─────────────────────────────────────────────────
 import { v1Routes } from '../api/v1-routes.mjs';
@@ -440,7 +440,7 @@ app.post('/api/client-error', async (c) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 // Root → public landing page (always, no redirect)
-import { serveAuthGatePage } from './auth-gate-page.mjs';
+import { serveAuthGatePage } from '../render/shared/auth-gate-entry.mjs';
 import {
   handleChangelogPage,
   handleConsentCapture,
@@ -456,7 +456,7 @@ import {
   handleSecurityPage,
   handleSecurityTxt,
   handleTrustPage,
-} from './public-compliance-pages.mjs';
+} from '../render/marketing/public-compliance-entry.mjs';
 
 async function renderPublicAuthEntry(c) {
   // Admin override: /?admin or service-binding callers → admin cockpit
@@ -537,9 +537,22 @@ app.get('/cockpit', async (c) => {
   return handleCockpit(c.req.raw, c.env, c.get('tenant'), { usePublicSnapshot });
 });
 
-// Full visualization dashboard (admin-only)
+// Full visualization dashboard (admin-only). Authenticated non-admin users
+// get transparently redirected to /my so stale /dashboard bookmarks never
+// dead-end users during the /cockpit sunset window.
 app.get('/dashboard', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    try {
+      const { getSessionUser } = await import('./session.mjs');
+      const sessionUser = await getSessionUser(c.req.raw, c.env);
+      if (sessionUser) {
+        const url = new URL(c.req.raw.url);
+        const qs = url.search ? url.search : '';
+        return c.redirect(`/my${qs}`, 302);
+      }
+    } catch {
+      // fall through to 403 below if session lookup fails
+    }
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
   return handleVisualizationDashboard(c.req.raw, c.env, c.get('tenant'));
@@ -593,7 +606,7 @@ app.get('/report/:token', async (c) => {
   // Track the view asynchronously — include attribution signals for PQL scoring
   const { readAttribution } = await import('../shared/attribution.mjs');
   const { logJourneyEvent, insertJourneyEvent, JOURNEY_EVENTS } =
-    await import('./journey-tracker.mjs');
+    await import('../feedback/journey-tracker.mjs');
   const attribution = readAttribution(c.req.raw);
   c.executionCtx.waitUntil(
     Promise.all([
@@ -676,7 +689,7 @@ app.get('/my/', async (c) => {
 
 // Cockpit data API — JSON endpoint for client-side hydration
 app.get('/api/my/cockpit-data', async (c) => {
-  return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'));
+  return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
 });
 
 // Recommendations API — Lazy-load full recommendations list for All tab
@@ -1744,11 +1757,11 @@ app.post('/admin/run-insights', async (c) => {
 
 // ── Affiliate Pages (HTML) ───────────────────────────────────────────────
 app.get('/affiliate', async (c) => {
-  const { renderAffiliateApplicationPage } = await import('./affiliate-pages.mjs');
+  const { renderAffiliateApplicationPage } = await import('../render/marketing/affiliate-entry.mjs');
   return renderAffiliateApplicationPage(c.req.raw, c.env);
 });
 app.get('/affiliate/portal', async (c) => {
-  const { renderAffiliatePortalPage } = await import('./affiliate-pages.mjs');
+  const { renderAffiliatePortalPage } = await import('../render/marketing/affiliate-entry.mjs');
   return renderAffiliatePortalPage(c.req.raw, c.env);
 });
 
@@ -1776,7 +1789,7 @@ app.get('/admin', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  const { handleLegacyDashboard } = await import('./admin-routes.mjs');
+  const { handleLegacyDashboard } = await import('./routes/admin-routes.mjs');
   return handleLegacyDashboard(c.req.raw, c.env);
 });
 
@@ -1817,57 +1830,57 @@ app.get('/admin/shares', async (c) => {
 
 // ── Admin Outbound Pipeline — delegated to focused module ──
 app.get('/admin/outbound', async (c) => {
-  const { handleAdminOutbound } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutbound } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutbound(c);
 });
 app.post('/admin/outbound/discover', async (c) => {
-  const { handleAdminOutboundDiscover } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundDiscover } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundDiscover(c);
 });
 app.post('/admin/outbound/enrich', async (c) => {
-  const { handleAdminOutboundEnrich } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundEnrich } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundEnrich(c);
 });
 app.post('/admin/outbound/emit', async (c) => {
-  const { handleAdminOutboundEmit } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundEmit } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundEmit(c);
 });
 app.get('/admin/outbound/high-intent', async (c) => {
-  const { handleAdminOutboundHighIntent } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundHighIntent } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundHighIntent(c);
 });
 app.get('/admin/outbound/metrics', async (c) => {
-  const { handleAdminOutboundMetrics } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundMetrics } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundMetrics(c);
 });
 app.get('/admin/outbound/variants', async (c) => {
-  const { handleAdminOutboundVariants } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundVariants } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundVariants(c);
 });
 app.get('/admin/outbound/prospect/:id', async (c) => {
-  const { handleAdminOutboundProspectDetail } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundProspectDetail } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundProspectDetail(c);
 });
 app.post('/admin/outbound/prospect/:id/enqueue', async (c) => {
-  const { handleAdminOutboundProspectEnqueue } = await import('./admin-outbound-dashboard.mjs');
+  const { handleAdminOutboundProspectEnqueue } = await import('../render/admin/outbound-entry.mjs');
   return handleAdminOutboundProspectEnqueue(c);
 });
 
 // ── Admin Pricing Controls — context-aware pricing policy/rules ──
 app.get('/admin/pricing', async (c) => {
-  const { handleAdminPricing } = await import('./admin-pricing-dashboard.mjs');
+  const { handleAdminPricing } = await import('../render/admin/pricing-entry.mjs');
   return handleAdminPricing(c);
 });
 app.get('/admin/pricing/config', async (c) => {
-  const { handleAdminPricingConfig } = await import('./admin-pricing-dashboard.mjs');
+  const { handleAdminPricingConfig } = await import('../render/admin/pricing-entry.mjs');
   return handleAdminPricingConfig(c);
 });
 app.post('/admin/pricing/config', async (c) => {
-  const { handleAdminPricingSave } = await import('./admin-pricing-dashboard.mjs');
+  const { handleAdminPricingSave } = await import('../render/admin/pricing-entry.mjs');
   return handleAdminPricingSave(c);
 });
 app.post('/admin/pricing/reset', async (c) => {
-  const { handleAdminPricingReset } = await import('./admin-pricing-dashboard.mjs');
+  const { handleAdminPricingReset } = await import('../render/admin/pricing-entry.mjs');
   return handleAdminPricingReset(c);
 });
 
@@ -2018,7 +2031,7 @@ app.get('/dev/email-preview', async (c) => {
   if (c.env.VISUAL_TEST_MODE !== 'true') {
     return c.json({ error: 'Not found' }, 404);
   }
-  const { handleEmailPreviewIndex } = await import('./dev-email-preview.mjs');
+  const { handleEmailPreviewIndex } = await import('../notifications/dev-email-preview.mjs');
   return handleEmailPreviewIndex(c);
 });
 
@@ -2026,7 +2039,7 @@ app.get('/dev/email-preview/:template', async (c) => {
   if (c.env.VISUAL_TEST_MODE !== 'true') {
     return c.json({ error: 'Not found' }, 404);
   }
-  const { handleEmailPreview } = await import('./dev-email-preview.mjs');
+  const { handleEmailPreview } = await import('../notifications/dev-email-preview.mjs');
   return handleEmailPreview(c);
 });
 

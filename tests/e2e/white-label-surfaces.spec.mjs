@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { serveAuthGatePage } from '../../src/workers/auth-gate-page.mjs';
-import { buildBillingPage } from '../../src/workers/billing-page-template.mjs';
+import { serveAuthGatePage } from '../../src/render/shared/auth-gate-entry.mjs';
+import { buildBillingPage } from '../../src/render/marketing/billing-entry.mjs';
 import {
     buildFirstRunBanner,
     buildSetupStatusBanner,
     buildSupportFooter,
-} from '../../src/workers/cockpit-ui-components.mjs';
+} from '../../src/assets/cockpit-ui-components.mjs';
 
 function makePricing() {
     return {

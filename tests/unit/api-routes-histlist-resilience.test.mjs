@@ -79,7 +79,7 @@ describe('api-routes: _histList outer failure — KV list() throws', () => {
             })),
         }));
 
-        const mod = await import('../../src/workers/api-routes.mjs');
+        const mod = await import('../../src/workers/routes/api-routes.mjs');
         handleAnalyticsAPI = mod.handleAnalyticsAPI;
     });
 
@@ -137,7 +137,7 @@ describe('api-routes: _histList inner failure — individual batch get() throws'
             })),
         }));
 
-        const mod = await import('../../src/workers/api-routes.mjs');
+        const mod = await import('../../src/workers/routes/api-routes.mjs');
         handleAnalyticsAPI = mod.handleAnalyticsAPI;
     });
 

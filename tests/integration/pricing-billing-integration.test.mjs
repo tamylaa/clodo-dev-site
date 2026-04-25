@@ -5,7 +5,7 @@
  * that `buildBillingPage()` can consume without errors.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { buildBillingPage } from '../../src/workers/billing-page-template.mjs';
+import { buildBillingPage } from '../../src/render/marketing/billing-entry.mjs';
 
 // We can't easily call getLocalPricing (needs env + fetch), but we can
 // call the USD fallback directly and verify the contract.

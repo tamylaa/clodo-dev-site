@@ -21,10 +21,10 @@ import {
   formatGeoHeatmapData,
   formatPageHealthCards,
   formatKPICards,
-} from '../data-formatter.mjs';
+} from '../shared/data-formatter.mjs';
 
 import { mergeContentWithPerformance } from '../../extractors/content-analyzer.mjs';
-import { computeDataDrivenInsights } from '../insight-engine.mjs';
+import { computeDataDrivenInsights } from '../shared/insight-engine.mjs';
 import { buildCockpitHTML, streamCockpitHTML } from './cockpit-html-refactored.mjs';
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../../config/app-brand.mjs';
 // i18n: identity fallback — module exists but has <5% adoption; no strings are actually translated yet
@@ -45,6 +45,11 @@ import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-en
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
 import { buildSessionState } from './utils/session-state.mjs';
 import { resolveOperatingModeContext } from '../../config/visibility-modes.mjs';
+import {
+  ensureCanonicalPayload,
+  buildPayloadMeta,
+} from './utils/payload-contracts.mjs';
+import { getRenderTelemetry, BOUNDARY_STAGE } from './utils/render-telemetry.mjs';
 
 // Impact tracking: check-ins are pre-generated server-side in user-cockpit.mjs
 // where KV bindings are available. No import needed here.
@@ -206,13 +211,12 @@ function _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodK
     return null;
   }
 
-  const criticalCount = allInsights.filter((i) => i.severity === 'critical').length;
-  const highCount = allInsights.filter((i) => i.severity === 'high').length;
-
   // Build situation from diagnosis or insight summary
   let situation = '';
-  if (diagnosis?.headline) {
-    situation = diagnosis.headline;
+  if (diagnosis?.headlineText) {
+    situation = diagnosis.headlineText;
+  } else if (diagnosis?.diagnosisText) {
+    situation = diagnosis.diagnosisText;
   } else if (periodKPIs) {
     const clicksTrend =
       periodKPIs.clicksDelta > 0 ? 'up' : periodKPIs.clicksDelta < 0 ? 'down' : 'stable';
@@ -233,7 +237,25 @@ function _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodK
     .map((i) => i.title || i.description);
 
   // Change since last (use diagnosis diff if available)
-  const changeSinceLast = diagnosis?.changeSummary || null;
+  let changeSinceLast = diagnosis?.changeSummary || null;
+  if (!changeSinceLast && periodKPIs) {
+    const imp = periodKPIs.impressionsDelta;
+    const clk = periodKPIs.clicksDelta;
+    const pos = periodKPIs.positionDelta;
+    const bits = [];
+    if (typeof imp === 'number' && Math.abs(imp) >= 3) {
+      bits.push(`impressions ${imp > 0 ? 'up' : 'down'} ${Math.abs(Math.round(imp))}%`);
+    }
+    if (typeof clk === 'number' && Math.abs(clk) >= 3) {
+      bits.push(`clicks ${clk > 0 ? 'up' : 'down'} ${Math.abs(Math.round(clk))}%`);
+    }
+    if (typeof pos === 'number' && Math.abs(pos) >= 3) {
+      bits.push(`visibility ${pos < 0 ? 'improved' : 'slipped'} ${Math.abs(Math.round(pos))}%`);
+    }
+    if (bits.length) {
+      changeSinceLast = `Since last period: ${bits.join(', ')}.`;
+    }
+  }
 
   if (!situation && !theOneThing) {
     return null;
@@ -259,6 +281,12 @@ function _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodK
  * Returns a plain object suitable for JSON serialization and KV caching.
  */
 export function computeCockpitData(analyticsData = {}) {
+  const boundaryTelemetry = getRenderTelemetry(analyticsData);
+  boundaryTelemetry?.recordStage(BOUNDARY_STAGE.COMPUTE, {
+    hasPrecomputedInputs: false,
+    hasConsolidatedData: Boolean(analyticsData?.consolidatedData),
+  });
+
   const {
     consolidatedData = {},
     opportunities = null,
@@ -424,7 +452,9 @@ export function computeCockpitData(analyticsData = {}) {
   const meta = {
     timestamp: (() => {
       const raw = consolidatedData?.metadata?.extractedAt || consolidatedData?.cachedAt;
-      if (!raw) return null;
+      if (!raw) {
+        return null;
+      }
       const d = new Date(raw);
       return Number.isNaN(d.getTime()) ? null : d.toISOString();
     })(),
@@ -593,7 +623,7 @@ export function computeCockpitData(analyticsData = {}) {
   // ── Convert recStatusMap to entries for serialization ──────────
   const recStatusEntries = Array.from(recStatusMap.entries());
 
-  return {
+  const computed = {
     health,
     kpis,
     ranked,
@@ -614,7 +644,23 @@ export function computeCockpitData(analyticsData = {}) {
     contentRewrites: contentRewrites || null,
     aiEngineStatus: aiEngineStatus || null,
     aiForecasts: aiForecasts || null,
-    aiSummary: aiResult?.analysis?.substring?.(0, 500) || null,
+    aiSummary:
+      aiResult?.summary ||
+      aiResult?.normalized?.summary ||
+      aiResult?.analysis?.substring?.(0, 500) ||
+      aiResult?.response?.substring?.(0, 500) ||
+      null,
+    aiResultMeta: aiResult
+      ? {
+        generatedAt: aiResult.timestamp || null,
+        source: aiResult.source || 'platform',
+        model: aiResult.model || null,
+        payloadVersion: aiResult.payloadVersion || null,
+        stale: Boolean(aiResult.stale),
+        hasRawResponse: Boolean(aiResult.rawResponse),
+        hasNormalized: Boolean(aiResult.normalized),
+      }
+      : null,
     impactData: { ...impactData, checkIns },
     kpiTrend,
     actionEvents,
@@ -655,6 +701,10 @@ export function computeCockpitData(analyticsData = {}) {
     // Pass through appState if the caller attached it to analyticsData
     appState: analyticsData?.appState || null,
   };
+
+  const { payload, missingByFamily } = ensureCanonicalPayload(computed);
+  payload.payloadMeta = buildPayloadMeta(payload, missingByFamily);
+  return payload;
 }
 
 /**
@@ -663,6 +713,11 @@ export function computeCockpitData(analyticsData = {}) {
  * Optionally accepts precomputed data to skip the insight engine.
  */
 export function renderCockpit(analyticsData = {}, precomputed = null) {
+  const boundaryTelemetry = getRenderTelemetry(analyticsData);
+  boundaryTelemetry?.recordStage(BOUNDARY_STAGE.RENDER, {
+    precomputed: Boolean(precomputed),
+  });
+
   const computed = precomputed || computeCockpitData(analyticsData);
 
   // Reconstruct Map from serialized entries
@@ -694,6 +749,12 @@ export function renderCockpit(analyticsData = {}, precomputed = null) {
  * @returns {Response} Streaming HTML response
  */
 export function streamRenderCockpit(analyticsData = {}, precomputed = null, options = {}) {
+  const boundaryTelemetry = getRenderTelemetry(analyticsData);
+  boundaryTelemetry?.recordStage(BOUNDARY_STAGE.STREAM, {
+    precomputed: Boolean(precomputed),
+    hasOptions: Boolean(options && Object.keys(options).length),
+  });
+
   // Lightweight metadata extracted WITHOUT running the heavy compute pipeline.
   // streamCockpitHTML uses these for the <head> chunk that flushes immediately.
   const earlyMeta = {

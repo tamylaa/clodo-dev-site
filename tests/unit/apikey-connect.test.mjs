@@ -26,7 +26,7 @@ describe('API-key Connect', () => {
   let tenant;
 
   beforeEach(async () => {
-    const mod = await import('../../src/workers/oauth-handler.mjs');
+    const mod = await import('../../src/auth/oauth-handler.mjs');
     handleOAuthRoutes = mod.handleOAuthRoutes;
     env = {
       KV_ANALYTICS: createKvMock(),

@@ -14,7 +14,7 @@ vi.mock('@internal/cloudflare-wl-platform/tenancy', () => ({
     resolveTenantContextForSite: (...args) => resolveTenantContextForSiteMock(...args),
 }));
 
-vi.mock('../../src/workers/cockpit-extraction-state.mjs', () => ({
+vi.mock('../../src/materialization/cockpit-extraction-state.mjs', () => ({
     buildCockpitVariantKey: (siteUrl, days) => `variant:${siteUrl}:${days}`,
     acquireExtractionLock: (...args) => acquireExtractionLockMock(...args),
     releaseExtractionLock: (...args) => releaseExtractionLockMock(...args),

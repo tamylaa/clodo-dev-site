@@ -30,7 +30,7 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
     emitPlatformEvent: (...args) => mockEmitPlatformEvent(...args),
 }));
 
-const { handleAdminOutboundEmit } = await import('../../src/workers/admin-outbound-dashboard.mjs');
+const { handleAdminOutboundEmit } = await import('../../src/render/admin/outbound-entry.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 

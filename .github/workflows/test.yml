@@ -34,6 +34,9 @@ jobs:
       - name: Run tests
         run: npm run test
 
+      - name: Enforce x-ray quality gates
+        run: npm run ci:xray-gate
+
       - name: Check module CLAUDE docs exist
         run: |
           required_dirs=(src/oauth src/billing migrations src/consolidation src/extractors)

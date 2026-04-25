@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderAuthIdentitySection } from '../../src/workers/settings-auth-view.mjs';
+import { renderAuthIdentitySection } from '../../src/render/settings/auth-entry.mjs';
 
 describe('renderAuthIdentitySection', () => {
     it('renders SSO, cookie, and export controls for tenant auth posture', () => {

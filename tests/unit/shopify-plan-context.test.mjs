@@ -11,7 +11,7 @@ import {
   extractShopifyPlanContext,
   getShopifyPlanLimit,
   SHOPIFY_PLAN_LIMITS,
-} from '../../src/workers/shopify-plan-context.mjs';
+} from '../../src/billing/shopify-plan-context.mjs';
 
 // ═══════════════════════════════════════════════════════════════════════
 // extractShopifyPlanContext

@@ -647,7 +647,7 @@ describe('free-audit', () => {
 
   beforeEach(async () => {
     vi.resetModules();
-    const mod = await import('../../src/workers/free-audit.mjs');
+    const mod = await import('../../src/api/marketing/free-audit-handler.mjs');
     handleAuditPage = mod.handleAuditPage;
     handleAuditRequest = mod.handleAuditRequest;
   });

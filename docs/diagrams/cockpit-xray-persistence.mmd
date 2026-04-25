@@ -1,0 +1,21 @@
+flowchart TD
+   A[R2 historical analytics] --> B[PredictiveAnalyticsService getHistoricalData]
+   C[tenant-scoped KV caches] --> D[user-cockpit read path]
+   D --> E[consolidatedData insights link prospects AI status]
+   E --> F[compute and render pipeline]
+
+   G[user-cockpit background AI enrichment] --> H[latest-ai-result KV write]
+   G --> I[ai-analysis-status KV write]
+   J[first-run UX flag] --> K[first-run-seen KV write]
+
+   F --> L[SSR HTML response]
+   F --> M[window.__cockpitData]
+
+   N[Persisted] --> N1[R2 daily files]
+   N --> N2[KV cached insights and link prospects]
+   N --> N3[KV AI enrichment result]
+   N --> N4[KV user UX flags and status]
+
+   O[Transient] --> O1[canonical d during render]
+   O --> O2[SSR markup]
+   O --> O3[window.__cockpitData in browser memory]

@@ -1,6 +1,6 @@
-﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// â”€â”€ Shared stubs & helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Shared stubs & helpers ───────────────────────────────────────────────
 
 /** Minimal KV mock */
 function makeKV(store = new Map()) {
@@ -54,7 +54,7 @@ function makeTenant(overrides = {}) {
   };
 }
 
-// â”€â”€ Shared mock fns â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Shared mock fns ──────────────────────────────────────────────────────
 let mockGetSessionUser, mockGetRememberedEmail, mockUserSiteId;
 let mockServeAuthGatePage, mockServeLoadingPage;
 let mockCheckSubscriptionStatus;
@@ -77,7 +77,7 @@ let mockNormalizeRewrites;
 // The SUT
 let handleUserCockpit;
 
-// â”€â”€ Mock setup â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Mock setup ───────────────────────────────────────────────────────────
 
 beforeEach(async () => {
   vi.resetModules();
@@ -87,7 +87,7 @@ beforeEach(async () => {
   globalThis._originalFetch = globalThis.fetch;
   globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 }));
 
-  // â”€â”€ Static import mocks â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Static import mocks ─────────────────────────────────────
   mockGetSessionUser = vi.fn(async () => null);
   mockGetRememberedEmail = vi.fn(() => null);
   mockUserSiteId = vi.fn((email) => `user:${email}`);
@@ -102,22 +102,22 @@ beforeEach(async () => {
     const body = opts?.errorMessage ? `error:${opts.errorMessage}` : opts?.rememberedEmail ? 'welcome-back' : 'auth-gate';
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/html' } });
   });
-  vi.doMock('../../src/workers/auth-gate-page.mjs', () => ({
+  vi.doMock('../../src/render/shared/auth-gate-entry.mjs', () => ({
     serveAuthGatePage: mockServeAuthGatePage,
   }));
 
   mockServeLoadingPage = vi.fn(() => new Response('loading', { status: 200 }));
-  vi.doMock('../../src/workers/loading-page.mjs', () => ({
+  vi.doMock('../../src/render/shared/loading-entry.mjs', () => ({
     serveLoadingPage: mockServeLoadingPage,
   }));
 
   mockCheckSubscriptionStatus = vi.fn(async () => ({ plan: 'trial', creditsRemaining: 10 }));
-  vi.doMock('../../src/workers/payment-handler.mjs', () => ({
+  vi.doMock('../../src/api/payment-handler.mjs', () => ({
     checkSubscriptionStatus: mockCheckSubscriptionStatus,
   }));
 
   mockLogJourneyEvent = vi.fn(async () => { });
-  vi.doMock('../../src/workers/journey-tracker.mjs', () => ({
+  vi.doMock('../../src/feedback/journey-tracker.mjs', () => ({
     logJourneyEvent: mockLogJourneyEvent,
     JOURNEY_EVENTS: {
       AUTH_GATE_VIEWED: 'auth_gate_viewed',
@@ -144,7 +144,7 @@ beforeEach(async () => {
   mockBuildSupportFooter = vi.fn(() => '<support-footer/>');
   mockBuildUpgradeNudge = vi.fn(() => '<upgrade-nudge/>');
   mockBuildFirstRunBanner = vi.fn(() => '<first-run/>');
-  vi.doMock('../../src/workers/cockpit-ui-components.mjs', () => ({
+  vi.doMock('../../src/assets/cockpit-ui-components.mjs', () => ({
     buildSetupStatusBanner: mockBuildSetupStatusBanner,
     buildCreditBadge: mockBuildCreditBadge,
     buildSupportFooter: mockBuildSupportFooter,
@@ -153,13 +153,13 @@ beforeEach(async () => {
   }));
 
   mockServeSitePickerPage = vi.fn(() => new Response('site-picker', { status: 200 }));
-  vi.doMock('../../src/workers/user-pages.mjs', () => ({
+  vi.doMock('../../src/render/shared/user-pages.mjs', () => ({
     serveSitePickerPage: mockServeSitePickerPage,
   }));
 
   mockPrecomputeAndCache = vi.fn(async () => { });
   mockLoadPrecomputed = vi.fn(async () => null);
-  vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({
+  vi.doMock('../../src/materialization/cockpit-precompute.mjs', () => ({
     precomputeAndCache: mockPrecomputeAndCache,
     loadPrecomputed: mockLoadPrecomputed,
     isPrecomputedCompatible: vi.fn(() => true),
@@ -218,7 +218,7 @@ beforeEach(async () => {
     checkRateLimit: vi.fn(async () => ({ allowed: true })),
   }));
 
-  // â”€â”€ Dynamic import mocks â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Dynamic import mocks ─────────────────────────────────────
   mockOAuthIntegration = {
     getAccessToken: vi.fn(async () => 'mock-access-token'),
     getStatus: vi.fn(async () => ({ userId: 'user@test.com', connected: true })),
@@ -241,7 +241,7 @@ beforeEach(async () => {
     dailyTotals: [],
     metadata: { extractedAt: new Date().toISOString() },
   }));
-  vi.doMock('../../src/workers/gsc-fetcher.mjs', () => ({
+  vi.doMock('../../src/extractors/gsc-fetcher.mjs', () => ({
     fetchGSCData: mockFetchGSCData,
   }));
 
@@ -283,7 +283,7 @@ beforeEach(async () => {
   }));
 
   mockNormalizeRewrites = vi.fn((arr) => arr);
-  vi.doMock('../../src/workers/api-routes.mjs', () => ({
+  vi.doMock('../../src/workers/routes/api-routes.mjs', () => ({
     normalizeRewrites: mockNormalizeRewrites,
   }));
 
@@ -305,7 +305,7 @@ beforeEach(async () => {
   }));
 
   // Import SUT
-  const mod = await import('../../src/workers/user-cockpit.mjs');
+  const mod = await import('../../src/api/user-cockpit-handler.mjs');
   handleUserCockpit = mod.handleUserCockpit;
 });
 
@@ -316,9 +316,9 @@ afterEach(() => {
   }
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 1. Internal helper functions (tested via handleUserCockpit integration)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
 describe('_isCacheStale (tested indirectly via background AI enrichment)', () => {
   it('triggers enrichment when aiResult has no timestamp (stale)', async () => {
@@ -421,12 +421,12 @@ describe('property metadata propagation', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// 2. handleUserCockpit â€” Session & Auth branches
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// 2. handleUserCockpit — Session & Auth branches
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” session & auth', () => {
-  it('no session, no remember cookie â†’ auth-gate', async () => {
+describe('handleUserCockpit — session & auth', () => {
+  it('no session, no remember cookie → auth-gate', async () => {
     const resp = await handleUserCockpit(makeRequest(), makeEnv(), makeTenant(), makeCtx());
     const body = await resp.text();
     expect(body).toBe('auth-gate');
@@ -436,7 +436,7 @@ describe('handleUserCockpit â€” session & auth', () => {
     );
   });
 
-  it('no session, has remember cookie â†’ welcome-back with remembered email', async () => {
+  it('no session, has remember cookie → welcome-back with remembered email', async () => {
     mockGetRememberedEmail.mockReturnValue('remembered@test.com');
     const resp = await handleUserCockpit(makeRequest(), makeEnv(), makeTenant(), makeCtx());
     const body = await resp.text();
@@ -446,7 +446,7 @@ describe('handleUserCockpit â€” session & auth', () => {
     );
   });
 
-  it('no session, no remember cookie â†’ logs AUTH_GATE_VIEWED for anonymous', async () => {
+  it('no session, no remember cookie → logs AUTH_GATE_VIEWED for anonymous', async () => {
     await handleUserCockpit(makeRequest(), makeEnv(), makeTenant(), makeCtx());
     expect(mockLogJourneyEvent).toHaveBeenCalledWith(
       expect.anything(), 'anonymous', 'auth_gate_viewed', expect.objectContaining({ page: '/my' }),
@@ -454,11 +454,11 @@ describe('handleUserCockpit â€” session & auth', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 3. Query parameter validation
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” query param validation', () => {
+describe('handleUserCockpit — query param validation', () => {
   it('returns auth-gate with error message when CockpitQueryParamsSchema.parse throws', async () => {
     vi.resetModules();
     // Re-mock everything with a failing schema parser
@@ -469,17 +469,17 @@ describe('handleUserCockpit â€” query param validation', () => {
     }));
     // Re-apply all other mocks (only the changed one matters for this test)
     vi.doMock('../../src/workers/session.mjs', () => ({ getSessionUser: vi.fn(), getRememberedEmail: vi.fn(), userSiteId: vi.fn() }));
-    vi.doMock('../../src/workers/auth-gate-page.mjs', () => ({
+    vi.doMock('../../src/render/shared/auth-gate-entry.mjs', () => ({
       serveAuthGatePage: vi.fn((req, opts) => new Response(`error:${opts?.errorMessage}`, { status: 200 })),
     }));
-    vi.doMock('../../src/workers/loading-page.mjs', () => ({ serveLoadingPage: vi.fn() }));
-    vi.doMock('../../src/workers/payment-handler.mjs', () => ({ checkSubscriptionStatus: vi.fn() }));
-    vi.doMock('../../src/workers/journey-tracker.mjs', () => ({ logJourneyEvent: vi.fn(async () => { }), JOURNEY_EVENTS: {} }));
-    vi.doMock('../../src/workers/cockpit-ui-components.mjs', () => ({
+    vi.doMock('../../src/render/shared/loading-entry.mjs', () => ({ serveLoadingPage: vi.fn() }));
+    vi.doMock('../../src/api/payment-handler.mjs', () => ({ checkSubscriptionStatus: vi.fn() }));
+    vi.doMock('../../src/feedback/journey-tracker.mjs', () => ({ logJourneyEvent: vi.fn(async () => { }), JOURNEY_EVENTS: {} }));
+    vi.doMock('../../src/assets/cockpit-ui-components.mjs', () => ({
       buildSetupStatusBanner: vi.fn(), buildCreditBadge: vi.fn(), buildSupportFooter: vi.fn(), buildUpgradeNudge: vi.fn(), buildFirstRunBanner: vi.fn(),
     }));
-    vi.doMock('../../src/workers/user-pages.mjs', () => ({ serveSitePickerPage: vi.fn() }));
-    vi.doMock('../../src/workers/cockpit-precompute.mjs', () => ({
+    vi.doMock('../../src/render/shared/user-pages.mjs', () => ({ serveSitePickerPage: vi.fn() }));
+    vi.doMock('../../src/materialization/cockpit-precompute.mjs', () => ({
       precomputeAndCache: vi.fn(),
       loadPrecomputed: vi.fn(),
       isPrecomputedCompatible: vi.fn(() => true),
@@ -493,18 +493,18 @@ describe('handleUserCockpit â€” query param validation', () => {
     vi.doMock('../../src/oauth/oauth-integration.mjs', () => ({ OAuthIntegration: vi.fn() }));
     vi.doMock('../../src/visualization/cockpit/cockpit-renderer.mjs', () => ({ streamRenderCockpit: vi.fn() }));
 
-    const mod = await import('../../src/workers/user-cockpit.mjs');
+    const mod = await import('../../src/api/user-cockpit-handler.mjs');
     const resp = await mod.handleUserCockpit(makeRequest('/my?bad_field=x'), makeEnv(), makeTenant(), makeCtx());
     const body = await resp.text();
     expect(body).toContain('Invalid param');
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 4. Post-OAuth KV retry branch (_just_oauth=1)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” post-OAuth KV retry', () => {
+describe('handleUserCockpit — post-OAuth KV retry', () => {
   it('retries and redirects when token found on retry', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken
@@ -539,11 +539,11 @@ describe('handleUserCockpit â€” post-OAuth KV retry', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 5. hasAnySource / cache fast-path gate
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” no data source gate', () => {
+describe('handleUserCockpit — no data source gate', () => {
   it('returns auth-gate when no data sources and no cache', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue(null); // no GSC
@@ -555,7 +555,7 @@ describe('handleUserCockpit â€” no data source gate', () => {
   });
 });
 
-describe('handleUserCockpit â€” cache fast-path', () => {
+describe('handleUserCockpit — cache fast-path', () => {
   it('uses cached consolidated data when fresh', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -610,11 +610,11 @@ describe('handleUserCockpit â€” cache fast-path', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// 6. GSC Sites API â€” error paths
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// 6. GSC Sites API — error paths
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” GSC sites API errors', () => {
+describe('handleUserCockpit — GSC sites API errors', () => {
   /** Helper: set up session + token + no cache */
   function setupGscPath(env) {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
@@ -673,11 +673,11 @@ describe('handleUserCockpit â€” GSC sites API errors', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// 7. GSC Sites â€” 0 sites, 1 site, multiple sites
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// 7. GSC Sites — 0 sites, 1 site, multiple sites
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” site resolution', () => {
+describe('handleUserCockpit — site resolution', () => {
   function setupGscPath(env) {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -781,7 +781,7 @@ describe('handleUserCockpit â€” site resolution', () => {
       return new Response('{}', { status: 200 });
     });
 
-    // First load with ctx.waitUntil â†’ should show loading page
+    // First load with ctx.waitUntil → should show loading page
     const ctx = makeCtx();
     const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
     // Loading page shown on first load
@@ -789,7 +789,7 @@ describe('handleUserCockpit â€” site resolution', () => {
   });
 });
 
-describe('handleUserCockpit â€” selected property metadata', () => {
+describe('handleUserCockpit — selected property metadata', () => {
   it('injects selectedPropertyDomain into tenantInfo for cockpit rendering', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -814,11 +814,11 @@ describe('handleUserCockpit â€” selected property metadata', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 8. Site validation with explicit ?site= param
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” site validation', () => {
+describe('handleUserCockpit — site validation', () => {
   function setupGscPath(env) {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -860,11 +860,11 @@ describe('handleUserCockpit â€” site validation', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-// 9. _fetchGoogleWithRetry â€” token refresh on 401/403
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
+// 9. _fetchGoogleWithRetry — token refresh on 401/403
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” token refresh on Google API 401/403', () => {
+describe('handleUserCockpit — token refresh on Google API 401/403', () => {
   it('refreshes token on 401 and retries', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken
@@ -881,7 +881,7 @@ describe('handleUserCockpit â€” token refresh on Google API 401/403', () =>
     globalThis.fetch = vi.fn(async () => {
       callCount++;
       if (callCount === 1) {
-        // First attempt: site list â†’ 401
+        // First attempt: site list → 401
         return new Response('', { status: 401 });
       }
       // After refresh: success
@@ -913,11 +913,11 @@ describe('handleUserCockpit â€” token refresh on Google API 401/403', () =>
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 10. Step 3 cache check (secondary cache)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” step 3 cache check', () => {
+describe('handleUserCockpit — step 3 cache check', () => {
   it('uses step 3 cache when matching siteUrl and days', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -981,17 +981,17 @@ describe('handleUserCockpit â€” step 3 cache check', () => {
     });
 
     const ctx = makeCtx();
-    // Should still work â€” falls through to GSC fetch (loading page on first load)
+    // Should still work — falls through to GSC fetch (loading page on first load)
     const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
     expect(resp).toBeDefined();
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 11. forceRefresh=1 skips cache
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” forceRefresh', () => {
+describe('handleUserCockpit — forceRefresh', () => {
   it('skips cache when refresh=1', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1012,16 +1012,16 @@ describe('handleUserCockpit â€” forceRefresh', () => {
 
     const ctx = makeCtx();
     const resp = await handleUserCockpit(makeRequest('/my?refresh=1'), env, makeTenant(), ctx);
-    // Should show loading (first load) â€” cache skipped
+    // Should show loading (first load) — cache skipped
     expect(mockServeLoadingPage).toHaveBeenCalled();
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 12. Loading page (first load) vs synchronous fetch (_loading=1)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” loading page vs sync fetch', () => {
+describe('handleUserCockpit — loading page vs sync fetch', () => {
   function setupSingleSite(env) {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1064,11 +1064,11 @@ describe('handleUserCockpit â€” loading page vs sync fetch', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 13. Non-GSC multi-source fetch
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” multi-source (no GSC)', () => {
+describe('handleUserCockpit — multi-source (no GSC)', () => {
   it('uses cloudflare adapter when cloudflare settings present', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue(null); // no GSC
@@ -1163,14 +1163,14 @@ describe('handleUserCockpit â€” multi-source (no GSC)', () => {
     // This means it takes the GSC path, BUT ga4 property is set so hasFirebase=true too
     // Actually: hasGsc = !!accessToken = true. Let me set accessToken to null for non-GSC path.
     mockOAuthIntegration.getAccessToken.mockResolvedValue(null);
-    // ga4PropertyId set but no accessToken â†’ hasFirebase = true but firebase fetch needs accessToken
+    // ga4PropertyId set but no accessToken → hasFirebase = true but firebase fetch needs accessToken
     // Actually hasFirebase = !!userSettings.ga4PropertyId which is true, hasGsc = false
     // hasAnySource = true. Since hasGsc is false, we go multi-source
     // But firebase fetch requires accessToken in the if condition: `if (hasFirebase && accessToken)`
     // So firebase fetch is skipped. Let's give an accessToken but no GSC.
 
     // Actually: if oauth returns null, hasGsc=false, but we need accessToken for firebase.
-    // The code checks `if (hasFirebase && accessToken)` â€” accessToken is the one from getAccessToken('gsc').
+    // The code checks `if (hasFirebase && accessToken)` — accessToken is the one from getAccessToken('gsc').
     // So we can't have firebase-only easily. Let's just test the multi-source path with cloudflare+firebase.
     mockOAuthIntegration.getAccessToken.mockResolvedValue(null);
     env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
@@ -1205,11 +1205,11 @@ describe('handleUserCockpit â€” multi-source (no GSC)', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 14. Cache write failure
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” cache write failure', () => {
+describe('handleUserCockpit — cache write failure', () => {
   it('continues rendering even if cache put fails', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1230,16 +1230,16 @@ describe('handleUserCockpit â€” cache write failure', () => {
     }), { status: 200 }));
 
     const resp = await handleUserCockpit(makeRequest('/my?_loading=1'), env, makeTenant(), makeCtx());
-    // Should still render â€” cache write failure is non-fatal
+    // Should still render — cache write failure is non-fatal
     expect(mockStreamRenderCockpit).toHaveBeenCalled();
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 15. AI enrichment loading (step 5b KV reads)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” AI enrichment loading', () => {
+describe('handleUserCockpit — AI enrichment loading', () => {
   it('loads cached AI result and logs AI_RESULT_VIEWED', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1289,16 +1289,16 @@ describe('handleUserCockpit â€” AI enrichment loading', () => {
     });
 
     const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
-    // Should still render â€” AI is non-critical
+    // Should still render — AI is non-critical
     expect(mockStreamRenderCockpit).toHaveBeenCalled();
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 16. Platform fallback data (step 5b')
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” platform fallback data', () => {
+describe('handleUserCockpit — platform fallback data', () => {
   function setupCached(env, tenantOverrides = {}) {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1386,11 +1386,11 @@ describe('handleUserCockpit â€” platform fallback data', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 17. Weekly mission state
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” weekly mission state', () => {
+describe('handleUserCockpit — weekly mission state', () => {
   it('loads weekly mission state from history KV', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1445,11 +1445,11 @@ describe('handleUserCockpit â€” weekly mission state', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 18. Impact attribution (feedback/impact-tracker)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” impact attribution', () => {
+describe('handleUserCockpit — impact attribution', () => {
   it('loads impact data and check-ins', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1499,11 +1499,11 @@ describe('handleUserCockpit â€” impact attribution', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 19. Background AI enrichment (step 5c)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” background AI enrichment', () => {
+describe('handleUserCockpit — background AI enrichment', () => {
   it('triggers enrichment when no aiResult', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1524,7 +1524,7 @@ describe('handleUserCockpit â€” background AI enrichment', () => {
     };
     env.KV_ANALYTICS.get.mockImplementation(async (key) => {
       if (key.includes('latest-consolidated')) return cachedEntry;
-      if (key.includes('latest-ai-result')) return null; // no AI â†’ triggers enrichment
+      if (key.includes('latest-ai-result')) return null; // no AI → triggers enrichment
       if (key.includes('first-run-seen')) return '1';
       return null;
     });
@@ -1567,11 +1567,11 @@ describe('handleUserCockpit â€” background AI enrichment', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 20. First-run banner
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” first-run banner', () => {
+describe('handleUserCockpit — first-run banner', () => {
   it('shows first-run banner when not yet seen', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1662,17 +1662,17 @@ describe('handleUserCockpit â€” first-run banner', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 21. AI engine status computation
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” AI engine status', () => {
+describe('handleUserCockpit — AI engine status', () => {
   it('computes AI engine status when enabled and available', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
     // The AI engine status try block may fall into catch path under test conditions
     // due to dynamic import resolution timing. Test the catch fallback behavior instead:
-    // When aiAnalysisCompleted=false + catch fires â†’ enabled=true (for new users)
+    // When aiAnalysisCompleted=false + catch fires → enabled=true (for new users)
     mockCreateAiEngineClient.mockImplementation(() => ({
       enabled: true,
       isAvailable: vi.fn(async () => true),
@@ -1697,7 +1697,7 @@ describe('handleUserCockpit â€” AI engine status', () => {
 
     await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
     const calledData = mockBuildContracts.mock.calls[0][0];
-    // aiAnalysisCompleted=false â†’ shouldEnableAiForUser = !false || isAvailable = true
+    // aiAnalysisCompleted=false → shouldEnableAiForUser = !false || isAvailable = true
     expect(calledData.aiEngineStatus.enabled).toBe(true);
   });
 
@@ -1759,11 +1759,11 @@ describe('handleUserCockpit â€” AI engine status', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 22. Share metadata loading
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” share metadata', () => {
+describe('handleUserCockpit — share metadata', () => {
   it('loads and includes share metadata', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1813,11 +1813,11 @@ describe('handleUserCockpit â€” share metadata', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 23. Precomputed cache invalidation
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” precomputed cache', () => {
+describe('handleUserCockpit — precomputed cache', () => {
   it('invalidates precomputed when fresh AI recs available but missing from precomputed', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1844,7 +1844,7 @@ describe('handleUserCockpit â€” precomputed cache', () => {
 
     const ctx = makeCtx();
     await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
-    // precomputed should be invalidated â†’ null
+    // precomputed should be invalidated → null
     expect(mockStreamRenderCockpit).toHaveBeenCalledWith(
       expect.any(Object),
       null, // precomputed should be null (invalidated)
@@ -1941,11 +1941,11 @@ describe('handleUserCockpit â€” precomputed cache', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 24. Top-level try/catch (error handler)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” top-level error handler', () => {
+describe('handleUserCockpit — top-level error handler', () => {
   it('catches unexpected errors and returns auth-gate with error message', async () => {
     mockGetSessionUser.mockRejectedValue(new Error('Unexpected crash'));
 
@@ -1966,11 +1966,11 @@ describe('handleUserCockpit â€” top-level error handler', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 25. UI component wiring
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” UI component wiring', () => {
+describe('handleUserCockpit — UI component wiring', () => {
   it('includes setup banner, credit badge, support footer, upgrade nudge in injections', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -1998,11 +1998,11 @@ describe('handleUserCockpit â€” UI component wiring', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 26. Contract building and rendering
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” contract building and rendering', () => {
+describe('handleUserCockpit — contract building and rendering', () => {
   it('passes correct role and pipeline to buildContracts', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2059,11 +2059,11 @@ describe('handleUserCockpit â€” contract building and rendering', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 27. OAuth status fallback
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” oauth status and email fallback', () => {
+describe('handleUserCockpit — oauth status and email fallback', () => {
   it('uses session email when oauth status returns no userId', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'session@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2112,11 +2112,11 @@ describe('handleUserCockpit â€” oauth status and email fallback', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 28. ctx=null (no waitUntil) path
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” no ctx (null)', () => {
+describe('handleUserCockpit — no ctx (null)', () => {
   it('works without ctx (no waitUntil)', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2140,11 +2140,11 @@ describe('handleUserCockpit â€” no ctx (null)', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 29. Tenant without kvGet/historyGet/historyList (fallback to env.KV_*)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” tenant without helpers (fallback to env KV)', () => {
+describe('handleUserCockpit — tenant without helpers (fallback to env KV)', () => {
   it('uses env.KV_ANALYTICS when tenant has no kvGet', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2179,11 +2179,11 @@ describe('handleUserCockpit â€” tenant without helpers (fallback to env KV)
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 30. Background GSC fetch error paths (timeout vs generic)
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” background GSC fetch errors', () => {
+describe('handleUserCockpit — background GSC fetch errors', () => {
   it('logs GSC_TIMEOUT on timeout-like error', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2196,7 +2196,7 @@ describe('handleUserCockpit â€” background GSC fetch errors', () => {
     env.KV_ANALYTICS.get.mockResolvedValue(null);
 
     const ctx = makeCtx();
-    // First load â†’ loading page â†’ background fetch happens in waitUntil
+    // First load → loading page → background fetch happens in waitUntil
     const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
     expect(mockServeLoadingPage).toHaveBeenCalled();
     // The waitUntil callback runs the background fetch; it will fail with timeout
@@ -2205,11 +2205,11 @@ describe('handleUserCockpit â€” background GSC fetch errors', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 31. GSC data ready logging on sync path
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” GSC data ready logging', () => {
+describe('handleUserCockpit — GSC data ready logging', () => {
   it('logs GSC_DATA_READY on sync fetch success', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2230,11 +2230,11 @@ describe('handleUserCockpit â€” GSC data ready logging', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 32. User settings with multiple data sources
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” multiple data source flags', () => {
+describe('handleUserCockpit — multiple data source flags', () => {
   it('sets all data source flags correctly in setup banner', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -2283,11 +2283,11 @@ describe('handleUserCockpit â€” multiple data source flags', () => {
   });
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 // 33. COCKPIT_LOADED journey event
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// ═══════════════════════════════════════════════════════════════════════════
 
-describe('handleUserCockpit â€” cockpit loaded event', () => {
+describe('handleUserCockpit — cockpit loaded event', () => {
   it('logs COCKPIT_LOADED with cache_hit detail when data from cache', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');

@@ -37,14 +37,14 @@ vi.mock('../../src/workers/middleware.mjs', () => ({
   jsonError: vi.fn((msg, status) => new Response(JSON.stringify({ error: msg }), { status })),
 }));
 
-vi.mock('../../src/workers/api-routes.mjs', () => ({
+vi.mock('../../src/workers/routes/api-routes.mjs', () => ({
   handleAIRoutes: vi.fn(async () => new Response(JSON.stringify({ ok: true }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   })),
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(async () => mockSubStatus),
   consumeCredits: vi.fn(async () => mockCreditResult),
 }));
@@ -58,7 +58,7 @@ vi.mock('../../src/utils/api-envelope.mjs', () => ({
   apiForbidden: vi.fn((msg) => new Response(JSON.stringify({ error: msg }), { status: 403 })),
 }));
 
-const { handleAIRequest } = await import('../../src/workers/ai-gate.mjs');
+const { handleAIRequest } = await import('../../src/auth/ai-gate.mjs');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -129,7 +129,7 @@ describe('handleAIRequest — Operation Classification', () => {
   });
 
   it('classifies /api/ai/forecast as seo_forecast', async () => {
-    const { consumeCredits } = await import('../../src/workers/payment-handler.mjs');
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
     const req = createRequest('/api/ai/forecast');
     await handleAIRequest(req, createEnv(), null);
 
@@ -145,7 +145,7 @@ describe('handleAIRequest — Operation Classification', () => {
   });
 
   it('classifies /api/ai/rewrite as content_rewrite', async () => {
-    const { consumeCredits } = await import('../../src/workers/payment-handler.mjs');
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
     const req = createRequest('/api/ai/rewrite');
     await handleAIRequest(req, createEnv(), null);
 
@@ -161,7 +161,7 @@ describe('handleAIRequest — Operation Classification', () => {
   });
 
   it('classifies /api/ai/analysis as deep_analysis', async () => {
-    const { consumeCredits } = await import('../../src/workers/payment-handler.mjs');
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
     const req = createRequest('/api/ai/analysis');
     await handleAIRequest(req, createEnv(), null);
 
@@ -177,7 +177,7 @@ describe('handleAIRequest — Operation Classification', () => {
   });
 
   it('classifies /api/ai/analyze as deep_analysis', async () => {
-    const { consumeCredits } = await import('../../src/workers/payment-handler.mjs');
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
     const req = createRequest('/api/ai/analyze');
     await handleAIRequest(req, createEnv(), null);
 
@@ -193,7 +193,7 @@ describe('handleAIRequest — Operation Classification', () => {
   });
 
   it('classifies /api/ai/chat as ai_chat (default)', async () => {
-    const { consumeCredits } = await import('../../src/workers/payment-handler.mjs');
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
     const req = createRequest('/api/ai/chat');
     await handleAIRequest(req, createEnv(), null);
 

@@ -4,7 +4,7 @@ import {
     isContentAuditCompatible,
     normalizeContentAuditForRead,
     stampContentAuditSchemaVersion,
-} from '../../src/workers/content-audit-compat.mjs';
+} from '../../src/analysis/content-audit-compat.mjs';
 
 describe('content-audit-compat', () => {
     it('marks compatible audits as valid', () => {

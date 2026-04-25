@@ -168,7 +168,7 @@ beforeEach(async () => {
         ),
     }));
 
-    const mod = await import('../../src/workers/dashboard-actions.mjs');
+    const mod = await import('../../src/api/dashboard-actions.mjs');
     handleDashboardActions = mod.handleDashboardActions;
 });
 

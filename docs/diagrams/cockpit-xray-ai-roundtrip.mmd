@@ -1,0 +1,18 @@
+flowchart TD
+   A[Local caller] --> B{AI use case}
+   B --> C[Forecasting]
+   B --> D[Conversational enrichment]
+
+   C --> C1[Build timeSeries<br/>date impressions clicks ctr position]
+   C1 --> C2[POST /ai/smart-forecast<br/>forecastDays siteUrl confidence includeBriefing]
+   C2 --> C3[SmartForecastResponse]
+   C3 --> C4[validateAiResponse]
+   C4 --> C5[_enrichWithInsights]
+   C5 --> C6[aiForecasts merged into d]
+
+   D --> D1[_buildAnalysisContext from consolidatedData]
+   D1 --> D2[POST /ai/chat<br/>message analyticsContext history]
+   D2 --> D3[ChatResponse]
+   D3 --> D4[validateAiResponse]
+   D4 --> D5[extract headline and recommendations]
+   D5 --> D6[persist latest-ai-result and ai-analysis-status]

@@ -149,6 +149,29 @@ export function getCockpitJS() {
         }
       }
     } catch (e) { /* best effort */ }
+
+    // Auto-pilot: when the server flagged needs_attention, force the
+    // narrative stack open so the user can't miss the diagnosis even if
+    // they had it collapsed in a previous session.
+    try {
+      var sev = (window.__cockpitData && window.__cockpitData.diagnosis && window.__cockpitData.diagnosis.severity) || null;
+      if (sev === 'needs_attention') {
+        var ns = document.querySelector('.narrative-stack');
+        if (ns && ns.getAttribute('data-expanded') === 'false') {
+          var t = ns.querySelector('.ns-toggle');
+          if (t && window.toggleNarrativeStack) window.toggleNarrativeStack(t);
+        }
+      }
+    } catch (e) { /* best effort */ }
+
+    // Auto-pilot: if the server returned stale-while-revalidate, show a
+    // subtle "Refreshing" hint so the user knows new data is on the way.
+    try {
+      var m = (window.__cockpitData && window.__cockpitData.meta) || {};
+      if (m.refreshing && window.showToast) {
+        window.showToast('Refreshing in the background — latest data on the next load.', 'info');
+      }
+    } catch (e) { /* best effort */ }
   });
 
 })();

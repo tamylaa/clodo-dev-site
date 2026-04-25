@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../src/workers/session.mjs', () => ({
   getSessionUser: vi.fn(),
 }));
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(),
 }));
 vi.mock('../../src/sharing/share-events.mjs', () => ({
@@ -23,7 +23,7 @@ import {
   handleTogglePause,
 } from '../../src/sharing/share-routes.mjs';
 import { getSessionUser } from '../../src/workers/session.mjs';
-import { checkSubscriptionStatus } from '../../src/workers/payment-handler.mjs';
+import { checkSubscriptionStatus } from '../../src/api/payment-handler.mjs';
 import { emitShareEvent } from '../../src/sharing/share-events.mjs';
 import { SHARE_KV_KEYS } from '../../src/sharing/share-constants.mjs';
 

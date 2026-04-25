@@ -388,24 +388,52 @@ describe('DiagnosisResult shape', () => {
     expect(result).toHaveProperty('estimatedFixTime');
     expect(result).toHaveProperty('primaryActionId');
     expect(result).toHaveProperty('causeLabel');
+    expect(result).toHaveProperty('signals');
     expect(result).toHaveProperty('secondary');
+  });
+
+  it('preserves source signals for downstream narrative layers', () => {
+    const result = diagnose(baseSignals({
+      topKeywordSlide: {
+        keyword: 'best seo tool',
+        prevPosition: 3,
+        curPosition: 12,
+        impressionShare: 0.35,
+      },
+      currentImpressions: 4200,
+      currentClicks: 188,
+      topPriorityId: 'fix-meta-descriptions',
+    }));
+
+    expect(result.templateId).toBe('top-keyword-slide');
+    expect(result.signals).toMatchObject({
+      topKeywordSlide: {
+        keyword: 'best seo tool',
+        prevPosition: 3,
+        curPosition: 12,
+        impressionShare: 0.35,
+      },
+      currentImpressions: 4200,
+      currentClicks: 188,
+      topPriorityId: 'fix-meta-descriptions',
+    });
   });
 
   it('severity is one of the three valid values', () => {
     const allSeverities = new Set();
-    
+
     // Test all templates
     const scenarios = [
       baseSignals({ unindexedPageCount: 3, impressionsDelta: -0.28 }),  // needs_attention
       baseSignals({ positionDelta: -0.15, impressionsDelta: -0.20 }),    // watch_this
       baseSignals({ newKeywordsEnteredTop20: 8, impressionsDelta: 0.15 }), // on_track
     ];
-    
+
     for (const s of scenarios) {
       const r = diagnose(s);
       allSeverities.add(r.severity);
     }
-    
+
     for (const sev of allSeverities) {
       expect(['needs_attention', 'watch_this', 'on_track']).toContain(sev);
     }

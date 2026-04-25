@@ -1,0 +1,17 @@
+flowchart LR
+   A[Upstream raw analytics and contracts] --> B[Deterministic processing plane]
+   A --> C[Persistence plane]
+   B --> D[Canonical cockpit object d]
+   C --> D
+   D --> E[SSR presentation plane]
+   D --> F[Client payload bridge]
+   F --> G[Client interaction plane]
+   B --> H[Non-deterministic AI enrichment plane]
+   H --> D
+   H --> C
+
+   I[UX regressions] --> I1[Wrong payload produced]
+   I --> I2[Right payload not persisted]
+   I --> I3[Right payload missing from client bridge]
+   I --> I4[Client recompute drifts from SSR]
+   I --> I5[AI payload merged without parity guard]

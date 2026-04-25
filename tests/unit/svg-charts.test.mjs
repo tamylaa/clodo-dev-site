@@ -1,5 +1,5 @@
 /**
- * Tests for src/visualization/svg-charts.mjs
+ * Tests for src/visualization/shared/svg-charts.mjs
  * Phase 4: Visualization Layer — SVG chart generation
  */
 import { describe, it, expect } from 'vitest';
@@ -12,7 +12,7 @@ import {
   renderDonutChart,
   renderBarChart,
   renderKPIStrip
-} from '../../src/visualization/svg-charts.mjs';
+} from '../../src/visualization/shared/svg-charts.mjs';
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 

@@ -528,7 +528,7 @@ describe('OAuth initiate HTML redirect for browser (Fix #4)', () => {
   beforeEach(async () => {
     vi.resetModules();
     kvStore = new Map();
-    const mod = await import('../../src/workers/oauth-handler.mjs');
+    const mod = await import('../../src/auth/oauth-handler.mjs');
     handleOAuthRoutes = mod.handleOAuthRoutes;
   });
 

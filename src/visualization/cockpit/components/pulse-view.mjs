@@ -175,7 +175,7 @@ export function buildPulseView(d) {
   <div class="period-toggle-bar">
     <div class="period-toggle" id="period-toggle">
       <button class="period-btn active" data-period="7d" onclick="switchPeriod('7d')">${t('pulse.periodDays', { count: 7 })}</button>
-      <button class="period-btn" data-period="28d" onclick="switchPeriod('28d')">${t('pulse.periodDays', { count: 28 })}</button>
+      <button class="period-btn${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' period-btn-disabled'}" data-period="28d" onclick="switchPeriod('28d')"${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' disabled title="28-day view needs 16+ days of history"'}>${t('pulse.periodDays', { count: 28 })}</button>
     </div>
   </div>
 
@@ -197,6 +197,8 @@ export function buildPulseView(d) {
       completed: weekState.completed || 0,
       total: weeklyMissionTasks.length || 3,
     },
+    nextAction: _buildPulseNextAction({ diagnosis, pk, meta, ranked }),
+    freshness: _buildPulseFreshness(meta),
   })}
 
   <!-- GSC Delay Note (informational, shown when period includes last 2-3 days) -->
@@ -545,6 +547,90 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
       ${monthly?.groups ? `<p class="section-desc">Monthly rollup ready: ${esc(monthly.periodKey || '')}</p>` : ''}
     </div>
   </details>`;
+}
+
+/**
+ * Auto-pilot: compute a context-aware "next action" for the narrative stack.
+ * Ensures the summary row always exposes one clear CTA so lazy/confused
+ * users never see an empty screen with nothing to do.
+ */
+function _buildPulseNextAction({ diagnosis, pk, meta, ranked }) {
+  const sev = diagnosis?.severity;
+  // Highest priority: severity tells us exactly what the user should look at.
+  if (sev === 'needs_attention') {
+    return {
+      label: 'See what needs attention',
+      href: '#narrative-stack-body',
+      kind: 'attention',
+      icon: '!',
+    };
+  }
+  if (sev === 'watch_this') {
+    return {
+      label: 'Review watch items',
+      href: '#narrative-stack-body',
+      kind: 'watch',
+      icon: '•',
+    };
+  }
+  // Zero-signal state: data is there but all KPIs are empty.
+  const hasSignal =
+    (pk && ((pk.clicks || 0) > 0 || (pk.impressions || 0) > 0)) ||
+    (Array.isArray(ranked) && ranked.length > 0);
+  if (!hasSignal) {
+    return {
+      label: 'Connect Search Console',
+      href: '/my/settings',
+      kind: 'connect',
+      icon: '+',
+    };
+  }
+  // Stale data fallback: >7d lag → nudge toward refresh.
+  if (meta?.dataLagDays > 7) {
+    return {
+      label: 'Refresh now',
+      href: '/my?refresh=1',
+      kind: 'refresh',
+      icon: '↻',
+    };
+  }
+  // Healthy default: keep the forward motion visible.
+  if (Array.isArray(ranked) && ranked.length > 0) {
+    return {
+      label: 'See top opportunities',
+      href: '#ranked-opportunities',
+      kind: 'default',
+      icon: '→',
+    };
+  }
+  return {
+    label: 'Explore growth plan',
+    href: '/my?tab=growth',
+    kind: 'default',
+    icon: '→',
+  };
+}
+
+/**
+ * Auto-pilot: derive a human-readable freshness signal for the narrative
+ * stack from the materialized payload meta. Refreshing flag reflects SWR
+ * background refresh in flight.
+ */
+function _buildPulseFreshness(meta) {
+  if (!meta) return null;
+  let ageMinutes = null;
+  if (typeof meta.cacheAgeMs === 'number') {
+    ageMinutes = Math.max(0, Math.round(meta.cacheAgeMs / 60000));
+  } else if (meta.timestamp) {
+    const ts = Date.parse(meta.timestamp);
+    if (Number.isFinite(ts)) {
+      ageMinutes = Math.max(0, Math.round((Date.now() - ts) / 60000));
+    }
+  }
+  return {
+    ageMinutes,
+    refreshing: Boolean(meta.refreshing),
+  };
 }
 
 function _buildPeriodComparisonStrip(periodKPIs, timeContext) {

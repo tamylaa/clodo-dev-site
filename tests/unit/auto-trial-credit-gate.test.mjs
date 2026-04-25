@@ -106,7 +106,7 @@ describe('Auto-Trial Activation Flow', () => {
   beforeEach(async () => {
     vi.resetModules();
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
-    const mod = await import('../../src/workers/payment-handler.mjs');
+    const mod = await import('../../src/api/payment-handler.mjs');
     fulfillPurchase = mod.fulfillPurchase;
     getSubscription = mod.getSubscription;
   });
@@ -217,7 +217,7 @@ describe('AI Credit Gate', () => {
   beforeEach(async () => {
     vi.resetModules();
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
-    const mod = await import('../../src/workers/payment-handler.mjs');
+    const mod = await import('../../src/api/payment-handler.mjs');
     fulfillPurchase = mod.fulfillPurchase;
     getSubscription = mod.getSubscription;
     // consumeCredits and addCredits are not exported, but fulfillPurchase adds credits

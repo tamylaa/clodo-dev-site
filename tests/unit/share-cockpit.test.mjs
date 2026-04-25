@@ -32,11 +32,11 @@ vi.mock('../../src/sharing/share-events.mjs', () => ({
   emitShareEvent: vi.fn(async () => { }),
 }));
 
-vi.mock('../../src/workers/payment-handler.mjs', () => ({
+vi.mock('../../src/api/payment-handler.mjs', () => ({
   checkSubscriptionStatus: vi.fn(async () => ({ active: true, plan: 'growth' })),
 }));
 
-vi.mock('../../src/workers/tier-gate.mjs', () => ({
+vi.mock('../../src/auth/tier-gate.mjs', () => ({
   resolveEffectiveTier: vi.fn(() => 'growth'),
 }));
 
@@ -90,8 +90,8 @@ vi.mock('../../src/utils/sanitize.mjs', () => ({
 import { handleShareCockpit, handleShareAction } from '../../src/sharing/share-cockpit.mjs';
 import { getShare, recordShareAccess, roleAllows } from '../../src/sharing/share-token-manager.mjs';
 import { emitShareEvent } from '../../src/sharing/share-events.mjs';
-import { checkSubscriptionStatus } from '../../src/workers/payment-handler.mjs';
-import { resolveEffectiveTier } from '../../src/workers/tier-gate.mjs';
+import { checkSubscriptionStatus } from '../../src/api/payment-handler.mjs';
+import { resolveEffectiveTier } from '../../src/auth/tier-gate.mjs';
 import { streamRenderCockpit, computeCockpitData } from '../../src/visualization/cockpit/cockpit-renderer.mjs';
 import { buildContracts } from '../../src/contracts/index.mjs';
 import { SHARE_CONTEXT_SCHEMA, SHARE_CONTEXT_TYPE } from '../../src/sharing/share-constants.mjs';
@@ -746,7 +746,7 @@ describe('share-cockpit.mjs', () => {
       getShare.mockResolvedValue(share);
 
       // Mock the admin-routes dynamic import
-      vi.doMock('../../src/workers/admin-routes.mjs', () => ({
+      vi.doMock('../../src/workers/routes/admin-routes.mjs', () => ({
         handleDashboardActions: vi.fn(async () => new Response(JSON.stringify({ ok: true }), {
           headers: { 'Content-Type': 'application/json' },
         })),

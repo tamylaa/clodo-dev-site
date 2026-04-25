@@ -343,7 +343,7 @@ describe('handleAuditConfirm', () => {
 
   beforeEach(async () => {
     vi.resetModules();
-    const mod = await import('../../src/workers/free-audit.mjs');
+    const mod = await import('../../src/api/marketing/free-audit-handler.mjs');
     handleAuditConfirm = mod.handleAuditConfirm;
   });
 
@@ -501,7 +501,7 @@ describe('free-audit enhanced', () => {
 
   beforeEach(async () => {
     vi.resetModules();
-    const mod = await import('../../src/workers/free-audit.mjs');
+    const mod = await import('../../src/api/marketing/free-audit-handler.mjs');
     handleAuditRequest = mod.handleAuditRequest;
   });
 

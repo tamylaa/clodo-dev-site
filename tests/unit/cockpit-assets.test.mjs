@@ -24,7 +24,7 @@ vi.mock('../../src/config/ttl.mjs', () => ({
   TTL: { STATIC_ASSET: 86400 },
 }));
 
-const { handleCockpitCSS, handleCockpitJS } = await import('../../src/workers/cockpit-assets.mjs');
+const { handleCockpitCSS, handleCockpitJS } = await import('../../src/assets/cockpit-assets.mjs');
 
 // ── CSS ──────────────────────────────────────────────────────────────────────
 
