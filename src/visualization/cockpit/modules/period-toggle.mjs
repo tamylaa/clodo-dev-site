@@ -320,8 +320,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'page1-ctr-collapse',
         severity: 'needs_attention',
-        headlineText: page1Keywords + ' page-1 rankings earn zero clicks \\u2014 snippet gap',
-        diagnosisText: 'You\\'re ranking on page 1 for ' + page1Keywords + ' searches but earning clicks on almost none of them (' + zeroPct + '% zero-click). Your titles and descriptions aren\\'t matching what searchers expect to find \\u2014 this is a snippet problem, not a ranking problem.',
+        headlineText: 'Critical: ' + zeroPct + '% of your page-1 keywords get zero clicks',
+        diagnosisText: 'You have ' + page1Keywords + ' keywords ranking on page 1, but ' + zeroPct + '% of them earn zero clicks. Your snippets don\'t match what searchers expect. This is fixable in under 30 minutes — rewrite your top titles and meta descriptions to match search intent, and you\'ll reclaim these clicks immediately.'
         confidence: 'high',
         estimatedFixTime: '30 minutes',
         primaryActionId: null,
@@ -334,8 +334,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'index-coverage-drop',
         severity: 'needs_attention',
-        headlineText: 'Impressions dropped ' + Math.abs(Math.round(impD * 100)) + '% — indexing',
-        diagnosisText: unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' dropped out of Google\\'s index — that\\'s the direct cause of your ' + Math.abs(Math.round(impD * 100)) + '% impression drop.',
+        headlineText: 'Alert: ' + unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' disappeared from Google',
+        diagnosisText: unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' dropped out of Google\'s index — this is the direct cause of your ' + Math.abs(Math.round(impD * 100)) + '% impression drop. Check your robots.txt, sitemap, and 404 errors immediately.'
         confidence: 'high',
         estimatedFixTime: '15 minutes',
         primaryActionId: null,
@@ -347,8 +347,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'broad-decline',
         severity: 'needs_attention',
-        headlineText: 'Impressions, clicks, and rankings all declined',
-        diagnosisText: 'Impressions, clicks, and rankings all declined — this pattern typically indicates a Google algorithm update or significant technical issue.',
+        headlineText: 'Broad decline: visibility, rankings, and clicks all down',
+        diagnosisText: 'Everything is declining simultaneously — this pattern indicates a major algorithm update or critical technical issue affecting your entire site. Review recent changes, check Core Web Vitals, and audit your site\'s technical health.'
         confidence: 'low',
         estimatedFixTime: null,
         primaryActionId: null,
@@ -360,8 +360,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'coverage-narrowing',
         severity: 'watch_this',
-        headlineText: 'Rankings improved ' + Math.abs(Math.round(posD * 100)) + '% but impressions fell — coverage narrowing',
-        diagnosisText: 'You\\'re ranking better on fewer keywords. Check whether content was recently removed or consolidated.',
+        headlineText: 'Your reach is narrowing — coverage down ' + Math.abs(Math.round(impD * 100)) + '%',
+        diagnosisText: 'You\\'re ranking better on fewer keywords — that\\'s not a win. Your visibility is shrinking. This usually means content was removed, consolidated, or your index status changed. Find out why immediately, or this trend will compound.',
         confidence: 'medium',
         estimatedFixTime: null,
         primaryActionId: null,
@@ -373,8 +373,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'impression-click-gap',
         severity: 'watch_this',
-        headlineText: 'Impressions grew ' + Math.round(impD * 100) + '% but clicks didn\\'t follow — snippet gap',
-        diagnosisText: 'More people are seeing your site in search results — impressions grew ' + Math.round(impD * 100) + '% — but clicks haven\\'t followed. You\\'re winning visibility but your snippets aren\\'t compelling enough to earn the click. Rewriting your top-5 meta descriptions is the priority.',
+        headlineText: 'You\\'re visible but not compelling — visibility up ' + Math.round(impD * 100) + '%, clicks flat',
+        diagnosisText: 'More people are seeing your site in search results — impressions grew ' + Math.round(impD * 100) + '% — but clicks haven\\'t followed. You\\'re winning visibility but your snippets aren\\'t compelling enough to earn the click. This is fixable: rewrite your top-5 meta descriptions to match what searchers expect.',
         confidence: 'high',
         estimatedFixTime: '20 minutes',
         primaryActionId: null,
@@ -386,8 +386,8 @@ export function getPeriodToggleCode() {
       return {
         templateId: 'new-traction',
         severity: 'on_track',
-        headlineText: 'Impressions growing ' + Math.round(impD * 100) + '% — momentum building',
-        diagnosisText: 'Your visibility is increasing. Focus on converting these impressions into clicks by improving your snippets.',
+        headlineText: '✓ Visibility growing — momentum building (' + Math.round(impD * 100) + '% up)',
+        diagnosisText: 'Your impressions are growing — great! Now convert this visibility into clicks by improving your snippets. Make sure your titles and meta descriptions match search intent.'
         confidence: 'medium',
         estimatedFixTime: null,
         primaryActionId: null,

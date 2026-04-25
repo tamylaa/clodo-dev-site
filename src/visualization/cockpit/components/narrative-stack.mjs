@@ -230,12 +230,14 @@ export function renderNarrativeStack({
 
     // Reuse existing narrative/siteHealth/streak renderers verbatim so we
     // do not regress their tooltip, drill-down, and freshness behaviors.
+    // Pass isInExpandedBody=true to suppress duplicate headline (already shown in summary).
     const ledeHTML = renderPulseLede({
         diagnosis,
         timeContext,
         meta,
         periodKPIs,
         sessionState,
+        isInExpandedBody: true,
     });
     const healthCardHTML = siteHealth ? renderSiteHealthCard(siteHealth, ranked) : '';
     const streakHTML = streakState

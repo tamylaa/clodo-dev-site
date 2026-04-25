@@ -27,9 +27,10 @@ import { renderFreshnessIndicator } from './trust-signals.mjs';
  * @param {Object} params.meta - Metadata (timestamp, sources, etc.)
  * @param {Object} params.periodKPIs - Period-scoped KPI values
  * @param {Object|null} [params.sessionState] - Returning-user session state
+ * @param {boolean} [params.isInExpandedBody=false] - When true, render expanded detail view (suppress headline to avoid duplication in narrative stack)
  * @returns {string} HTML string
  */
-export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sessionState = null }) {
+export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sessionState = null, isInExpandedBody = false }) {
   const hour = new Date().getHours();
   const greeting = formatGreeting(hour);
 
@@ -65,6 +66,30 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
     sessionState,
   });
 
+  // ── When rendered in expanded body context (inside narrative-stack detail),
+  // suppress the duplicate headline and greeting — they're already visible in the
+  // always-visible summary. Instead, focus on rich diagnostic context + numbers.
+  if (isInExpandedBody) {
+    return `
+  <section class="pulse-lede pulse-lede-expanded" data-severity="${diagnosis?.severity || 'on_track'}">
+    <div class="lede-expanded-body">
+      ${badge}
+      <p class="lede-diagnosis lede-diagnosis-expanded">${diagnosisText}</p>
+      ${secondaryHTML}
+      ${narrative}
+      <div class="lede-context">
+        <span class="lede-numbers">${impressions.toLocaleString()} saw you · ${clicks.toLocaleString()} chose you${potential > 0 ? ` · ${potential.toLocaleString()} untapped` : ''}</span>
+      </div>
+      <div class="lede-meta">
+        <span class="lede-period" title="All numbers on this page are from this window">${esc(periodLabel)}</span>
+        ${dataSources}
+        ${renderFreshnessIndicator({ timestamp: meta?.timestamp, dataLagDays: meta?.dataLagDays, sourceCount: meta?.sourceCount, gscMeta: meta?.gscMeta })}
+      </div>
+    </div>
+  </section>`;
+  }
+
+  // ── Standard (always-visible summary) view ────────────────────
   return `
   <section class="pulse-lede" data-severity="${diagnosis?.severity || 'on_track'}">
     <div class="lede-greeting">${greeting}.</div>
