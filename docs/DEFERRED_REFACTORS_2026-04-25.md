@@ -19,9 +19,10 @@ The 11 items we shipped were all **surgical**: one file, one function, one conce
 - Feature-flagged lazy placeholders are wired in SSR (`COCKPIT_LAZY_VIEWS_ENABLED`).
 - Client navigation lazy-loads Explore/Growth on first activation via `GET /api/my/cockpit-view?view=...`.
 - Endpoint now renders requested partials directly from canonical `/api/my/cockpit-data` materialization, avoiding internal full `/my` document render + extract cycles.
+- Added follow-up unit coverage for lazy placeholders, stream rendering, extracted partial helper behavior, and render-safe first activation in `tests/unit/cockpit-lazy-views.test.mjs`.
 
 Follow-up hardening still recommended:
-- Add dedicated tests for lazy-view endpoint behavior and first-activation chart/growth initialization.
+- Add browser-level interaction coverage for post-injection chart/growth initialization after the lazy HTML is inserted into the live DOM.
 
 ### What the problem is
 
@@ -79,10 +80,11 @@ with a skeleton placeholder:
 - Completed the Explore slice for jump-link nav, topic-cluster CTAs, page dashboard controls, and the keyword-opportunity modal CTA using delegated click/input/change routing.
 - Completed the AI slice for chat enter/send bindings, rewrite copy/review controls, schema copy actions, and CMS guide tabs using delegated click/keydown routing.
 - Inline budget gate remains passing after migration; `onclick` count is reduced to 0 in active cockpit markup.
+- Added action-schema regression coverage in `tests/unit/delegated-events-schema.test.mjs` for named actions, listener wiring, modifier attributes, and unsafe-code guards.
 
 Follow-up hardening still recommended:
 - Canonical action-name schema hardening and naming cleanup across all renderers.
-- Additional focused interaction regression tests per cockpit view.
+- Additional browser-level interaction regression tests per cockpit view.
 
 ### What the problem is
 
@@ -135,7 +137,6 @@ A single top-level listener on `document` (or the cockpit root `div`) catches al
 
 Follow-up hardening still recommended:
 - Add visual regression coverage for all six cockpit views before tightening the style budget below 100.
-- Continue P2-2 brand CSS dedup so tenant overrides become token deltas rather than duplicated style blocks.
 
 ### What the problem is
 
