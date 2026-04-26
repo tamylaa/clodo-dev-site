@@ -148,6 +148,12 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('Fix low CTR pages')
   })
 
+  it('includes client error and performance beacons in inline bootstrap script', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain("navigator.sendBeacon('/api/client-error'")
+    expect(html).toContain("navigator.sendBeacon('/api/client-performance'")
+  })
+
   it('should render quick wins', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('Rewrite title tag')
@@ -175,14 +181,14 @@ describe('buildCockpitHTML', () => {
       aiEngineStatus: { available: true, connectionMethod: 'service-binding', userHasAccess: false }
     }))
     expect(html).toContain('class="ai-chat-input" id="ai-chat-input"')
-    expect(html).toContain('class="ai-chat-send" onclick="sendAIChat()" disabled')
-    expect(html).toContain('class="ai-suggest-chip" onclick="askAISuggestion(\'What are my biggest SEO opportunities right now?\')" disabled')
+    expect(html).toContain('class="ai-chat-send" data-action="sendAIChat" disabled')
+    expect(html).toContain('class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="What are my biggest SEO opportunities right now?" disabled')
     expect(html).toContain('Open Billing to restore AI chat')
     expect(html).toContain('Restore AI access in Billing to use chat, rewrites, schema, and forecast actions.')
-    expect(html).toMatch(/onclick="generateContentRewrites\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/data-action="generateContentRewrites"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
     expect(html).toMatch(/id="schema-gen-btn"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
-    expect(html).toMatch(/onclick="loadForecasts\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
-    expect(html).toMatch(/onclick="generateForecasts\(\)" disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/data-action="loadForecasts"[\s\S]*?disabled title="Restore AI access in Billing to continue"/)
+    expect(html).toMatch(/data-action="generateForecasts" disabled title="Restore AI access in Billing to continue"/)
     expect(html).toContain('AI Engine: Access required - open Billing to restore live AI actions')
   })
 
@@ -613,6 +619,13 @@ describe('Critical CSS inlining', () => {
     expect(html).toContain('<noscript>')
     expect(html).toContain('/cockpit.css')
   })
+
+  it('should apply nonce to inline style and script tags when provided', () => {
+    const html = buildCockpitHTML(makeMinimalData({ cspNonce: 'test-nonce-123' }))
+    expect(html).toContain('<style nonce="test-nonce-123">')
+    expect(html).toContain('<script nonce="test-nonce-123">')
+    expect(html).toContain('<script nonce="test-nonce-123" src="/cockpit.js')
+  })
 })
 
 
@@ -687,5 +700,15 @@ describe('streamCockpitHTML', () => {
     expect(html).toContain('Settings</span>')
     expect(html).toContain('Account</span>')
     expect(html).toContain('<span class="nav-subtitle">Health &amp; KPIs</span>')
+  })
+
+  it('should apply nonce to streamed inline style and script tags when provided', async () => {
+    const response = streamCockpitHTML(makeMinimalData(), {
+      cspNonce: 'stream-nonce-456'
+    })
+    const html = await response.text()
+    expect(html).toContain('<style nonce="stream-nonce-456">')
+    expect(html).toContain('<script nonce="stream-nonce-456">')
+    expect(html).toContain('<script nonce="stream-nonce-456" src="/cockpit.js')
   })
 })

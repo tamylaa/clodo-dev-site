@@ -39,6 +39,8 @@ import { handleCockpit, handleVisualizationDashboard } from './routes/cockpit-ro
 import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm } from '../api/user-cockpit-handler.mjs';
 import { handleCockpitDataAPI } from '../api/cockpit-data-api.mjs';
 import { handleRecommendationsAPI } from '../api/recommendations-api.mjs';
+import { buildExploreView } from '../visualization/cockpit/components/explore-view.mjs';
+import { buildGrowthView } from '../visualization/cockpit/components/growth-view.mjs';
 import { handleCockpitCSS, handleCockpitJS } from '../assets/cockpit-assets.mjs';
 import { handleUserSettings, handleSaveUserSettings } from '../api/user-settings-handler.mjs';
 import { handleEnterpriseInquiry } from '../render/shared/user-pages.mjs';
@@ -435,6 +437,37 @@ app.post('/api/client-error', async (c) => {
   return c.json({ ok: true });
 });
 
+// Client-side performance beacon endpoint (RUM)
+app.post('/api/client-performance', async (c) => {
+  const log = toStructuredConsole(
+    requestLogger(c.req.raw, c.env, { service: SERVICE_NAMES.INDEX_NOTIFICATION })
+  );
+  try {
+    const body = await c.req.json();
+    const payload = {
+      route: String(body?.route || '').slice(0, 120),
+      navType: String(body?.navType || 'unknown').slice(0, 40),
+      ttfbMs: Number.isFinite(Number(body?.ttfbMs)) ? Number(body.ttfbMs) : null,
+      fcpMs: Number.isFinite(Number(body?.fcpMs)) ? Number(body.fcpMs) : null,
+      lcpMs: Number.isFinite(Number(body?.lcpMs)) ? Number(body.lcpMs) : null,
+      ttiApproxMs: Number.isFinite(Number(body?.ttiApproxMs)) ? Number(body.ttiApproxMs) : null,
+      ts: Number.isFinite(Number(body?.ts)) ? Number(body.ts) : Date.now(),
+    };
+
+    log.log('[ClientPerformance]', JSON.stringify(payload));
+
+    const perfKv = c.env?.KV_CACHE || c.env?.KV_ANALYTICS;
+    if (perfKv) {
+      const key = `client-performance:${payload.ts}:${Math.random().toString(36).slice(2, 8)}`;
+      await perfKv.put(key, JSON.stringify(payload), { expirationTtl: 86400 * 7 });
+    }
+  } catch {
+    /* swallow */
+  }
+
+  return c.json({ ok: true });
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Page Routes (HTML)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -690,6 +723,70 @@ app.get('/my/', async (c) => {
 // Cockpit data API — JSON endpoint for client-side hydration
 app.get('/api/my/cockpit-data', async (c) => {
   return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
+});
+
+function extractCockpitViewInner(html, viewId) {
+  const escapedViewId = String(viewId || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `<(main|section)\\b[^>]*\\bid=["']${escapedViewId}["'][^>]*>([\\s\\S]*?)<\\/\\1>`,
+    'i'
+  );
+  const match = pattern.exec(html || '');
+  return match ? match[2] : null;
+}
+
+// Lazy-loaded cockpit view partials — used by feature-flagged P0-1 SSR split.
+app.get('/api/my/cockpit-view', async (c) => {
+  const view = String(c.req.query('view') || '').trim().toLowerCase();
+  if (!['explore', 'growth'].includes(view)) {
+    return c.json({ error: 'Unsupported view', supported: ['explore', 'growth'] }, 400);
+  }
+
+  const sessionUser = await getSessionUser(c.req.raw, c.env);
+  if (!sessionUser) {
+    return c.json({ error: 'Not authenticated' }, 401);
+  }
+
+  // Reuse the canonical cockpit data API (which already materializes contract + computed fields),
+  // then render only the requested view server-side.
+  const baseUrl = new URL(c.req.url);
+  baseUrl.pathname = '/api/my/cockpit-data';
+  baseUrl.searchParams.delete('view');
+
+  const dataRequest = new Request(baseUrl.toString(), {
+    method: 'GET',
+    headers: c.req.raw.headers,
+  });
+
+  const dataResponse = await handleCockpitDataAPI(
+    dataRequest,
+    c.env,
+    c.get('tenant'),
+    c.executionCtx
+  );
+
+  if (!dataResponse || !dataResponse.ok) {
+    return c.json({ error: 'Failed to materialize cockpit view data' }, 502);
+  }
+
+  const payload = await dataResponse.json().catch(() => null);
+  if (!payload || typeof payload !== 'object') {
+    return c.json({ error: 'Invalid cockpit data response' }, 502);
+  }
+
+  const viewHtml = view === 'explore' ? buildExploreView(payload) : buildGrowthView(payload);
+  const partial = extractCockpitViewInner(viewHtml, `view-${view}`);
+  if (!partial) {
+    return c.json({ error: 'View content not found' }, 404);
+  }
+
+  return new Response(JSON.stringify({ ok: true, view, html: partial }), {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store, max-age=0, must-revalidate',
+      Pragma: 'no-cache',
+    },
+  });
 });
 
 // Recommendations API — Lazy-load full recommendations list for All tab

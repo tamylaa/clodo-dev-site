@@ -335,4 +335,53 @@ describe('buildClientDataJSON', () => {
     expect(parsed.diagnosis).toBeNull();
     expect(parsed.payloadMeta.schemaVersion).toBe('test-v1');
   });
+
+  it('emits normalized recommendation entities and refs', () => {
+    const d = {
+      ...minimalData(),
+      ranked: [
+        {
+          id: 'rec-entity-1',
+          type: 'seo',
+          title: 'Improve heading hierarchy',
+          severity: 'high',
+          rank: 1,
+          effort: 'low',
+          estimatedImpact: 'medium',
+          pageCount: 2,
+          status: 'generated',
+        },
+      ],
+    };
+
+    const parsed = JSON.parse(buildClientDataJSON(d, { includeAllRecommendations: true }));
+    expect(parsed.entities.version).toBe('2026-04-entity-v1');
+    expect(parsed.entities.recommendations.order).toEqual(['rec-entity-1']);
+    expect(parsed.entities.recommendations.byId['rec-entity-1'].title).toBe(
+      'Improve heading hierarchy'
+    );
+    expect(parsed.refs.ranked).toEqual(['rec-entity-1']);
+  });
+
+  it('normalizes opportunities into entity refs when present', () => {
+    const d = {
+      ...minimalData(),
+      opportunities: {
+        pages: [
+          {
+            id: 'opp-1',
+            title: 'Optimize product page copy',
+            url: '/products/a',
+            score: 8,
+            status: 'open',
+          },
+        ],
+      },
+    };
+
+    const parsed = JSON.parse(buildClientDataJSON(d));
+    expect(parsed.entities.opportunities.order).toEqual(['opp-1']);
+    expect(parsed.entities.opportunities.byId['opp-1'].url).toBe('/products/a');
+    expect(parsed.refs.opportunities).toEqual(['opp-1']);
+  });
 });

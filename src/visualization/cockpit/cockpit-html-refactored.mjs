@@ -30,10 +30,11 @@ import { buildAIView } from './components/ai-view.mjs';
 import { buildGrowthView } from './components/growth-view.mjs';
 import { buildAgentView } from './components/agent-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
-import { buildPageDetailPanel, getPageDetailPanelJS } from './components/page-detail-panel.mjs';
+import { buildPageDetailPanel } from './components/page-detail-panel.mjs';
 import { buildDebugOverlay } from './components/debug-overlay.mjs';
 import { buildDataHealthStrip } from './components/data-health-strip.mjs';
 import { buildClientDataJSON } from './utils/data-helpers.mjs';
+import { extractBrandTokenDeltaCSS } from './utils/brand-css-delta.mjs';
 import { esc } from './utils/escaping.mjs';
 import { getCriticalCSS } from '../../utils/critical-css.mjs';
 import { streamHTML, sectionChunk } from '../../utils/streaming-ssr.mjs';
@@ -109,20 +110,20 @@ function buildMobileFooterPrimaryTab(tab, isSelected = false) {
       <span class="nav-icon" aria-hidden="true">${esc(tab.icon)}</span>
       <span class="nav-label">${esc(tab.label)}</span>
       <span class="nav-subtitle">${esc(tab.subtitle)}</span>
-      ${tab.notificationDotId ? `<span id="${tab.notificationDotId}" class="nav-notification-dot" style="display:none; position: absolute; top:6px; right:10px; width:6px; height:6px; background:var(--danger); border-radius:50%; border:1px solid var(--bg-card);"></span>` : ''}
+      ${tab.notificationDotId ? `<span id="${tab.notificationDotId}" class="nav-notification-dot nav-notification-dot-footer is-hidden"></span>` : ''}
     </button>`;
 }
 
 function buildMobileFooterAuthTab(authContext) {
   if (authContext?.isAuthenticated) {
-    return `<a href="${esc(NAV_ITEMS.settings.path)}" class="nav-tab mysite-footer-tab" aria-label="${esc(NAV_ITEMS.settings.label)}: Account settings" style="text-decoration:none; background:var(--bg-card); color:var(--text-secondary); border-radius:8px; border:1px solid var(--border);">
+    return `<a href="${esc(NAV_ITEMS.settings.path)}" class="nav-tab mysite-footer-tab mysite-footer-tab-auth" aria-label="${esc(NAV_ITEMS.settings.label)}: Account settings">
       <span class="nav-icon" aria-hidden="true">${esc(NAV_ITEMS.settings.icon)}</span>
       <span class="nav-label">${esc(NAV_ITEMS.settings.label)}</span>
       <span class="nav-subtitle">Account</span>
     </a>`;
   }
 
-  return `<a href="/my" class="nav-tab mysite-footer-tab" aria-label="Sign Up: connect Google Search Console" style="text-decoration:none; background:linear-gradient(135deg,var(--accent),#8b5cf6); color:#fff; border-radius:8px;">
+  return `<a href="/my" class="nav-tab mysite-footer-tab mysite-footer-tab-signup" aria-label="Sign Up: connect Google Search Console">
       <span class="nav-icon" aria-hidden="true">⊕</span>
       <span class="nav-label">Sign Up</span>
       <span class="nav-subtitle">Connect</span>
@@ -138,15 +139,109 @@ function buildMobileFooterNav(authContext) {
   </nav>`;
 }
 
+function buildLazyViewPlaceholder(viewName, label) {
+  const escapedView = esc(viewName);
+  const escapedLabel = esc(label);
+  const tabId = `tab-${escapedView}`;
+  return `<main class="view view-${escapedView}" id="view-${escapedView}" role="tabpanel" aria-labelledby="${tabId}" aria-hidden="true" data-lazy-view="${escapedView}">
+  <section class="lazy-view-placeholder" aria-live="polite" aria-busy="true">
+    <div class="empty-state-card">
+      <h2>${escapedLabel}</h2>
+      <p>Loading this view on demand to reduce initial page weight.</p>
+    </div>
+  </section>
+</main>`;
+}
+
+function buildClientErrorAndRumScript(jsonData) {
+  return `
+var __errBeaconCount = 0;
+window.onerror = function(msg, src, line, col, err) {
+  if (__errBeaconCount >= 5) return;
+  __errBeaconCount++;
+  try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
+};
+
+(function attachCockpitRumBeacon() {
+  var rumSent = false;
+  var metrics = {
+    route: location.pathname,
+    ts: Date.now(),
+    navType: 'unknown',
+    ttfbMs: null,
+    fcpMs: null,
+    lcpMs: null,
+    ttiApproxMs: null,
+  };
+
+  function safeRound(v) {
+    return Number.isFinite(v) ? Math.round(v) : null;
+  }
+
+  try {
+    var navEntries = performance.getEntriesByType && performance.getEntriesByType('navigation');
+    var nav = navEntries && navEntries[0] ? navEntries[0] : null;
+    if (nav) {
+      metrics.navType = String(nav.type || 'unknown');
+      metrics.ttfbMs = safeRound(nav.responseStart);
+    }
+  } catch (e) {}
+
+  try {
+    var paintObserver = new PerformanceObserver(function(list) {
+      var entries = list.getEntries();
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].name === 'first-contentful-paint' && metrics.fcpMs == null) {
+          metrics.fcpMs = safeRound(entries[i].startTime);
+        }
+      }
+    });
+    paintObserver.observe({ type: 'paint', buffered: true });
+  } catch (e) {}
+
+  try {
+    var lcpObserver = new PerformanceObserver(function(list) {
+      var entries = list.getEntries();
+      if (entries.length > 0) {
+        var last = entries[entries.length - 1];
+        metrics.lcpMs = safeRound(last.startTime);
+      }
+    });
+    lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
+  } catch (e) {}
+
+  function emitRum() {
+    if (rumSent) return;
+    rumSent = true;
+    metrics.ttiApproxMs = safeRound(performance.now ? performance.now() : null);
+    try {
+      navigator.sendBeacon('/api/client-performance', JSON.stringify(metrics));
+    } catch (e) {}
+  }
+
+  window.addEventListener('load', function() { setTimeout(emitRum, 0); }, { once: true });
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'hidden') emitRum();
+  });
+})();
+
+window.__cockpitData = ${jsonData};
+`;
+}
+
 export function buildCockpitHTML(d) {
   const jsonData = buildClientDataJSON(d);
   const cssHash = getCSSHash();
   const jsHash = getJSHash();
+  const cspNonce = d?.cspNonce || null;
+  const nonceAttr = cspNonce ? ` nonce="${esc(cspNonce)}"` : '';
   const title = esc(d.meta?.siteDomain || 'Analytics');
   const authContext = d.authContext || null;
   const injections = d.injections || {};
   const brand = d.meta?.branding || {};
-  const brandCss = brandCSSOverrides(brand);
+  const lazyViewsEnabled = Boolean(d.meta?.cockpitLazyViewsEnabled);
+  const rawBrandCss = brandCSSOverrides(brand);
+  const brandCss = extractBrandTokenDeltaCSS(rawBrandCss) || rawBrandCss;
   const brandJs = brandScriptOverrides(brand);
   const faviconHref = getBrandFaviconHref(brand);
   const ogImageUrl = getBrandOgImageUrl(brand, '/og-image.png');
@@ -174,11 +269,13 @@ export function buildCockpitHTML(d) {
     `">
 
   <!-- Critical CSS: inlined for instant first paint -->
-  <style>` +
+  <style` +
+    nonceAttr +
+    `>` +
     getCriticalCSS() +
     `</style>
   ` +
-    (brandCss ? `<style>${brandCss}</style>` : '') +
+    (brandCss ? `<style${nonceAttr}>${brandCss}</style>` : '') +
     `
 
   <!-- Full CSS: async-loaded via media swap (non-render-blocking) -->
@@ -194,6 +291,8 @@ export function buildCockpitHTML(d) {
     `" as="script">
 </head>
 <body>
+
+<noscript><div role="alert" class="noscript-warning">This dashboard requires JavaScript to display interactive charts and recommendations. Please enable JavaScript in your browser settings.</div></noscript>
 
 ` +
     buildAccessibilityDIV() +
@@ -220,7 +319,9 @@ export function buildCockpitHTML(d) {
     `
 
 ` +
-    buildExploreView(d) +
+    (lazyViewsEnabled
+      ? buildLazyViewPlaceholder('explore', 'Explore view loading')
+      : buildExploreView(d)) +
     `
 
 ` +
@@ -228,7 +329,9 @@ export function buildCockpitHTML(d) {
     `
 
 ` +
-    buildGrowthView(d) +
+    (lazyViewsEnabled
+      ? buildLazyViewPlaceholder('growth', 'Growth view loading')
+      : buildGrowthView(d)) +
     `
 
 ` +
@@ -242,7 +345,7 @@ export function buildCockpitHTML(d) {
     buildMobileFooterNav(authContext) +
     `
 
-  <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
+  <button class="data-attribution-btn" data-action="toggleDataAttribution" aria-label="Data sources and refresh info">
     <span class="data-attribution-icon">ⓘ</span>
   </button>
   <div class="data-attribution-tooltip" id="data-attribution-tooltip">
@@ -251,7 +354,7 @@ export function buildCockpitHTML(d) {
         <strong>Data from:</strong> ${(d.siteStats?.connectedPlatforms || ['GSC', 'Cloudflare', 'AI Engine']).join(' · ')}
       </div>
       <div class="data-refresh">
-        <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}
+        <strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span class="data-lag-warning">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}
       </div>
       <div class="data-note">
         <span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal
@@ -264,17 +367,16 @@ export function buildCockpitHTML(d) {
     buildClinicalsNoteModal() +
     buildPageDetailPanel() +
     `
-<script>${getPageDetailPanelJS()}</script>
 
 <!-- Toast notifications -->
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <!-- Export menu -->
-<div class="export-menu" id="export-menu" style="display:none" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
-  <button onclick="exportPrint()">🖨️ Print / PDF</button>
-  <button onclick="exportJSON()">📋 Export JSON</button>
-  <button onclick="shareURL()">🔗 Copy Share Link</button>
-  <button onclick="closeExportMenu()">Cancel</button>
+<div class="export-menu is-hidden" id="export-menu" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
+  <button data-action="exportPrint">🖨️ Print / PDF</button>
+  <button data-action="exportJSON">📋 Export JSON</button>
+  <button data-action="shareURL">🔗 Copy Share Link</button>
+  <button data-action="closeExportMenu">Cancel</button>
 </div>
 
 <!-- Celebration -->
@@ -284,19 +386,18 @@ export function buildCockpitHTML(d) {
     buildDebugOverlay(d, { url: d.meta?.requestUrl, role: authContext?.role }) +
     `
 
-<script>
-window.onerror = function(msg, src, line, col, err) {
-  try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
-};
-window.__cockpitData = ` +
-    jsonData +
-    `;
-</script>
-<script src="/cockpit.js?v=` +
+<script` +
+    nonceAttr +
+  `>` +
+  buildClientErrorAndRumScript(jsonData) +
+  `</script>
+<script` +
+    nonceAttr +
+    ` src="/cockpit.js?v=` +
     jsHash +
     `" defer></script>
 ` +
-    (brandJs ? `\n<script>${brandJs}</script>` : '') +
+    (brandJs ? `\n<script${nonceAttr}>${brandJs}</script>` : '') +
     `
 
 ` +
@@ -337,6 +438,8 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   const isLegacy = typeof computeFnOrOptions !== 'function';
   const options = isLegacy ? computeFnOrOptions || {} : maybeOptions || {};
   const { status = 200, headers = {} } = options;
+  const cspNonce = options.cspNonce || null;
+  const nonceAttr = cspNonce ? ` nonce="${esc(cspNonce)}"` : '';
 
   // For <head> chunk we only need meta + authContext — available in both paths
   const earlyMeta = isLegacy ? earlyMetaOrD : earlyMetaOrD;
@@ -347,8 +450,8 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   const title = esc(earlyMeta.meta?.siteDomain || 'Analytics');
   const criticalCSS = getCriticalCSS();
   const earlyBrand = earlyMeta.meta?.branding || {};
-  const brandCss = brandCSSOverrides(earlyBrand);
-  const brandJs = brandScriptOverrides(earlyBrand);
+  const rawBrandCss = brandCSSOverrides(earlyBrand);
+  const brandCss = extractBrandTokenDeltaCSS(rawBrandCss) || rawBrandCss;
   const faviconHref = getBrandFaviconHref(earlyBrand);
   const ogImageUrl = getBrandOgImageUrl(earlyBrand, '/og-image.png');
 
@@ -366,8 +469,8 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   <meta property="og:type" content="website">
   <meta property="og:title" content="${esc(earlyMeta.meta?.productName || 'Visibility Engine')} · ${title}">
   <meta property="og:image" content="${esc(ogImageUrl)}">
-  <style>${criticalCSS}</style>
-  ${brandCss ? `<style>${brandCss}</style>` : ''}
+  <style${nonceAttr}>${criticalCSS}</style>
+  ${brandCss ? `<style${nonceAttr}>${brandCss}</style>` : ''}
   <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
   <link rel="preload" href="/cockpit.js?v=${jsHash}" as="script">
@@ -378,6 +481,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
       const d = isLegacy ? earlyMetaOrD : computeFnOrOptions();
       const jsonData = buildClientDataJSON(d);
       const injections = d.injections || {};
+      const lazyViewsEnabled = Boolean(d.meta?.cockpitLazyViewsEnabled);
 
       // ── Chunk 2: Accessibility + Header + Data Health ─────────────
       yield sectionChunk(
@@ -394,22 +498,32 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
       // ── Chunk 3–6: View sections (each flushed independently) ──────
       yield sectionChunk('pulse', buildPulseView(d));
       yield sectionChunk('action', buildActionView(d));
-      yield sectionChunk('explore', buildExploreView(d));
+      yield sectionChunk(
+        'explore',
+        lazyViewsEnabled
+          ? buildLazyViewPlaceholder('explore', 'Explore view loading')
+          : buildExploreView(d)
+      );
       yield sectionChunk('ai', buildAIView(d));
-      yield sectionChunk('growth', buildGrowthView(d));
+      yield sectionChunk(
+        'growth',
+        lazyViewsEnabled
+          ? buildLazyViewPlaceholder('growth', 'Growth view loading')
+          : buildGrowthView(d)
+      );
 
       // ── Chunk 7: Footer + modals + scripts ─────────────────────────
       yield `
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
   ${buildMobileFooterNav(authContext)}
-  <button class="data-attribution-btn" onclick="toggleDataAttribution()" aria-label="Data sources and refresh info">
+  <button class="data-attribution-btn" data-action="toggleDataAttribution" aria-label="Data sources and refresh info">
     <span class="data-attribution-icon">ⓘ</span>
   </button>
   <div class="data-attribution-tooltip" id="data-attribution-tooltip">
     <div class="data-attribution-content">
       <div class="data-sources"><strong>Data from:</strong> ${(d.siteStats?.connectedPlatforms || ['GSC', 'Cloudflare', 'AI Engine']).join(' · ')}</div>
-      <div class="data-refresh"><strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span style="color:var(--sev-high)">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}</div>
+      <div class="data-refresh"><strong>Refreshed:</strong> ${getRelativeTime(d.meta?.timestamp)}${d.consolidatedData?.metadata?.dataLagDays > 3 ? ' <span class="data-lag-warning">(data is ' + d.consolidatedData.metadata.dataLagDays + ' days behind — cron may have missed a run)</span>' : ''}</div>
       <div class="data-note"><span class="warning-icon">⚠</span> GSC data delayed 2–3 days — this is normal</div>
     </div>
   </div>
@@ -417,26 +531,22 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 
 ${buildClinicalsNoteModal()}
 ${buildPageDetailPanel()}
-<script>${getPageDetailPanelJS()}</script>
 
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-<div class="export-menu" id="export-menu" style="display:none" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
-  <button onclick="exportPrint()">🖨️ Print / PDF</button>
-  <button onclick="exportJSON()">📋 Export JSON</button>
-  <button onclick="shareURL()">🔗 Copy Share Link</button>
-  <button onclick="closeExportMenu()">Cancel</button>
+<div class="export-menu is-hidden" id="export-menu" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
+  <button data-action="exportPrint">🖨️ Print / PDF</button>
+  <button data-action="exportJSON">📋 Export JSON</button>
+  <button data-action="shareURL">🔗 Copy Share Link</button>
+  <button data-action="closeExportMenu">Cancel</button>
 </div>
 <div id="celebration" class="celebration"></div>
 
 ${buildDebugOverlay(d, { url: d.meta?.requestUrl, role: authContext?.role })}
 
-<script>
-window.onerror = function(msg, src, line, col, err) {
-  try { navigator.sendBeacon('/api/client-error', JSON.stringify({ msg: String(msg).slice(0,200), src: String(src).slice(0,100), line: line, col: col, stack: err && err.stack ? err.stack.slice(0,500) : '', ts: Date.now() })); } catch(e) {}
-};
-window.__cockpitData = ${jsonData};
+<script${nonceAttr}>
+${buildClientErrorAndRumScript(jsonData)}
 </script>
-<script src="/cockpit.js?v=${jsHash}" defer></script>
+<script${nonceAttr} src="/cockpit.js?v=${jsHash}" defer></script>
 
 ${injections.beforeBody || ''}
 

@@ -1,0 +1,642 @@
+{
+  "generatedAt": "2026-04-26T11:17:30.146Z",
+  "shape": {
+    "type": "object",
+    "keys": [
+      "actionEvents",
+      "aiForecasts",
+      "authContext",
+      "consolidatedData",
+      "contentRewrites",
+      "diagnosis",
+      "entities",
+      "geo",
+      "health",
+      "keywordTrends",
+      "kpiTrend",
+      "kpis",
+      "meta",
+      "opportunities",
+      "payloadMeta",
+      "ranked",
+      "rankedBySeverity",
+      "rankedTotal",
+      "refs",
+      "scatter",
+      "siteStats",
+      "sparklines"
+    ],
+    "fields": {
+      "actionEvents": {
+        "type": "array",
+        "itemShape": {
+          "type": "object",
+          "keys": [
+            "type"
+          ],
+          "fields": {
+            "type": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "aiForecasts": {
+        "type": "object",
+        "keys": [
+          "predictions"
+        ],
+        "fields": {
+          "predictions": {
+            "type": "array",
+            "itemShape": null
+          }
+        }
+      },
+      "authContext": {
+        "type": "object",
+        "keys": [
+          "isAuthenticated"
+        ],
+        "fields": {
+          "isAuthenticated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "consolidatedData": {
+        "type": "object",
+        "keys": [
+          "metadata",
+          "summary"
+        ],
+        "fields": {
+          "metadata": {
+            "type": "object",
+            "keys": [
+              "lagDays"
+            ],
+            "fields": {
+              "lagDays": {
+                "type": "number"
+              }
+            }
+          },
+          "summary": {
+            "type": "object",
+            "keys": [
+              "totalClicks"
+            ],
+            "fields": {
+              "totalClicks": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "contentRewrites": {
+        "type": "array",
+        "itemShape": {
+          "type": "object",
+          "keys": [
+            "title",
+            "url"
+          ],
+          "fields": {
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "diagnosis": {
+        "type": "object",
+        "keys": [
+          "severity"
+        ],
+        "fields": {
+          "severity": {
+            "type": "string"
+          }
+        }
+      },
+      "entities": {
+        "type": "object",
+        "keys": [
+          "opportunities",
+          "recommendations",
+          "version"
+        ],
+        "fields": {
+          "opportunities": {
+            "type": "object",
+            "keys": [
+              "byId",
+              "order",
+              "total"
+            ],
+            "fields": {
+              "byId": {
+                "type": "object",
+                "keys": [
+                  "opp-1"
+                ],
+                "fields": {
+                  "opp-1": {
+                    "type": "object",
+                    "keys": [
+                      "id",
+                      "score",
+                      "status",
+                      "title",
+                      "type",
+                      "url"
+                    ],
+                    "fields": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "score": {
+                        "type": "number"
+                      },
+                      "status": {
+                        "type": "null"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "null"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "type": "array",
+                "itemShape": {
+                  "type": "string"
+                }
+              },
+              "total": {
+                "type": "number"
+              }
+            }
+          },
+          "recommendations": {
+            "type": "object",
+            "keys": [
+              "byId",
+              "order",
+              "total"
+            ],
+            "fields": {
+              "byId": {
+                "type": "object",
+                "keys": [
+                  "rec-1"
+                ],
+                "fields": {
+                  "rec-1": {
+                    "type": "object",
+                    "keys": [
+                      "category",
+                      "effort",
+                      "estimatedImpact",
+                      "id",
+                      "pageCount",
+                      "rank",
+                      "severity",
+                      "status",
+                      "title"
+                    ],
+                    "fields": {
+                      "category": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      },
+                      "estimatedImpact": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "pageCount": {
+                        "type": "number"
+                      },
+                      "rank": {
+                        "type": "number"
+                      },
+                      "severity": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "order": {
+                "type": "array",
+                "itemShape": {
+                  "type": "string"
+                }
+              },
+              "total": {
+                "type": "number"
+              }
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "geo": {
+        "type": "object",
+        "keys": [
+          "rows"
+        ],
+        "fields": {
+          "rows": {
+            "type": "array",
+            "itemShape": null
+          }
+        }
+      },
+      "health": {
+        "type": "object",
+        "keys": [
+          "score"
+        ],
+        "fields": {
+          "score": {
+            "type": "number"
+          }
+        }
+      },
+      "keywordTrends": {
+        "type": "object",
+        "keys": [
+          "improving"
+        ],
+        "fields": {
+          "improving": {
+            "type": "number"
+          }
+        }
+      },
+      "kpiTrend": {
+        "type": "object",
+        "keys": [
+          "days"
+        ],
+        "fields": {
+          "days": {
+            "type": "array",
+            "itemShape": null
+          }
+        }
+      },
+      "kpis": {
+        "type": "object",
+        "keys": [
+          "clicks",
+          "ctr",
+          "impressions",
+          "position"
+        ],
+        "fields": {
+          "clicks": {
+            "type": "number"
+          },
+          "ctr": {
+            "type": "number"
+          },
+          "impressions": {
+            "type": "number"
+          },
+          "position": {
+            "type": "number"
+          }
+        }
+      },
+      "meta": {
+        "type": "object",
+        "keys": [
+          "siteDomain"
+        ],
+        "fields": {
+          "siteDomain": {
+            "type": "string"
+          }
+        }
+      },
+      "opportunities": {
+        "type": "object",
+        "keys": [
+          "pages"
+        ],
+        "fields": {
+          "pages": {
+            "type": "array",
+            "itemShape": {
+              "type": "object",
+              "keys": [
+                "id",
+                "score",
+                "title",
+                "url"
+              ],
+              "fields": {
+                "id": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "payloadMeta": {
+        "type": "object",
+        "keys": [
+          "schemaVersion"
+        ],
+        "fields": {
+          "schemaVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "ranked": {
+        "type": "array",
+        "itemShape": {
+          "type": "object",
+          "keys": [
+            "actions",
+            "affectedKeywords",
+            "businessValueScore",
+            "capabilityScores",
+            "category",
+            "confidence",
+            "confidenceLabel",
+            "confidenceScore",
+            "dataSource",
+            "effort",
+            "effortTime",
+            "estimatedImpact",
+            "evidence",
+            "expectedOutcome",
+            "id",
+            "keywordIntent",
+            "legacyScore",
+            "modeGate",
+            "modeRationale",
+            "modeWeightedCapabilityScore",
+            "operatingMode",
+            "pageCount",
+            "pageDetails",
+            "projectedImpact",
+            "projectedOutcome",
+            "rank",
+            "requiresConfirmation",
+            "reversibility",
+            "severity",
+            "status",
+            "title",
+            "totalProjectedClicks",
+            "type",
+            "whatDoneLooksLike",
+            "why"
+          ],
+          "fields": {
+            "actions": {
+              "type": "array",
+              "itemShape": {
+                "type": "string"
+              }
+            },
+            "affectedKeywords": {
+              "type": "array",
+              "itemShape": null
+            },
+            "businessValueScore": {
+              "type": "null"
+            },
+            "capabilityScores": {
+              "type": "null"
+            },
+            "category": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "null"
+            },
+            "confidenceLabel": {
+              "type": "null"
+            },
+            "confidenceScore": {
+              "type": "null"
+            },
+            "dataSource": {
+              "type": "null"
+            },
+            "effort": {
+              "type": "string"
+            },
+            "effortTime": {
+              "type": "string"
+            },
+            "estimatedImpact": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "string"
+            },
+            "expectedOutcome": {
+              "type": "null"
+            },
+            "id": {
+              "type": "string"
+            },
+            "keywordIntent": {
+              "type": "null"
+            },
+            "legacyScore": {
+              "type": "null"
+            },
+            "modeGate": {
+              "type": "null"
+            },
+            "modeRationale": {
+              "type": "null"
+            },
+            "modeWeightedCapabilityScore": {
+              "type": "null"
+            },
+            "operatingMode": {
+              "type": "null"
+            },
+            "pageCount": {
+              "type": "number"
+            },
+            "pageDetails": {
+              "type": "array",
+              "itemShape": {
+                "type": "object",
+                "keys": [
+                  "url"
+                ],
+                "fields": {
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "projectedImpact": {
+              "type": "null"
+            },
+            "projectedOutcome": {
+              "type": "null"
+            },
+            "rank": {
+              "type": "number"
+            },
+            "requiresConfirmation": {
+              "type": "boolean"
+            },
+            "reversibility": {
+              "type": "null"
+            },
+            "severity": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "totalProjectedClicks": {
+              "type": "number"
+            },
+            "type": {
+              "type": "string"
+            },
+            "whatDoneLooksLike": {
+              "type": "null"
+            },
+            "why": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "rankedBySeverity": {
+        "type": "object",
+        "keys": [
+          "critical",
+          "high",
+          "low",
+          "medium"
+        ],
+        "fields": {
+          "critical": {
+            "type": "number"
+          },
+          "high": {
+            "type": "number"
+          },
+          "low": {
+            "type": "number"
+          },
+          "medium": {
+            "type": "number"
+          }
+        }
+      },
+      "rankedTotal": {
+        "type": "number"
+      },
+      "refs": {
+        "type": "object",
+        "keys": [
+          "opportunities",
+          "ranked"
+        ],
+        "fields": {
+          "opportunities": {
+            "type": "array",
+            "itemShape": {
+              "type": "string"
+            }
+          },
+          "ranked": {
+            "type": "array",
+            "itemShape": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "scatter": {
+        "type": "object",
+        "keys": [
+          "points"
+        ],
+        "fields": {
+          "points": {
+            "type": "array",
+            "itemShape": null
+          }
+        }
+      },
+      "siteStats": {
+        "type": "object",
+        "keys": [
+          "totalPages"
+        ],
+        "fields": {
+          "totalPages": {
+            "type": "number"
+          }
+        }
+      },
+      "sparklines": {
+        "type": "object",
+        "keys": [
+          "sparklines"
+        ],
+        "fields": {
+          "sparklines": {
+            "type": "array",
+            "itemShape": null
+          }
+        }
+      }
+    }
+  }
+}

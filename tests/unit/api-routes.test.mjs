@@ -267,7 +267,7 @@ describe('handleAnalyticsAPI', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.success).toBe(true)
-    expect(body.data.consolidatedData).toEqual({})
+    expect(body.data.consolidatedData).toBeNull()
     expect(body.data.opportunities).toBeNull()
   })
 
@@ -286,6 +286,39 @@ describe('handleAnalyticsAPI', () => {
     const res = await handleAnalyticsAPI(req, env)
     const body = await res.json()
     expect(body.data.recommendationBatches).toHaveLength(2)
+  })
+
+  it('GET /api/analytics-consolidated/detail returns recommendations family with limit', async () => {
+    const env = makeEnv({
+      'latest-ai-result': JSON.stringify({
+        recommendations: [
+          { id: 'r1', title: 'One' },
+          { id: 'r2', title: 'Two' },
+          { id: 'r3', title: 'Three' }
+        ]
+      })
+    })
+
+    const req = makeRequest('/api/analytics-consolidated/detail?family=recommendations&limit=2')
+    const res = await handleAnalyticsAPI(req, env)
+    expect(res.status).toBe(200)
+
+    const body = await res.json()
+    expect(body.success).toBe(true)
+    expect(body.family).toBe('recommendations')
+    expect(body.total).toBe(3)
+    expect(body.items).toHaveLength(2)
+  })
+
+  it('GET /api/analytics-consolidated/detail rejects unsupported families', async () => {
+    const env = makeEnv({ 'latest-consolidated': JSON.stringify({}) })
+    const req = makeRequest('/api/analytics-consolidated/detail?family=unknown')
+    const res = await handleAnalyticsAPI(req, env)
+    expect(res.status).toBe(400)
+
+    const body = await res.json()
+    expect(body.success).toBe(false)
+    expect(Array.isArray(body.supportedFamilies)).toBe(true)
   })
 
   it('should return 404 for unknown analytics route', async () => {

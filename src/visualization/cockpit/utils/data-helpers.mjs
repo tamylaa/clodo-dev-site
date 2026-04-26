@@ -201,44 +201,153 @@ export function getMissedClicks(kpis) {
  * @param {Object} p - Recommendation/priority object
  * @returns {Object} Client-safe serialized recommendation
  */
-export function serializeRecommendation(p) {
+export function getDefaultRecommendation() {
   return {
-    id: p.id,
-    type: p.type,
-    title: p.title,
-    why: p.why,
-    severity: p.severity,
-    rank: p.rank,
-    effort: p.effort,
-    effortTime: p.effortTime,
-    pageCount: p.pageCount,
-    pageDetails: p.pageDetails,
-    status: p.status,
-    actions: p.actions,
-    evidence: p.evidence,
-    estimatedImpact: p.estimatedImpact,
-    keywordIntent: p.keywordIntent || null,
-    category: p.category || null,
-    businessValueScore: p.businessValueScore || null,
-    expectedOutcome: p.expectedOutcome || null,
-    projectedImpact: p.projectedImpact || null,
-    affectedKeywords: p.affectedKeywords || [],
-    whatDoneLooksLike: p.whatDoneLooksLike || null,
-    confidence: p.confidence || null,
-    confidenceScore: p.confidenceScore ?? null,
-    confidenceLabel: p.confidenceLabel || null,
-    projectedOutcome: p.projectedOutcome || null,
-    totalProjectedClicks: p.totalProjectedClicks ?? 0,
-    reversibility: p.reversibility || null,
-    capabilityScores: p.capabilityScores || null,
-    modeWeightedCapabilityScore: p.modeWeightedCapabilityScore ?? null,
-    operatingMode: p.operatingMode || null,
-    modeRationale: p.modeRationale || null,
-    modeGate: p.modeGate || null,
-    legacyScore: p.legacyScore ?? null,
-    dataSource: p.dataSource || null,
-    requiresConfirmation: p.requiresConfirmation ?? false,
+    id: null,
+    type: null,
+    title: null,
+    why: null,
+    severity: null,
+    rank: null,
+    effort: null,
+    effortTime: null,
+    pageCount: 0,
+    pageDetails: null,
+    status: null,
+    actions: [],
+    evidence: null,
+    estimatedImpact: null,
+    keywordIntent: null,
+    category: null,
+    businessValueScore: null,
+    expectedOutcome: null,
+    projectedImpact: null,
+    affectedKeywords: [],
+    whatDoneLooksLike: null,
+    confidence: null,
+    confidenceScore: null,
+    confidenceLabel: null,
+    projectedOutcome: null,
+    totalProjectedClicks: 0,
+    reversibility: null,
+    capabilityScores: null,
+    modeWeightedCapabilityScore: null,
+    operatingMode: null,
+    modeRationale: null,
+    modeGate: null,
+    legacyScore: null,
+    dataSource: null,
+    requiresConfirmation: false,
   };
+}
+
+export function serializeRecommendation(p) {
+  const d = getDefaultRecommendation();
+  if (!p || typeof p !== 'object') return d;
+  return {
+    id: p.id ?? d.id,
+    type: p.type ?? d.type,
+    title: p.title ?? d.title,
+    why: p.why ?? d.why,
+    severity: p.severity ?? d.severity,
+    rank: p.rank ?? d.rank,
+    effort: p.effort ?? d.effort,
+    effortTime: p.effortTime ?? d.effortTime,
+    pageCount: p.pageCount ?? d.pageCount,
+    pageDetails: p.pageDetails ?? d.pageDetails,
+    status: p.status ?? d.status,
+    actions: p.actions ?? d.actions,
+    evidence: p.evidence ?? d.evidence,
+    estimatedImpact: p.estimatedImpact ?? d.estimatedImpact,
+    keywordIntent: p.keywordIntent || d.keywordIntent,
+    category: p.category || d.category,
+    businessValueScore: p.businessValueScore || d.businessValueScore,
+    expectedOutcome: p.expectedOutcome || d.expectedOutcome,
+    projectedImpact: p.projectedImpact || d.projectedImpact,
+    affectedKeywords: p.affectedKeywords || d.affectedKeywords,
+    whatDoneLooksLike: p.whatDoneLooksLike || d.whatDoneLooksLike,
+    confidence: p.confidence || d.confidence,
+    confidenceScore: p.confidenceScore ?? d.confidenceScore,
+    confidenceLabel: p.confidenceLabel || d.confidenceLabel,
+    projectedOutcome: p.projectedOutcome || d.projectedOutcome,
+    totalProjectedClicks: p.totalProjectedClicks ?? d.totalProjectedClicks,
+    reversibility: p.reversibility || d.reversibility,
+    capabilityScores: p.capabilityScores || d.capabilityScores,
+    modeWeightedCapabilityScore: p.modeWeightedCapabilityScore ?? d.modeWeightedCapabilityScore,
+    operatingMode: p.operatingMode || d.operatingMode,
+    modeRationale: p.modeRationale || d.modeRationale,
+    modeGate: p.modeGate || d.modeGate,
+    legacyScore: p.legacyScore ?? d.legacyScore,
+    dataSource: p.dataSource || d.dataSource,
+    requiresConfirmation: p.requiresConfirmation ?? d.requiresConfirmation,
+  };
+}
+
+function toStableEntityId(value, prefix, index) {
+  const raw = String(value || '').trim();
+  if (raw.length === 0) {
+    return `${prefix}-${index + 1}`;
+  }
+  return raw;
+}
+
+function serializeRecommendationEntitySummary(rec) {
+  return {
+    id: rec.id,
+    title: rec.title,
+    severity: rec.severity,
+    status: rec.status,
+    rank: rec.rank,
+    effort: rec.effort,
+    estimatedImpact: rec.estimatedImpact,
+    pageCount: rec.pageCount,
+    category: rec.category,
+  };
+}
+
+function normalizeRecommendationsForEntities(rankedRecommendations = []) {
+  const byId = {};
+  const order = [];
+
+  rankedRecommendations.forEach((rec, index) => {
+    const id = toStableEntityId(rec?.id || rec?.title, 'rec', index);
+    if (!byId[id]) {
+      byId[id] = serializeRecommendationEntitySummary({ ...rec, id });
+      order.push(id);
+    }
+  });
+
+  return { byId, order };
+}
+
+function normalizeOpportunityEntities(opportunities) {
+  const input = Array.isArray(opportunities)
+    ? opportunities
+    : Array.isArray(opportunities?.items)
+      ? opportunities.items
+      : Array.isArray(opportunities?.pages)
+        ? opportunities.pages
+        : [];
+
+  const byId = {};
+  const order = [];
+
+  input.forEach((item, index) => {
+    const id = toStableEntityId(item?.id || item?.url || item?.title || item?.name, 'opp', index);
+    if (!byId[id]) {
+      byId[id] = {
+        id,
+        title: item?.title || item?.name || null,
+        url: item?.url || item?.page || null,
+        type: item?.type || item?.category || null,
+        score: item?.score ?? null,
+        status: item?.status || null,
+      };
+      order.push(id);
+    }
+  });
+
+  return { byId, order, total: input.length };
 }
 
 export function buildClientDataJSON(d, options = {}) {
@@ -288,9 +397,25 @@ export function buildClientDataJSON(d, options = {}) {
   const rankedToSend = includeAllRecommendations
     ? rankedAll
     : rankedAll.slice(0, COCKPIT_CACHE.TOP_PRIORITIES_COUNT);
+  const rankedSerialized = rankedToSend.map(serializeRecommendation);
+  const recommendationEntities = normalizeRecommendationsForEntities(rankedSerialized);
+  const opportunityEntities = normalizeOpportunityEntities(d.opportunities || null);
+
+  // P1-3: log when truncation actually occurs so we can quantify lazy-load value.
+  if (
+    !includeAllRecommendations &&
+    rankedAll.length > COCKPIT_CACHE.TOP_PRIORITIES_COUNT &&
+    telemetry
+  ) {
+    telemetry.recordStage?.(BOUNDARY_STAGE.SERIALIZE, {
+      rankedTruncated: true,
+      total: rankedAll.length,
+      sent: rankedToSend.length,
+    });
+  }
 
   const payload = {
-    ranked: rankedToSend.map(serializeRecommendation),
+    ranked: rankedSerialized,
     // Metadata about full recommendation set (for lazy loading)
     rankedTotal: rankedAll.length,
     rankedBySeverity: {
@@ -314,8 +439,29 @@ export function buildClientDataJSON(d, options = {}) {
     actionEvents: d.actionEvents || [], // explore-charts
     diagnosis: d.diagnosis || null, // period-toggle
     // ── Fields consumed by export.mjs, ai.mjs, actions.mjs ──
-    consolidatedData: d.consolidatedData || null, // CSV export (query rows)
-    opportunities: d.opportunities || null, // CSV export + AI chat context
+    // P0-2: Slim consolidatedData — keep summary + metadata only (used by
+    // actions.mjs, data-health-strip). Bulky `rows`/`pages`/`gsc` are
+    // lazy-fetched by export.mjs and ai.mjs from /api/analytics-consolidated.
+    consolidatedData: d.consolidatedData
+      ? {
+          summary: d.consolidatedData.summary || null,
+          metadata: d.consolidatedData.metadata || null,
+        }
+      : null,
+    opportunities: d.opportunities || null, // AI chat context (small)
+    entities: {
+      recommendations: {
+        order: recommendationEntities.order,
+        byId: recommendationEntities.byId,
+        total: rankedAll.length,
+      },
+      opportunities: opportunityEntities,
+      version: '2026-04-entity-v1',
+    },
+    refs: {
+      ranked: recommendationEntities.order,
+      opportunities: opportunityEntities.order,
+    },
     authContext: d.authContext || null, // share URL auth, share detection
     payloadMeta: d.payloadMeta || null, // payload provenance and schema info
   };

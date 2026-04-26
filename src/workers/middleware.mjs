@@ -22,6 +22,7 @@ const SANDBOX_MUTATION_ALLOWLIST = [
   /^\/my\/enterprise$/,
   /^\/api\/compliance\/consent$/,
   /^\/api\/client-error$/,
+  /^\/api\/client-performance$/,
   /^\/api\/my\/nav-event$/,
   /^\/api\/report-engagement$/,
   /^\/api\/share-cta$/,

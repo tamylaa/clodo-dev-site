@@ -584,12 +584,12 @@ export async function handleActionRoutes(request, env, tenant = null) {
           verificationScheduled: Boolean(contract),
           contract: contract
             ? {
-                id: contract.id,
-                kpi: contract.kpi,
-                targetDelta: contract.targetDelta,
-                windowDays: contract.windowDays,
-                dueAt: contract.validationDueAt,
-              }
+              id: contract.id,
+              kpi: contract.kpi,
+              targetDelta: contract.targetDelta,
+              windowDays: contract.windowDays,
+              dueAt: contract.validationDueAt,
+            }
             : null,
         }),
         {
@@ -840,6 +840,66 @@ export async function handleAnalyticsAPI(request, env, tenant = null) {
           'Content-Type': 'application/json',
           'Cache-Control': `public, max-age=${TTL.RATE_LIMIT_WINDOW}`, // 1 hour cache
         },
+      });
+    }
+
+    // GET /api/analytics-consolidated/detail?family=<family>&limit=<n>
+    // On-demand detail expansion for heavy payload families.
+    if (request.method === 'GET' && path === '/api/analytics-consolidated/detail') {
+      const family = String(url.searchParams.get('family') || 'recommendations').toLowerCase();
+      const requestedLimit = Number(url.searchParams.get('limit') || 50);
+      const limit = Math.max(1, Math.min(200, Number.isFinite(requestedLimit) ? requestedLimit : 50));
+
+      const data = await loadLatestAnalyticsData(env, tenant);
+      let detail = null;
+
+      if (family === 'recommendations') {
+        detail = Array.isArray(data?.aiResult?.recommendations)
+          ? data.aiResult.recommendations
+          : [];
+      } else if (family === 'pages') {
+        detail = Array.isArray(data?.contentAudit?.pages)
+          ? data.contentAudit.pages
+          : Array.isArray(data?.consolidatedData?.pages)
+            ? data.consolidatedData.pages
+            : [];
+      } else if (family === 'opportunities') {
+        if (Array.isArray(data?.opportunities)) {
+          detail = data.opportunities;
+        } else if (Array.isArray(data?.opportunities?.pages)) {
+          detail = data.opportunities.pages;
+        } else {
+          detail = [];
+        }
+      } else if (family === 'anomalies') {
+        detail = Array.isArray(data?.anomalies?.anomalies) ? data.anomalies.anomalies : [];
+      } else if (family === 'consolidated') {
+        detail = data?.consolidatedData || null;
+      } else {
+        return jsonResp(
+          {
+            success: false,
+            error: getMessage('INVALID_REQUEST', {}, locale),
+            supportedFamilies: ['recommendations', 'pages', 'opportunities', 'anomalies', 'consolidated'],
+          },
+          400
+        );
+      }
+
+      if (Array.isArray(detail)) {
+        return jsonResp({
+          success: true,
+          family,
+          total: detail.length,
+          items: detail.slice(0, limit),
+          limit,
+        });
+      }
+
+      return jsonResp({
+        success: true,
+        family,
+        item: detail,
       });
     }
 
@@ -1231,8 +1291,8 @@ export async function loadLatestAnalyticsData(env, tenant = null) {
         ...rawRewrites,
         rewrites: normalizeRewrites(
           rawRewrites.rewrites ||
-            rawRewrites.pages ||
-            (Array.isArray(rawRewrites) ? rawRewrites : [])
+          rawRewrites.pages ||
+          (Array.isArray(rawRewrites) ? rawRewrites : [])
         ),
       };
     }
