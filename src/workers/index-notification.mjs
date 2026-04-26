@@ -1419,6 +1419,12 @@ app.all('/api/analytics-consolidated', async (c) => {
   }
   return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
 });
+app.all('/api/analytics-consolidated/*', async (c) => {
+  if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
+  return withCors(await handleAnalyticsAPI(c.req.raw, c.env, c.get('tenant')), c.req.raw);
+});
 app.all('/api/recommendations', async (c) => {
   if (!(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
     return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
