@@ -181,10 +181,26 @@ body {
   min-height: 100vh;
 }
 
+.is-hidden { display: none !important; }
+.is-block { display: block !important; }
+.u-opacity-40 { opacity: 0.4; }
+.u-opacity-50 { opacity: 0.5; }
+
+.noscript-warning {
+  padding: 1rem;
+  background: #fef3c7;
+  color: #92400e;
+  border-bottom: 1px solid #f59e0b;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+}
+
 h1, h2, h3 { line-height: var(--leading-tight); }
 h1 { font-weight: 700; }
 h2 { font-weight: 600; }
 h3 { font-weight: 500; }
+
+.data-lag-warning { color: var(--sev-high); }
 
 
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
@@ -265,6 +281,27 @@ h3 { font-weight: 500; }
   border-radius: 50%;
   border: 1px solid var(--bg-card);
   box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+}
+
+.nav-notification-dot-footer {
+  top: 6px;
+  right: 10px;
+}
+
+.mysite-footer-tab {
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.mysite-footer-tab-auth {
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.mysite-footer-tab-signup {
+  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  color: #fff;
 }
 
 .topbar-right {

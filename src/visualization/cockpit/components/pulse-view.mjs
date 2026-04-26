@@ -174,8 +174,8 @@ export function buildPulseView(d) {
   <!-- Period Toggle -->
   <div class="period-toggle-bar">
     <div class="period-toggle" id="period-toggle">
-      <button class="period-btn active" data-period="7d" onclick="switchPeriod('7d')">${t('pulse.periodDays', { count: 7 })}</button>
-      <button class="period-btn${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' period-btn-disabled'}" data-period="28d" onclick="switchPeriod('28d')"${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' disabled title="28-day view needs 16+ days of history"'}>${t('pulse.periodDays', { count: 28 })}</button>
+      <button class="period-btn active" data-period="7d" data-action="callFn" data-fn="switchPeriod" data-arg1="7d">${t('pulse.periodDays', { count: 7 })}</button>
+      <button class="period-btn${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' period-btn-disabled'}" data-period="28d" data-action="callFn" data-fn="switchPeriod" data-arg1="28d"${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' disabled title="28-day view needs 16+ days of history"'}>${t('pulse.periodDays', { count: 28 })}</button>
     </div>
   </div>
 
@@ -225,8 +225,8 @@ export function buildPulseView(d) {
       milestoneText: clicksMilestone?.label || null,
       context: generateTooltip('clicks', enrichedPK, siteProfile),
       actionText: t('pulse.seeClickPages'),
-      actionOnClick:
-        "switchViewWithContext('explore', 'traffic-trend', { highlightMetric: 'clicks' })",
+      actionFn: 'switchViewWithMetric',
+      actionArgs: ['explore', 'traffic-trend', 'clicks'],
     })}
       ${renderKPICard({
       label: t('pulse.kpiImpressionsFriendly'),
@@ -236,7 +236,8 @@ export function buildPulseView(d) {
       milestoneText: impressionsMilestone?.label || null,
       context: generateTooltip('impressions', enrichedPK, siteProfile),
       actionText: t('pulse.seeSearches'),
-      actionOnClick: "switchView('explore', 'traffic-trend')",
+      actionFn: 'switchView',
+      actionArgs: ['explore', 'traffic-trend'],
     })}
       ${renderUnconvertedRankingsCard({
       zeroClickCount: page1ZeroClickCount,
@@ -254,7 +255,8 @@ export function buildPulseView(d) {
       milestoneText: positionMilestone?.label || null,
       context: generateTooltip('position', enrichedPK, siteProfile),
       actionText: t('pulse.seeTopRanked'),
-      actionOnClick: "switchView('explore', 'keyword-opportunity')",
+      actionFn: 'switchView',
+      actionArgs: ['explore', 'keyword-opportunity'],
     })}
     </section>
     ${pk.potential > 0
@@ -299,12 +301,12 @@ export function buildPulseView(d) {
   ${kpiTrend?.hasData && kpiTrend.days.length >= 3
       ? `
   <!-- Mini Trend Chart Skeleton (shown initially, replaced by content) -->
-  <div id="mini-trend-skeleton" class="skeleton-container" style="display: block;">
+  <div id="mini-trend-skeleton" class="skeleton-container is-block">
     <section class="mini-trend-section">
       <div class="mini-trend-header">
-        <span class="mini-trend-title" style="opacity:0.5">Traffic Trend</span>
+        <span class="mini-trend-title u-opacity-50">Traffic Trend</span>
       </div>
-      <div class="skeleton-chart" style="height:auto;border:none;padding:var(--space-sm) var(--space-md)">
+      <div class="skeleton-chart skeleton-chart-compact">
         <div class="skeleton-chart-bars">
           <div class="skeleton-bar"></div>
           <div class="skeleton-bar"></div>
@@ -316,35 +318,35 @@ export function buildPulseView(d) {
         </div>
       </div>
       <div class="mini-trend-legend">
-        <span class="mtl-item" style="opacity:0.4"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
-        <span class="mtl-item" style="opacity:0.4"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions</span>
+        <span class="mtl-item u-opacity-40"><span class="mtl-dot mtl-dot-accent"></span> Clicks</span>
+        <span class="mtl-item u-opacity-40"><span class="mtl-dot mtl-dot-medium"></span> Impressions</span>
       </div>
     </section>
   </div>
   
   <!-- Mini Trend Chart Container (hidden initially, shown after loading) -->
-  <div id="mini-trend-container" style="display: none;">
+  <div id="mini-trend-container" class="is-hidden">
     <section class="mini-trend-section">
       <div class="mini-trend-header">
         <span class="mini-trend-title">Traffic Trend</span>
         <div class="chart-controls">
           <div class="chart-view-toggle" id="chart-view-toggle">
-            <button class="view-btn active" data-view="values" onclick="setChartView('values')">Values</button>
-            <button class="view-btn" data-view="change" onclick="setChartView('change')">Change %</button>
+            <button class="view-btn active" data-view="values" data-action="callFn" data-fn="setChartView" data-arg1="values">Values</button>
+            <button class="view-btn" data-view="change" data-action="callFn" data-fn="setChartView" data-arg1="change">Change %</button>
           </div>
           <div class="chart-range-selector" id="chart-range-selector">
-            <button class="range-btn${kpiTrend.days.length <= 7 ? ' active' : ''}" data-range="7" onclick="setChartRange(7)">7d</button>
-            <button class="range-btn${kpiTrend.days.length > 7 && kpiTrend.days.length <= 28 ? ' active' : ''}" data-range="28" onclick="setChartRange(28)">28d</button>
-            <button class="range-btn${kpiTrend.days.length > 28 && kpiTrend.days.length <= 57 ? ' active' : ''}" data-range="57" onclick="setChartRange(57)">57d</button>
-            <button class="range-btn${kpiTrend.days.length > 57 && kpiTrend.days.length <= 90 ? ' active' : ''}" data-range="90" onclick="setChartRange(90)">90d</button>
+            <button class="range-btn${kpiTrend.days.length <= 7 ? ' active' : ''}" data-range="7" data-action="callFn" data-fn="setChartRange" data-arg1="7">7d</button>
+            <button class="range-btn${kpiTrend.days.length > 7 && kpiTrend.days.length <= 28 ? ' active' : ''}" data-range="28" data-action="callFn" data-fn="setChartRange" data-arg1="28">28d</button>
+            <button class="range-btn${kpiTrend.days.length > 28 && kpiTrend.days.length <= 57 ? ' active' : ''}" data-range="57" data-action="callFn" data-fn="setChartRange" data-arg1="57">57d</button>
+            <button class="range-btn${kpiTrend.days.length > 57 && kpiTrend.days.length <= 90 ? ' active' : ''}" data-range="90" data-action="callFn" data-fn="setChartRange" data-arg1="90">90d</button>
           </div>
         </div>
       </div>
       <div class="mini-trend-chart" id="mini-trend-chart"></div>
-      <div class="chart-tooltip" id="chart-tooltip" style="display:none;"></div>
+      <div class="chart-tooltip is-hidden" id="chart-tooltip"></div>
       <div class="mini-trend-legend">
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks (left)</span>
-        <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions (right)</span>
+        <span class="mtl-item"><span class="mtl-dot mtl-dot-accent"></span> Clicks (left)</span>
+        <span class="mtl-item"><span class="mtl-dot mtl-dot-medium"></span> Impressions (right)</span>
         <span class="mtl-item mtl-period" id="chart-day-count">${kpiTrend.days.length} days</span>
       </div>
     </section>
@@ -368,7 +370,7 @@ export function buildPulseView(d) {
     }
     
     <!-- Priority Cards Skeleton (shown initially, replaced by content) -->
-    <div id="priority-card-skeleton" class="skeleton-container" style="display: block;">
+    <div id="priority-card-skeleton" class="skeleton-container is-block">
       <div class="skeleton-card priority-skeleton">
         <div class="skeleton-header">
           <div class="skeleton-avatar"></div>
@@ -386,7 +388,7 @@ export function buildPulseView(d) {
     </div>
     
     <!-- Weekly Mission Card (hidden initially, shown after loading) -->
-    <div id="priority-cards-container" style="display: none;">
+    <div id="priority-cards-container" class="is-hidden">
       ${weeklyMissionTasks.length > 0
       ? renderWeeklyMissionCard({
         task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
@@ -445,9 +447,9 @@ export function buildPulseView(d) {
           ${checkIn.recommendation ? `<p class="checkin-recommendation">${esc(checkIn.recommendation)}</p>` : ''}
         </div>
         <div class="checkin-actions">
-          <button class="btn btn-secondary" onclick="dismissCheckIn('${esc(checkIn.id)}')">${t('pulse.gotIt')}</button>
-          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" onclick="applyToSimilar('${esc(checkIn.id)}', '${esc(checkIn.recommendation || '')}')">${t('pulse.applyToSimilar')}</button>` : ''}
-          <button class="btn btn-share-outcome" onclick="shareTask('${esc(checkIn.id)}', 'json')" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
+          <button class="btn btn-secondary" data-action="callFn" data-fn="dismissCheckIn" data-arg1="${esc(checkIn.id)}">${t('pulse.gotIt')}</button>
+          ${checkIn.applyToSimilar ? `<button class="btn btn-primary" data-action="callFn" data-fn="applyToSimilar" data-arg1="${esc(checkIn.id)}" data-arg2="${esc(checkIn.recommendation || '')}">${t('pulse.applyToSimilar')}</button>` : ''}
+          <button class="btn btn-share-outcome" data-action="callFn" data-fn="shareTask" data-arg1="${esc(checkIn.id)}" data-arg2="json" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
         </div>
       </div>
     `
@@ -459,7 +461,7 @@ export function buildPulseView(d) {
 
   <!-- Progress — Ambient (weekly-scoped, not full backlog) -->
   <section class="progress-ambient">
-    <a href="#view-action" class="progress-link" onclick="switchView('action')">
+    <a href="#view-action" class="progress-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-prevent-default="true">
       ${t('pulse.viewOpportunities', { count: ranked.length })}
     </a>
   </section>
@@ -868,7 +870,7 @@ function buildIntentMismatches(mismatches) {
       )
       .join('')}
     </div>
-    ${mismatches.length > 3 ? `<button class="show-all-btn" onclick="switchView('explore')">See all ${mismatches.length} mismatches →</button>` : ''}
+    ${mismatches.length > 3 ? `<button class="show-all-btn" data-action="callFn" data-fn="switchView" data-arg1="explore">See all ${mismatches.length} mismatches →</button>` : ''}
   </section>`;
 }
 
@@ -886,7 +888,7 @@ function buildQuickWins(quickWins) {
           <span class="qw-task">${esc(qw.task)}</span>
           <div class="qw-footer">
             <span class="qw-time">⚡ ${esc(qw.time)}</span>
-            <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
+            <button class="qw-go" data-action="callFn" data-fn="startQuickWin" data-arg1="${esc(qw.insightId)}" data-arg2="${esc(qw.url)}">Do it →</button>
           </div>
         </div>
       `
@@ -938,12 +940,12 @@ function buildImpactHero(impactData) {
   }
   if (impactData.overall?.total > 0) {
     return `
-    <section class="impact-hero" style="border-color: color-mix(in srgb, var(--accent) 15%, var(--border));">
+    <section class="impact-hero impact-hero-accent-border">
       <div class="impact-hero-header">
         <span class="impact-hero-icon">📊</span>
         <span class="impact-hero-title">Impact Measurement Active</span>
       </div>
-      <p class="section-desc" style="margin:0">
+      <p class="section-desc m-0">
         ${impactData.overall.total} action${impactData.overall.total !== 1 ? 's' : ''} being tracked.
         ${impactData.overall.successRate}% success rate so far.
         Complete more recommendations — the system measures results at 7, 14, and 28 days automatically.
@@ -965,7 +967,7 @@ function buildContentHealth(contentAudit, contentRewrites, contentIssueCount) {
       </summary>
       <div class="pulse-reveal-body">
         <section class="content-audit-section">
-          <div class="empty-state-card"><p>No pages scanned yet.</p><button class="btn-small" onclick="triggerContentCrawl()">Scan My Pages</button></div>
+          <div class="empty-state-card"><p>No pages scanned yet.</p><button class="btn-small" data-action="triggerContentCrawl">Scan My Pages</button></div>
         </section>
       </div>
     </details>`;
@@ -1294,9 +1296,9 @@ function _buildTrafficSourcesDetail(siteStats) {
       .sort((a, b) => (b.sessions || b.visitors || 0) - (a.sessions || a.visitors || 0))
       .slice(0, 5);
 
-    html += `<div class="ts-ai-section" style="margin-top:var(--space-md)">
+    html += `<div class="ts-ai-section mt-space-md">
       <div class="ts-ai-header">🤖 AI-Agent Visits (Analytics Platforms)</div>
-      <div style="font-size:0.82rem;color:var(--fg-muted);margin-bottom:var(--space-sm)">
+      <div class="ts-ai-note">
         ${crossPlatformAi.toLocaleString()} sessions from ChatGPT, Perplexity, Claude &amp; others — invisible in GSC
       </div>
       ${sources.length > 0

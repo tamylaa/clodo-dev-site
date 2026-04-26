@@ -233,7 +233,7 @@ async function storeRawDataToR2(r2Bucket, results, timestamp, tenant = null) {
             const totalImp = results.gsc.queries?.reduce((sum, q) => sum + q.impressions, 0) || 0;
             return totalImp > 0
               ? results.gsc.queries.reduce((sum, q) => sum + q.position * (q.impressions || 0), 0) /
-                  totalImp
+              totalImp
               : 0;
           })(),
           queryCount: results.gsc.queries?.length || 0,

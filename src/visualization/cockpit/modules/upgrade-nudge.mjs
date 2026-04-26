@@ -85,17 +85,13 @@ export function getUpgradeNudgeCode() {
     nudge.id = 'contextual-upgrade-nudge';
     nudge.setAttribute('role', 'alert');
     nudge.innerHTML =
-      '<div style="display:flex;align-items:flex-start;gap:10px;">' +
-        '<span style="font-size:1.3rem;flex-shrink:0;margin-top:1px;">\\u26A1</span>' +
-        '<div style="flex:1;">' +
-          '<div style="font-weight:600;margin-bottom:4px;">' + message + '</div>' +
-          '<a href="' + billingUrl + '" style="display:inline-block;margin-top:6px;padding:6px 14px;' +
-            'background:#fff;color:#1e293b;border-radius:8px;font-weight:700;font-size:0.82rem;' +
-            'text-decoration:none;transition:opacity 0.2s;">Upgrade to ' + tierName + priceText + '</a>' +
+      '<div class="upgrade-nudge-row">' +
+        '<span class="upgrade-nudge-icon">\\u26A1</span>' +
+        '<div class="upgrade-nudge-body">' +
+          '<div class="upgrade-nudge-title">' + message + '</div>' +
+          '<a href="' + billingUrl + '" class="upgrade-nudge-cta">Upgrade to ' + tierName + priceText + '</a>' +
         '</div>' +
-        '<button style="background:rgba(255,255,255,0.2);border:none;color:#fff;cursor:pointer;' +
-          'border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;' +
-          'font-size:14px;flex-shrink:0;">&times;</button>' +
+        '<button class="upgrade-nudge-close">&times;</button>' +
       '</div>';
 
     Object.assign(nudge.style, {

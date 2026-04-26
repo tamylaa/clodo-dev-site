@@ -2,7 +2,7 @@
  * card-library.mjs — buildEmptyStateCard behavioural tests
  *
  * Covers the two rendering paths added/modified:
- *   1. ctaAction provided → renders a <button> with onclick
+ *   1. ctaAction provided → renders a <button> with delegated action attrs
  *   2. ctaAction null/falsy → renders <span class="empty-state-auto-badge">
  *      instead of a button (no user action implied)
  *   3. hookText override — auto-badge sections show "Updating automatically"
@@ -34,7 +34,8 @@ describe('buildEmptyStateCard — button CTA path (ctaAction provided)', () => {
         });
 
         expect(html).toContain('<button class="empty-state-cta"');
-        expect(html).toContain('onclick="triggerSomething()"');
+        expect(html).toContain('data-action="callFn"');
+        expect(html).toContain('data-fn="triggerSomething"');
         expect(html).toContain('Do the thing →');
     });
 

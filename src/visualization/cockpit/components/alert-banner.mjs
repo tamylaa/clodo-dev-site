@@ -17,6 +17,39 @@
 
 import { esc } from '../utils/escaping.mjs';
 
+// User-facing copy is centralized here so this shared banner stays easier
+// to adapt for i18n and tenant-specific wording later.
+const COPY = Object.freeze({
+  dismissAria: 'Dismiss this alert',
+  dismissTitle: 'Dismiss',
+  moreChanges: (count) => `${count} more change${count !== 1 ? 's' : ''} detected`,
+  whyToggle: 'Why is this happening?',
+  actionRecovery: 'View recovery steps →',
+  actionSeeData: 'See the data →',
+  actionInvestigate: 'Investigate →',
+  titleRankingDropKeyword: (keyword) => `"${_truncate(keyword, 40)}" dropped significantly in rankings`,
+  titleRankingDropDefault: 'A key ranking dropped significantly',
+  detailRankingDrop:
+    'One of your important keywords lost ranking positions this week. Check the Action tab for recovery steps.',
+  titleTrafficSurgePage: (page) => `Unexpected traffic surge on ${_truncate(page, 40)}`,
+  titleTrafficSurgeDefault: 'Traffic surge detected',
+  detailTrafficSurge:
+    'An unusual traffic spike was detected. This could indicate viral content, a bot crawl, or a sudden interest shift.',
+  titleCtrCollapseKeyword: (keyword) => `CTR collapsed for "${_truncate(keyword, 40)}"`,
+  titleCtrCollapseDefault: 'Click-through rate dropped sharply',
+  detailCtrCollapse:
+    'People are seeing your result but not clicking. A competitor may have improved their snippet or a featured snippet appeared.',
+  titleNewKeyword: (keyword) => `New keyword appearing: "${_truncate(keyword, 40)}"`,
+  titleNewKeywordDefault: 'New search visibility detected',
+  detailNewKeyword:
+    "You're appearing for new search terms. This can be an opportunity to optimize content for these queries.",
+  titleContradictory: 'Contradictory signals detected',
+  detailContradictory:
+    'Your metrics are sending mixed signals — some improving while others decline. This may indicate a shifting search landscape.',
+  titleChangeDetected: 'Change detected',
+  detailChangeDetected: 'An unusual change was detected in your search metrics.',
+});
+
 /**
  * @typedef {Object} Anomaly
  * @property {string} type - 'position-drop' | 'traffic-surge' | 'ctr-collapse' | 'new-keyword' | 'contradictory'
@@ -77,12 +110,14 @@ export function renderAlertBanner(anomalyResults) {
         <span class="alert-detail">${esc(summary.detail)}</span>
         ${diagnosisDetail}
         ${actionLink}
-        ${othersCount > 0 ? `<span class="alert-others">${othersCount} more change${othersCount !== 1 ? 's' : ''} detected</span>` : ''}
+        ${othersCount > 0 ? `<span class="alert-others">${esc(COPY.moreChanges(othersCount))}</span>` : ''}
       </div>
       <button class="alert-dismiss"
-              onclick="dismissAlert('${esc(alertId)}')"
-              aria-label="Dismiss this alert"
-              title="Dismiss">✕</button>
+              data-action="callFn"
+              data-fn="dismissAlert"
+              data-arg1="${esc(alertId)}"
+              aria-label="${esc(COPY.dismissAria)}"
+              title="${esc(COPY.dismissTitle)}">✕</button>
     </div>
   </div>`;
 }
@@ -107,55 +142,55 @@ function _humanize(anomaly) {
     case 'position-drop':
       return {
         title: anomaly.keyword
-          ? `"${_truncate(anomaly.keyword, 40)}" dropped significantly in rankings`
-          : 'A key ranking dropped significantly',
+          ? COPY.titleRankingDropKeyword(anomaly.keyword)
+          : COPY.titleRankingDropDefault,
         detail:
           anomaly.description ||
-          'One of your important keywords lost ranking positions this week. Check the Action tab for recovery steps.',
+          COPY.detailRankingDrop,
       };
 
     case 'traffic-surge':
       return {
         title: anomaly.page
-          ? `Unexpected traffic surge on ${_truncate(anomaly.page, 40)}`
-          : 'Traffic surge detected',
+          ? COPY.titleTrafficSurgePage(anomaly.page)
+          : COPY.titleTrafficSurgeDefault,
         detail:
           anomaly.description ||
-          'An unusual traffic spike was detected. This could indicate viral content, a bot crawl, or a sudden interest shift.',
+          COPY.detailTrafficSurge,
       };
 
     case 'ctr-collapse':
       return {
         title: anomaly.keyword
-          ? `CTR collapsed for "${_truncate(anomaly.keyword, 40)}"`
-          : 'Click-through rate dropped sharply',
+          ? COPY.titleCtrCollapseKeyword(anomaly.keyword)
+          : COPY.titleCtrCollapseDefault,
         detail:
           anomaly.description ||
-          'People are seeing your result but not clicking. A competitor may have improved their snippet or a featured snippet appeared.',
+          COPY.detailCtrCollapse,
       };
 
     case 'new-keyword':
       return {
         title: anomaly.keyword
-          ? `New keyword appearing: "${_truncate(anomaly.keyword, 40)}"`
-          : 'New search visibility detected',
+          ? COPY.titleNewKeyword(anomaly.keyword)
+          : COPY.titleNewKeywordDefault,
         detail:
           anomaly.description ||
-          "You're appearing for new search terms. This can be an opportunity to optimize content for these queries.",
+          COPY.detailNewKeyword,
       };
 
     case 'contradictory':
       return {
-        title: 'Contradictory signals detected',
+        title: COPY.titleContradictory,
         detail:
           anomaly.description ||
-          'Your metrics are sending mixed signals — some improving while others decline. This may indicate a shifting search landscape.',
+          COPY.detailContradictory,
       };
 
     default:
       return {
-        title: anomaly.title || 'Change detected',
-        detail: anomaly.description || 'An unusual change was detected in your search metrics.',
+        title: anomaly.title || COPY.titleChangeDetected,
+        detail: anomaly.description || COPY.detailChangeDetected,
       };
   }
 }
@@ -167,13 +202,13 @@ function _buildActionLink(anomaly) {
   const type = anomaly.type || '';
 
   if (type === 'position-drop' || type === 'ctr-collapse') {
-    return `<a href="#" class="alert-action" onclick="switchView('action'); return false;">View recovery steps →</a>`;
+    return `<a href="#" class="alert-action" data-action="callFn" data-fn="switchView" data-arg1="action" data-prevent-default="true">${esc(COPY.actionRecovery)}</a>`;
   }
   if (type === 'traffic-surge' || type === 'new-keyword') {
-    return `<a href="#" class="alert-action" onclick="switchView('explore', 'traffic-trend'); return false;">See the data →</a>`;
+    return `<a href="#" class="alert-action" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="traffic-trend" data-prevent-default="true">${esc(COPY.actionSeeData)}</a>`;
   }
   if (type === 'contradictory') {
-    return `<a href="#" class="alert-action" onclick="switchView('explore'); return false;">Investigate →</a>`;
+    return `<a href="#" class="alert-action" data-action="callFn" data-fn="switchView" data-arg1="explore" data-prevent-default="true">${esc(COPY.actionInvestigate)}</a>`;
   }
   return '';
 }
@@ -194,7 +229,7 @@ function _buildDiagnosisDetail(anomaly) {
     .join('');
   return `
     <details class="alert-diagnosis">
-      <summary class="alert-diagnosis-toggle">Why is this happening?</summary>
+      <summary class="alert-diagnosis-toggle">${esc(COPY.whyToggle)}</summary>
       <ul class="alert-diagnosis-list">${causeItems}</ul>
     </details>`;
 }

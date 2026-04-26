@@ -26,6 +26,7 @@ import { getUICode } from './modules/ui.mjs';
 import { getAPICode } from './modules/api.mjs';
 import { getKeyboardCode } from './modules/keyboard.mjs';
 import { getNavigationCode } from './modules/navigation.mjs';
+import { getDelegatedEventsCode } from './modules/delegated-events.mjs';
 import { getActionsModule } from './modules/actions.mjs';
 import { getExploreChartsCode } from './modules/explore-charts.mjs';
 import { getAICode } from './modules/ai.mjs';
@@ -43,6 +44,7 @@ import { getFreshnessPollCode } from './modules/freshness-poll.mjs';
 import { getGuidedTourCode } from './modules/guided-tour.mjs';
 import { getUpgradeNudgeCode } from './modules/upgrade-nudge.mjs';
 import { getGrowthCode } from './modules/growth.mjs';
+import { getPageDetailPanelJS } from './components/page-detail-panel.mjs';
 
 export function getCockpitJS() {
   return `
@@ -74,6 +76,9 @@ export function getCockpitJS() {
 
   // 5. NAVIGATION MODULE - View switching, filtering, full list toggle
   ${getNavigationCode()}
+
+  // 5b. DELEGATED EVENTS - data-action routing (CSP-safe shell interactions)
+  ${getDelegatedEventsCode()}
 
   // 6. ACTIONS MODULE - Priority flows, step management, task completion
   ${getActionsModule()}
@@ -129,6 +134,9 @@ export function getCockpitJS() {
 
   // 21. GROWTH TAB — 14-day generated plan, three paths
   ${getGrowthCode()}
+
+  // 22. PAGE DETAIL PANEL — openPageDetail / closePageDetail (P1-7: bundled)
+  ${getPageDetailPanelJS()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

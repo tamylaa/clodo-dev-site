@@ -398,6 +398,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let siteUrl = requestedSiteUrl;
     let availableSites = [];
     const days = parseInt(url.searchParams.get('days') || '90', 10);
+    const lazyViewsParam = url.searchParams.get('lazy_views');
+    const envLazyViewsEnabled = String(env.COCKPIT_LAZY_VIEWS_ENABLED || '').toLowerCase() === 'true';
+    const lazyViewsEnabled =
+      lazyViewsParam === '1' ? true : lazyViewsParam === '0' ? false : envLazyViewsEnabled;
     const forceRefresh = url.searchParams.get('refresh') === '1';
     const postOAuthFlow = url.searchParams.get('_just_oauth') === '1';
 
@@ -1910,6 +1914,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       agentLedger,
       agentCumulativeImpact,
       automationPolicy,
+      cockpitLazyViewsEnabled: lazyViewsEnabled,
       branding: {
         ...brand,
       },

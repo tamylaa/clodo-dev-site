@@ -203,10 +203,12 @@ describe('renderSiteHealthCard', () => {
     expect(renderSiteHealthCard(red)).toContain('data-health-color="red"');
   });
 
-  it('includes onclick to switch to explore/pagespeed', () => {
+  it('includes delegated action to switch to explore/pagespeed', () => {
     const health = computeSiteHealth({ cwvScore: 80 });
     const html = renderSiteHealthCard(health);
-    expect(html).toContain("switchView('explore', 'pagespeed')");
+    expect(html).toContain('data-fn="switchView"');
+    expect(html).toContain('data-arg1="explore"');
+    expect(html).toContain('data-arg2="pagespeed"');
   });
 
   it('renders bar widths matching subscale values', () => {
@@ -221,7 +223,7 @@ describe('renderSiteHealthCard', () => {
     const health = computeSiteHealth({ cwvScore: 80 });
     const html = renderSiteHealthCard(health);
     expect(html).toContain('id="site-health-drilldown"');
-    expect(html).toContain('display:none');
+    expect(html).toContain('is-hidden');
     expect(html).toContain('toggleSiteHealthPanel');
     expect(html).toContain('sh-subscale-table');
     expect(html).toContain('Core Web Vitals');

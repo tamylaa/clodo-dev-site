@@ -130,10 +130,11 @@ describe('renderNarrativeStack', () => {
         expect(html).toContain('ns-body-health');
     });
 
-    it('wires the toggle button to the global toggleNarrativeStack helper', () => {
+    it('wires the toggle button to delegated toggleNarrativeStack helper', () => {
         const html = renderNarrativeStack(baseArgs());
         expect(html).toContain('class="ns-toggle"');
-        expect(html).toContain('onclick="toggleNarrativeStack(this)"');
+        expect(html).toContain('data-action="callFnWithEl"');
+        expect(html).toContain('data-fn="toggleNarrativeStack"');
         expect(html).toContain('aria-controls="narrative-stack-body"');
     });
 });

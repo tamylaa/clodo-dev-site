@@ -321,7 +321,7 @@ export function getPeriodToggleCode() {
         templateId: 'page1-ctr-collapse',
         severity: 'needs_attention',
         headlineText: 'Critical: ' + zeroPct + '% of your page-1 keywords get zero clicks',
-        diagnosisText: 'You have ' + page1Keywords + ' keywords ranking on page 1, but ' + zeroPct + '% of them earn zero clicks. Your snippets don\'t match what searchers expect. This is fixable in under 30 minutes — rewrite your top titles and meta descriptions to match search intent, and you\'ll reclaim these clicks immediately.'
+        diagnosisText: 'You have ' + page1Keywords + ' keywords ranking on page 1, but ' + zeroPct + '% of them earn zero clicks. Your snippets don\\'t match what searchers expect. This is fixable in under 30 minutes — rewrite your top titles and meta descriptions to match search intent, and you\\'ll reclaim these clicks immediately.',
         confidence: 'high',
         estimatedFixTime: '30 minutes',
         primaryActionId: null,
@@ -335,7 +335,7 @@ export function getPeriodToggleCode() {
         templateId: 'index-coverage-drop',
         severity: 'needs_attention',
         headlineText: 'Alert: ' + unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' disappeared from Google',
-        diagnosisText: unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' dropped out of Google\'s index — this is the direct cause of your ' + Math.abs(Math.round(impD * 100)) + '% impression drop. Check your robots.txt, sitemap, and 404 errors immediately.'
+        diagnosisText: unindexed + ' page' + (unindexed !== 1 ? 's' : '') + ' dropped out of Google\\'s index — this is the direct cause of your ' + Math.abs(Math.round(impD * 100)) + '% impression drop. Check your robots.txt, sitemap, and 404 errors immediately.',
         confidence: 'high',
         estimatedFixTime: '15 minutes',
         primaryActionId: null,
@@ -348,7 +348,7 @@ export function getPeriodToggleCode() {
         templateId: 'broad-decline',
         severity: 'needs_attention',
         headlineText: 'Broad decline: visibility, rankings, and clicks all down',
-        diagnosisText: 'Everything is declining simultaneously — this pattern indicates a major algorithm update or critical technical issue affecting your entire site. Review recent changes, check Core Web Vitals, and audit your site\'s technical health.'
+        diagnosisText: 'Everything is declining simultaneously — this pattern indicates a major algorithm update or critical technical issue affecting your entire site. Review recent changes, check Core Web Vitals, and audit your site\\'s technical health.',
         confidence: 'low',
         estimatedFixTime: null,
         primaryActionId: null,
@@ -387,7 +387,7 @@ export function getPeriodToggleCode() {
         templateId: 'new-traction',
         severity: 'on_track',
         headlineText: '✓ Visibility growing — momentum building (' + Math.round(impD * 100) + '% up)',
-        diagnosisText: 'Your impressions are growing — great! Now convert this visibility into clicks by improving your snippets. Make sure your titles and meta descriptions match search intent.'
+        diagnosisText: 'Your impressions are growing — great! Now convert this visibility into clicks by improving your snippets. Make sure your titles and meta descriptions match search intent.',
         confidence: 'medium',
         estimatedFixTime: null,
         primaryActionId: null,

@@ -866,9 +866,17 @@ export function getPulseCSS() {
   height: 2px;
   border-radius: 1px;
 }
+.mtl-dot-accent { background: var(--accent); }
+.mtl-dot-medium { background: var(--sev-medium); }
 .mtl-period {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+.skeleton-chart-compact {
+  height: auto;
+  border: none;
+  padding: var(--space-sm) var(--space-md);
 }
 
 

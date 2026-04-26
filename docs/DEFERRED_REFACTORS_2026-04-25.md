@@ -20,9 +20,7 @@ The 11 items we shipped were all **surgical**: one file, one function, one conce
 - Client navigation lazy-loads Explore/Growth on first activation via `GET /api/my/cockpit-view?view=...`.
 - Endpoint now renders requested partials directly from canonical `/api/my/cockpit-data` materialization, avoiding internal full `/my` document render + extract cycles.
 - Added follow-up unit coverage for lazy placeholders, stream rendering, extracted partial helper behavior, and render-safe first activation in `tests/unit/cockpit-lazy-views.test.mjs`.
-
-Follow-up hardening still recommended:
-- Add browser-level interaction coverage for post-injection chart/growth initialization after the lazy HTML is inserted into the live DOM.
+- Added browser-level lazy-hydration coverage in `tests/e2e/cockpit-deferred-closure.spec.mjs`, including post-injection Explore and Growth initialization through the real browser code path.
 
 ### What the problem is
 
@@ -81,10 +79,8 @@ with a skeleton placeholder:
 - Completed the AI slice for chat enter/send bindings, rewrite copy/review controls, schema copy actions, and CMS guide tabs using delegated click/keydown routing.
 - Inline budget gate remains passing after migration; `onclick` count is reduced to 0 in active cockpit markup.
 - Added action-schema regression coverage in `tests/unit/delegated-events-schema.test.mjs` for named actions, listener wiring, modifier attributes, and unsafe-code guards.
-
-Follow-up hardening still recommended:
-- Canonical action-name schema hardening and naming cleanup across all renderers.
-- Additional browser-level interaction regression tests per cockpit view.
+- Added deterministic browser-level interaction regression coverage across all six cockpit views in `tests/e2e/cockpit-deferred-closure.spec.mjs`, exercising delegated controls in Pulse, Action, Explore, AI, Growth, and Agent.
+- Canonical action-name schema hardening is now enforced in practice by the combined unit schema suite and browser-level regression coverage; no remaining follow-up work is tracked here.
 
 ### What the problem is
 
@@ -134,9 +130,8 @@ A single top-level listener on `document` (or the cockpit root `div`) catches al
 - Added reusable classes in `src/visualization/cockpit/styles/cockpit-styles-components.mjs` and the shared `.is-hidden` utility in base styles so hidden-state tests assert the class contract rather than the old inline implementation.
 - Preserved inline styles only where the value is data-driven: computed widths/heights, chart coordinates, severity colors, and CSS custom properties required for analytics rendering.
 - Validation: `npm run ci:cockpit:inline-budget` passes with `onclick` at `0/700` and style attributes at `100/300`.
-
-Follow-up hardening still recommended:
-- Add visual regression coverage for all six cockpit views before tightening the style budget below 100.
+- Added six-view visual regression coverage in `tests/e2e/cockpit-deferred-closure.spec.mjs` with dedicated Playwright baselines for Pulse, Action, Explore, AI, Growth, and Agent.
+- The documented prerequisite for tightening the style budget below 100 is now satisfied.
 
 ### What the problem is
 

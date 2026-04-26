@@ -152,6 +152,7 @@ export async function handleCockpit(request, env, tenant, options = {}) {
       headers: {
         'Cache-Control': `public, max-age=${TTL.CACHE_MICRO}`,
       },
+      enableNonceCsp: true,
     });
   } catch (error) {
     logger.error('cockpit_render_failed', {

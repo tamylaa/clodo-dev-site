@@ -118,7 +118,7 @@ describe('cockpit meta and header active property', () => {
         );
 
         expect(html).toContain('id="property-selector"');
-        expect(html).toContain('onchange="switchProperty(this.value)"');
+        expect(html).toContain('data-change-action="switchProperty"');
         expect(html).toContain('<option value="sc-domain:example.com"');
         expect(html).toContain('<option value="sc-domain:blog.example.com" selected>');
         expect(html).not.toContain('title="Active property"');

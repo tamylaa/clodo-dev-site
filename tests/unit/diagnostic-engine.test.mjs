@@ -80,7 +80,7 @@ describe('Template 1 — Index Coverage Drop', () => {
     expect(result.estimatedFixTime).toBe('15 minutes');
     expect(result.diagnosisText).toContain('3 pages dropped out of Google\'s index');
     expect(result.diagnosisText).toContain('28%');
-    expect(result.headlineText).toContain('indexing');
+    expect(result.headlineText).toContain('disappeared from Google');
   });
 
   it('does NOT fire when only impressions dropped (no unindexed pages)', () => {
@@ -138,8 +138,8 @@ describe('Template 3 — Page 1 CTR Collapse', () => {
     expect(result.templateId).toBe('page1-ctr-collapse');
     expect(result.severity).toBe('needs_attention');
     expect(result.confidence).toBe('high');
-    expect(result.headlineText).toContain('snippet gap');
-    expect(result.diagnosisText).toContain('ranking on page 1 for 20 searches');
+    expect(result.headlineText).toContain('zero clicks');
+    expect(result.diagnosisText).toContain('20 keywords ranking on page 1');
   });
 
   it('does NOT fire when fewer than 10 page-1 keywords', () => {
@@ -208,7 +208,7 @@ describe('Template 5 — New Content Gaining Traction', () => {
     expect(result.severity).toBe('on_track');
     expect(result.confidence).toBe('medium');
     expect(result.diagnosisText).toContain('8 new searches');
-    expect(result.diagnosisText).toContain('15%');
+    expect(result.headlineText).toContain('15% up');
   });
 
   it('does NOT fire when too few new keywords', () => {

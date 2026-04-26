@@ -173,10 +173,10 @@ export function renderSiteHealthCard(health, ranked) {
   return `
     <div class="kpi-card site-health-card" data-health-color="${color}"
          style="border-left: 3px solid ${accentColor};">
-      <div class="sh-card-clickable" onclick="toggleSiteHealthPanel()" 
+       <div class="sh-card-clickable" data-action="toggleSiteHealthPanel" 
            role="button" tabindex="0" aria-expanded="false"
            title="Click to expand health breakdown">
-        <span class="kpi-value">${score}<small style="font-size:0.55em;color:var(--text-tertiary)">/100</small></span>
+        <span class="kpi-value">${score}<small class="kpi-denominator">/100</small></span>
         <span class="kpi-label">Site Health <span class="sh-expand-hint" aria-hidden="true">▾</span></span>
         <span class="kpi-sublabel" style="color:${accentColor}">${statusLine}</span>
         <div class="site-health-bars">
@@ -195,20 +195,20 @@ export function renderSiteHealthCard(health, ranked) {
         </div>
       </div>
       <!-- Inline drill-down expansion panel (hidden by default) -->
-      <div class="sh-drilldown" id="site-health-drilldown" style="display:none;">
+      <div class="sh-drilldown is-hidden" id="site-health-drilldown">
         <div class="sh-drilldown-inner">
           <table class="sh-subscale-table">
-            <tr onclick="switchView('explore', 'pagespeed')" class="sh-subscale-row" title="View Core Web Vitals details">
+            <tr data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="pagespeed" class="sh-subscale-row" title="View Core Web Vitals details">
               <td class="sh-subscale-name">Core Web Vitals</td>
               <td class="sh-subscale-score">${subscales.cwv}/100</td>
               <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.cwv)}"></span></td>
             </tr>
-            <tr onclick="switchView('explore', 'technical-seo')" class="sh-subscale-row" title="View Technical SEO details">
+            <tr data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="technical-seo" class="sh-subscale-row" title="View Technical SEO details">
               <td class="sh-subscale-name">Technical SEO</td>
               <td class="sh-subscale-score">${subscales.tech}/100</td>
               <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.tech)}"></span></td>
             </tr>
-            <tr onclick="switchView('explore', 'pagespeed')" class="sh-subscale-row" title="View Server Performance details">
+            <tr data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="pagespeed" class="sh-subscale-row" title="View Server Performance details">
               <td class="sh-subscale-name">Server Performance</td>
               <td class="sh-subscale-score">${subscales.server}/100</td>
               <td><span class="sh-subscale-dot" style="background:${subscaleColor(subscales.server)}"></span></td>
@@ -218,15 +218,14 @@ export function renderSiteHealthCard(health, ranked) {
             <span>Overall</span>
             <strong>${score}/100</strong>
           </div>
-          ${
-            topTechFix
-              ? `
+          ${topTechFix
+      ? `
           <div class="sh-drilldown-fix">
             <span class="sh-fix-label">${_escHtml(topTechFix.title)}</span>
-            <a href="#" class="sh-fix-link" onclick="event.preventDefault();switchView('action', 'task-${topTechFix.index + 1}')">Fix this →</a>
+            <a href="#" class="sh-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-arg2="task-${topTechFix.index + 1}" data-prevent-default="true">Fix this →</a>
           </div>`
-              : ''
-          }
+      : ''
+    }
         </div>
       </div>
     </div>`;

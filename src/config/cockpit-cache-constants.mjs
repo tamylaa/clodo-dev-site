@@ -11,7 +11,7 @@ export const COCKPIT_CACHE = Object.freeze({
   EXTRACTION_PENDING_RETRY_SECONDS: 3,
   VARIANT_SCHEMA_VERSION: 'v2',
   PRECOMPUTE_META_FIELD: '_precomputeMeta',
-  PRECOMPUTE_SCHEMA_VERSION: 4,
+  PRECOMPUTE_SCHEMA_VERSION: 6,
   FIRST_CONNECT_DONE_SUFFIX: ':first-connect-enrichment-done',
   FIRST_CONNECT_TS_SUFFIX: ':first-connect-enrichment-ts',
   FIRST_CONNECT_PENDING_SUFFIX: ':first-connect-enrichment-pending',

@@ -20,7 +20,7 @@
  */
 
 export function getMissionTabsCode() {
-    return `
+  return `
   // ══════════════════════════════════════════════════════════════
   // MISSION TABS - TOP 5 vs ALL RECOMMENDATIONS
   // Client-side lazy loading with caching
@@ -145,7 +145,7 @@ export function getMissionTabsCode() {
             <span class="error-icon" aria-hidden="true">⚠️</span>
             <p><strong>\${_htmlEscape(userMessage)}</strong></p>
             \${retryHint ? \`<p class="error-hint">\${_htmlEscape(retryHint)}</p>\` : ''}
-            <button class="btn-secondary" onclick="_retryLoadRecommendations()" aria-label="Retry loading recommendations">
+            <button class="btn-secondary" data-action="_retryLoadRecommendations" aria-label="Retry loading recommendations">
               Retry
             </button>
           </div>
@@ -183,19 +183,19 @@ export function getMissionTabsCode() {
     // Build filter tabs HTML
     const filterTabsHtml = \`
       <div class="filter-tabs">
-        <button class="filter-tab active" data-filter="all" onclick="filterOpportunities('all')">
+        <button class="filter-tab active" data-filter="all" data-action="callFn" data-fn="filterOpportunities" data-arg1="all">
           All (\${ranked.length})
         </button>
-        <button class="filter-tab" data-filter="critical" onclick="filterOpportunities('critical')">
+        <button class="filter-tab" data-filter="critical" data-action="callFn" data-fn="filterOpportunities" data-arg1="critical">
           Critical (\${ranked.filter(function(p) { return p.severity === 'critical'; }).length})
         </button>
-        <button class="filter-tab" data-filter="high" onclick="filterOpportunities('high')">
+        <button class="filter-tab" data-filter="high" data-action="callFn" data-fn="filterOpportunities" data-arg1="high">
           High (\${ranked.filter(function(p) { return p.severity === 'high'; }).length})
         </button>
-        <button class="filter-tab" data-filter="medium" onclick="filterOpportunities('medium')">
+        <button class="filter-tab" data-filter="medium" data-action="callFn" data-fn="filterOpportunities" data-arg1="medium">
           Medium (\${ranked.filter(function(p) { return p.severity === 'medium'; }).length})
         </button>
-        <button class="filter-tab" data-filter="low" onclick="filterOpportunities('low')">
+        <button class="filter-tab" data-filter="low" data-action="callFn" data-fn="filterOpportunities" data-arg1="low">
           Low (\${ranked.filter(function(p) { return p.severity === 'low'; }).length})
         </button>
       </div>
@@ -205,14 +205,14 @@ export function getMissionTabsCode() {
     const categories = [...new Set(ranked.map(function(p) { return p.category || 'general'; }))];
     const advancedFiltersHtml = \`
       <div class="advanced-filters">
-        <input type="text" class="af-search" id="af-search" placeholder="Search tasks..." oninput="filterBySearch(this.value)" />
-        <select class="af-select" id="af-effort" onchange="filterByEffort(this.value)">
+        <input type="text" class="af-search" id="af-search" placeholder="Search tasks..." data-input-action="callFn" data-fn="filterBySearch" />
+        <select class="af-select" id="af-effort" data-change-action="callFn" data-fn="filterByEffort">
           <option value="all">All effort levels</option>
           <option value="low">Quick wins</option>
           <option value="medium">Standard tasks</option>
           <option value="high">Major projects</option>
         </select>
-        <select class="af-select" id="af-category" onchange="filterByCategory(this.value)">
+        <select class="af-select" id="af-category" data-change-action="callFn" data-fn="filterByCategory">
           <option value="all">All types</option>
           \${categories.map(function(cat) { return '<option value="' + _htmlEscape(cat) + '">' + _htmlEscape(cat.replace(/_/g, ' ')) + '</option>'; }).join('')}
         </select>
@@ -259,8 +259,8 @@ export function getMissionTabsCode() {
           <div class="fl-time">\${_htmlEscape(p.effortTime || 'N/A')}</div>
           <div class="fl-pages">\${p.pageCount || 0}</div>
           <div class="fl-start">
-            <button class="fl-share" onclick="event.stopPropagation(); shareTask('\${_htmlEscape(p.id)}')" title="Share" aria-label="Share task">📤</button>
-            <button onclick="startPriority('\${_htmlEscape(p.id)}')">\${isActed ? 'Resume' : 'Start'}</button>
+            <button class="fl-share" data-stop-prop="true" data-action="callFn" data-fn="shareTask" data-arg1="\${_htmlEscape(p.id)}" title="Share" aria-label="Share task">📤</button>
+            <button data-action="callFn" data-fn="startPriority" data-arg1="\${_htmlEscape(p.id)}">\${isActed ? 'Resume' : 'Start'}</button>
           </div>
         </div>
       \`;

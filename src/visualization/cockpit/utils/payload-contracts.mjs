@@ -2,7 +2,7 @@
  * Canonical payload contracts for cockpit compute and client bridge boundaries.
  */
 
-export const PAYLOAD_SCHEMA_VERSION = '2026-04-xray-v1';
+export const PAYLOAD_SCHEMA_VERSION = '2026-04-slim-consolidated-v2';
 
 export const CRITICAL_CANONICAL_FIELDS = Object.freeze({
     diagnosis: ['diagnosis'],

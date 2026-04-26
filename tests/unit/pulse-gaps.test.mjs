@@ -170,8 +170,8 @@ describe('Gap 3: Chart View Toggle', () => {
   it('pulse-view renders view toggle buttons', () => {
     const html = buildPulseView(makePulseData())
     expect(html).toContain('chart-view-toggle')
-    expect(html).toContain("setChartView('values')")
-    expect(html).toContain("setChartView('change')")
+    expect(html).toContain('data-action="callFn" data-fn="setChartView" data-arg1="values"')
+    expect(html).toContain('data-action="callFn" data-fn="setChartView" data-arg1="change"')
     expect(html).toContain('Values')
     expect(html).toContain('Change %')
   })
@@ -271,7 +271,7 @@ describe('Gap 6: Chart range 90d', () => {
   it('renders 90d button in pulse view', () => {
     const html = buildPulseView(makePulseData())
     expect(html).toContain('data-range="90"')
-    expect(html).toContain('setChartRange(90)')
+    expect(html).toContain('data-action="callFn" data-fn="setChartRange" data-arg1="90"')
     expect(html).toContain('>90d<')
   })
 

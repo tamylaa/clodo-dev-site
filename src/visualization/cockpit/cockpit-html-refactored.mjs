@@ -388,9 +388,9 @@ export function buildCockpitHTML(d) {
 
 <script` +
     nonceAttr +
-  `>` +
-  buildClientErrorAndRumScript(jsonData) +
-  `</script>
+    `>` +
+    buildClientErrorAndRumScript(jsonData) +
+    `</script>
 <script` +
     nonceAttr +
     ` src="/cockpit.js?v=` +

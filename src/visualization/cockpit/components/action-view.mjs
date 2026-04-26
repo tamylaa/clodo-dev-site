@@ -95,7 +95,7 @@ function renderContentBriefCard(brief) {
       </div>
 
       <div class="cbc-actions">
-        <button class="btn-primary" onclick="startContentBrief('${esc(keyword)}')">Create This Content</button>
+        <button class="btn-primary" data-action="callFn" data-fn="startContentBrief" data-arg1="${esc(keyword)}">Create This Content</button>
       </div>
     </div>
   </details>`;
@@ -328,8 +328,8 @@ function renderMobileMoreOpportunities(remaining) {
             <span>${esc(categoryLabel)}</span>
           </div>
           <div class="mobile-more-opportunity-actions">
-            <button class="mobile-more-opportunity-share" onclick="event.stopPropagation(); shareTask('${esc(task.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
-            <button class="mobile-more-opportunity-start" onclick="startPriority('${esc(task.id)}')">${isActed ? t('action.resume') : t('action.start')}</button>
+            <button class="mobile-more-opportunity-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
+            <button class="mobile-more-opportunity-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(task.id)}">${isActed ? t('action.resume') : t('action.start')}</button>
           </div>
         </article>`;
       })
@@ -349,21 +349,21 @@ function _renderPipelineChecklist(appState) {
     {
       label: 'Opportunity analysis',
       done: en.opportunities === 'complete',
-      action: 'triggerRefresh()',
+      actionFn: 'triggerRefresh',
       actionLabel: 'Refresh data',
       icon: '🎯',
     },
     {
       label: 'Content scan',
       done: en.contentAudit === 'complete',
-      action: 'triggerContentCrawl()',
+      actionFn: 'triggerContentCrawl',
       actionLabel: 'Scan pages',
       icon: '📝',
     },
     {
       label: 'AI recommendations',
       done: en.aiRecommendations === 'complete',
-      action: 'triggerRefresh()',
+      actionFn: 'triggerRefresh',
       actionLabel: 'Refresh data',
       icon: '🤖',
     },
@@ -384,8 +384,8 @@ function _renderPipelineChecklist(appState) {
     .join('');
 
   const nextHint = nextStep
-    ? nextStep.action
-      ? `<div class="pipeline-next-hint"><button class="pipeline-next-btn" onclick="${esc(nextStep.action)}">Next: ${esc(nextStep.actionLabel)} →</button></div>`
+    ? nextStep.actionFn
+      ? `<div class="pipeline-next-hint"><button class="pipeline-next-btn" data-action="callFn" data-fn="${esc(nextStep.actionFn)}">Next: ${esc(nextStep.actionLabel)} →</button></div>`
       : `<p class="pipeline-next-hint">Next: <strong>${esc(nextStep.label)}</strong> — connect this source in Settings</p>`
     : '';
 
@@ -411,8 +411,8 @@ function renderFirstRunPrimaryAction(topPriority, appState, analyticsData = {}) 
         <p>Search data is connected, but we do not have enough structured opportunity output yet. You are not blocked.</p>
         <p class="section-desc"><strong>Recommended next step:</strong> refresh once, then run a content scan to generate more actionable tasks.</p>
         <div class="action-first-run-actions">
-          <button class="btn-primary" onclick="triggerRefresh()">Refresh data</button>
-          <button class="btn-secondary" onclick="triggerContentCrawl()">Scan pages</button>
+          <button class="btn-primary" data-action="triggerRefresh">Refresh data</button>
+          <button class="btn-secondary" data-action="triggerContentCrawl">Scan pages</button>
         </div>
       </div>
     </div>`;
@@ -451,8 +451,8 @@ function renderFirstRunPrimaryAction(topPriority, appState, analyticsData = {}) 
       <p class="section-desc"><strong>${esc(displayTitle)}</strong> · ${esc(effortLabel)} · ${esc(pageLabel)}</p>
       <p class="section-desc">${esc(reason)}</p>
       <div class="action-first-run-actions">
-        <button class="btn-primary" onclick="startPriority('${esc(topPriority.id)}')">${t('action.startHereButton')}</button>
-        <button class="btn-secondary" onclick="switchView('explore', 'keyword-opportunity')">${t('action.startHereSecondary')}</button>
+        <button class="btn-primary" data-action="callFn" data-fn="startPriority" data-arg1="${esc(topPriority.id)}">${t('action.startHereButton')}</button>
+        <button class="btn-secondary" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="keyword-opportunity">${t('action.startHereSecondary')}</button>
       </div>
     </div>
   </div>`;
@@ -464,7 +464,7 @@ function renderNoMissionState() {
       <span class="empty-icon">✅</span>
       <h3>${t('action.noTasksTitle')}</h3>
       <p>${t('action.noTasksDesc')}</p>
-      <button class="btn-primary" onclick="triggerRefresh()">${t('action.noTasksRefresh')}</button>
+      <button class="btn-primary" data-action="triggerRefresh">${t('action.noTasksRefresh')}</button>
     </div>
   </div>`;
 }
@@ -533,7 +533,7 @@ export function buildActionView(d) {
     }
 
       <!-- ─── 2. AI FEEDBACK HINT (1-liner if data exists) ─── -->
-      <div class="ai-feedback-hint" id="ai-feedback-hint" style="display:none"></div>
+      <div class="ai-feedback-hint is-hidden" id="ai-feedback-hint"></div>
 
       <!-- ─── 3. IN PROGRESS (resume first — reduces decision paralysis) ─── -->
       ${inProgressTasks.length > 0
@@ -557,8 +557,8 @@ export function buildActionView(d) {
               ${hypothesisBadge}
             </div>
             <div class="mi-actions">
-              <button class="mi-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
-              <button class="mi-resume" onclick="startPriority('${esc(p.id)}')">${t('action.resume')}</button>
+              <button class="mi-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+              <button class="mi-resume" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">${t('action.resume')}</button>
             </div>
           </div>`;
         })
@@ -575,12 +575,12 @@ export function buildActionView(d) {
       ${hasRankedTasks
       ? `<div class="mission-section">
         <div class="mission-tabs" role="tablist" aria-label="Recommendation views">
-          <button class="mission-tab active" data-tab="top5" onclick="switchMissionTab('top5')" role="tab" aria-selected="true" aria-controls="mission-tab-top5">
+          <button class="mission-tab active" data-tab="top5" data-action="callFn" data-fn="switchMissionTab" data-arg1="top5" role="tab" aria-selected="true" aria-controls="mission-tab-top5">
             <span class="mission-tab-icon">🎯</span>
             <span class="mission-tab-label">${t('action.topPriorities')}</span>
             <span class="mission-tab-count">${shownCount}</span>
           </button>
-          <button class="mission-tab" data-tab="all" onclick="switchMissionTab('all')" role="tab" aria-selected="false" aria-controls="mission-tab-all">
+          <button class="mission-tab" data-tab="all" data-action="callFn" data-fn="switchMissionTab" data-arg1="all" role="tab" aria-selected="false" aria-controls="mission-tab-all">
             <span class="mission-tab-icon">📋</span>
             <span class="mission-tab-label">${t('action.allRecommendations')}</span>
             <span class="mission-tab-count">${totalCount}</span>
@@ -597,8 +597,8 @@ export function buildActionView(d) {
         </div>
 
         <!-- All Recommendations Tab Content (lazy loaded) -->
-        <div class="mission-tab-content" data-tab-content="all" id="mission-tab-all" role="tabpanel" aria-labelledby="tab-all" style="display: none;" aria-hidden="true">
-          <div id="all-recommendations-loader" class="skeleton-grid" style="display: none;">
+        <div class="mission-tab-content is-hidden" data-tab-content="all" id="mission-tab-all" role="tabpanel" aria-labelledby="tab-all" aria-hidden="true">
+          <div id="all-recommendations-loader" class="skeleton-grid is-hidden">
             <div class="skeleton-card"></div>
             <div class="skeleton-card"></div>
             <div class="skeleton-card"></div>
@@ -651,8 +651,8 @@ export function buildActionView(d) {
                 <span class="qw-task">${esc(qw.task)}</span>
                 <div class="qw-task-actions">
                   <span class="qw-time">⚡ ${esc(qw.time)}</span>
-                  <button class="qw-share" onclick="event.stopPropagation(); shareTask('${esc(qw.insightId)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
-                  <button class="qw-go" onclick="startQuickWin('${esc(qw.insightId)}', '${esc(qw.url)}')">Do it →</button>
+                  <button class="qw-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(qw.insightId)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+                  <button class="qw-go" data-action="callFn" data-fn="startQuickWin" data-arg1="${esc(qw.insightId)}" data-arg2="${esc(qw.url)}">Do it →</button>
                 </div>
               </div>`
                 )
@@ -686,7 +686,7 @@ export function buildActionView(d) {
             </div>
           </div>
         </div>
-        <div id="content-briefs-content" style="display: none;">
+        <div id="content-briefs-content" class="is-hidden">
           <div class="content-briefs-container">
             ${d.contentBriefs.briefs
         .slice(0, 8)
@@ -699,7 +699,7 @@ export function buildActionView(d) {
     }
 
       <!-- ─── 6. AI LEARNING & EFFECTIVENESS (async, full panel) ─── -->
-      <div class="mission-section ai-learning-section" id="ai-learning-section" style="display:none">
+      <div class="mission-section ai-learning-section is-hidden" id="ai-learning-section">
         <div id="ai-learning-content"></div>
       </div>
 
@@ -707,20 +707,20 @@ export function buildActionView(d) {
   </div>
 
   <!-- Filled dynamically when user clicks Start -->
-  <div class="action-flow" id="action-flow" style="display:none">
+  <div class="action-flow is-hidden" id="action-flow">
     <div class="action-header">
-      <button class="back-link" onclick="exitActionView()">${t('action.back')}</button>
+      <button class="back-link" data-action="exitActionView">${t('action.back')}</button>
       <div class="action-title-area">
-        <h2 id="action-title"></h2>
+        <h2 id="action-title">Action details</h2>
         <span class="action-meta" id="action-meta"></span>
       </div>
       <div class="action-header-actions">
-        <button class="action-share-btn" onclick="shareTask(currentPriority?.id)" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤</button>
+        <button class="action-share-btn" data-action="shareCurrentPriority" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤</button>
       </div>
     </div>
     
     <!-- Projected Outcome - Show BEFORE instructions -->
-    <div class="action-outcome-preview" id="action-outcome-preview" style="display: none;">
+    <div class="action-outcome-preview is-hidden" id="action-outcome-preview">
       <div class="outcome-card">
         <div class="outcome-header">
           <span class="outcome-icon">🎯</span>
@@ -767,7 +767,7 @@ export function buildActionView(d) {
           </select>
         </div>
       </div>
-      <p class="acf-note" id="acf-saved-note" style="display:none">✓ Hypothesis saved — we'll auto-measure and notify you.</p>
+      <p class="acf-note is-hidden" id="acf-saved-note">✓ Hypothesis saved — we'll auto-measure and notify you.</p>
     </div>
     
     <div class="action-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Page completion progress">
@@ -778,10 +778,10 @@ export function buildActionView(d) {
       <!-- Rendered dynamically per page -->
     </div>
     <div class="action-nav">
-      <button class="btn-secondary" id="action-skip" onclick="actionSkipPage(this)">${t('action.skipPage')}</button>
-      <button class="btn-small" id="action-note" onclick="addProgressNote(this)">${t('action.addNote')}</button>
-      <button class="btn-small action-nav-share" onclick="shareTask(currentPriority?.id, 'json')" title="${t('share.button.copyContextJSON')}" aria-label="${t('share.button.copyContextJSON')}">{ } ${t('share.button.contextLabel')}</button>
-      <button class="btn-primary" id="action-done" onclick="actionDonePage(this)">${t('action.doneNextPage')}</button>
+      <button class="btn-secondary" id="action-skip" data-action="callFnWithEl" data-fn="actionSkipPage">${t('action.skipPage')}</button>
+      <button class="btn-small" id="action-note" data-action="callFnWithEl" data-fn="addProgressNote">${t('action.addNote')}</button>
+      <button class="btn-small action-nav-share" data-action="shareCurrentPriorityJson" title="${t('share.button.copyContextJSON')}" aria-label="${t('share.button.copyContextJSON')}">{ } ${t('share.button.contextLabel')}</button>
+      <button class="btn-primary" id="action-done" data-action="callFnWithEl" data-fn="actionDonePage">${t('action.doneNextPage')}</button>
     </div>
   </div>
   </div>

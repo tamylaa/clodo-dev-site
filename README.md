@@ -160,6 +160,9 @@ npm test
 # Deploy to production
 npm run deploy
 
+# Cockpit payload/markup quality gates
+npm run ci:cockpit:quality-gates
+
 # Monitor live logs
 wrangler tail
 
@@ -205,6 +208,21 @@ curl https://visibility-analytics.wetechfounders.workers.dev/health
   │ Gemini, etc.     │                    │ PageSpeed       │
   └──────────────────┘                    └─────────────────┘
 ```
+
+## Cockpit Quality Gates
+
+- `npm run ci:cockpit:payload-budget`
+   - Enforces max SSR HTML size and max inline `window.__cockpitData` size from `probe-cockpit.html`.
+   - Tunable via env vars: `MAX_COCKPIT_HTML_BYTES`, `MAX_COCKPIT_INLINE_JSON_BYTES`, `PAYLOAD_PROBE_FILE`.
+   - Also enforces top-level JSON key ceilings: `MAX_KEY_CONSOLIDATED_DATA_BYTES`, `MAX_KEY_RANKED_BYTES`, `MAX_KEY_OPPORTUNITIES_BYTES`, `MAX_KEY_SCATTER_BYTES`, `MAX_KEY_SPARKLINES_BYTES`.
+- `npm run ci:cockpit:inline-budget`
+   - Enforces budget ceilings for inline `onclick="..."` and `style="..."` attributes under `src/visualization/cockpit/`.
+   - Tunable via env vars: `MAX_COCKPIT_INLINE_ONCLICK`, `MAX_COCKPIT_INLINE_STYLE_ATTR`.
+- `npm run ci:cockpit:view-budget`
+   - Enforces per-view SSR block limits for `view-pulse`, `view-action`, `view-explore`, `view-ai`, `view-growth`, `view-agent` using `probe-cockpit.html`.
+   - Tunable via env vars: `MAX_VIEW_PULSE_BYTES`, `MAX_VIEW_ACTION_BYTES`, `MAX_VIEW_EXPLORE_BYTES`, `MAX_VIEW_AI_BYTES`, `MAX_VIEW_GROWTH_BYTES`, `MAX_VIEW_AGENT_BYTES`.
+- `npm run ci:cockpit:quality-gates`
+   - Runs payload, inline, and per-view gates together.
 
 ## Security
 

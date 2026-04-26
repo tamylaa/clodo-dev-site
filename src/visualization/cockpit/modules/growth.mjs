@@ -141,7 +141,7 @@ export function getGrowthCode() {
       var tableId = 'gr-signals-' + _grEsc(path.id);
       var sigTable = _renderSignalTable(path);
       var toggleBtn = sigTable
-        ? '<button class="gr-toggle-signals btn-ghost-sm" onclick="grToggleSignals(\\'' + tableId + '\\')" aria-expanded="false" aria-controls="' + tableId + '">Show signal data ▾</button>' +
+        ? '<button class="gr-toggle-signals btn-ghost-sm" data-action="grToggleSignals" data-table-id="' + tableId + '" aria-expanded="false" aria-controls="' + tableId + '">Show signal data ▾</button>' +
           '<div class="gr-signal-table-wrap" id="' + tableId + '" hidden>' + sigTable + '</div>'
         : '';
 

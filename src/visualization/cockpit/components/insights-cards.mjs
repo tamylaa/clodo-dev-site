@@ -125,9 +125,9 @@ export function buildInsightsSummaryCard(engineOutput) {
       <h3 class="subsection-heading">${label} <span class="help-text">${items.length} insight${items.length > 1 ? 's' : ''}</span></h3>
       <div class="insights-list">
         ${items
-          .slice(0, 5)
-          .map((i) => renderInsightRow(i, { canUseAutoFix }))
-          .join('')}
+        .slice(0, 5)
+        .map((i) => renderInsightRow(i, { canUseAutoFix }))
+        .join('')}
       </div>
     </div>`;
   }
@@ -138,11 +138,11 @@ export function buildInsightsSummaryCard(engineOutput) {
   const failedDetectors = detectorNames.filter((n) => detectors[n].error);
   const detectorHealthHtml =
     failedDetectors.length > 0
-      ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(255,180,0,.08);border-radius:6px;font-size:13px;color:#b8860b;">
+      ? `<div class="ec-detector-health ec-detector-health-warning">
         <span>⚠️ ${detectorNames.length - failedDetectors.length} of ${detectorNames.length} analysis modules completed · ${failedDetectors.length} failed: ${failedDetectors.join(', ')}</span>
       </div>`
       : detectorNames.length > 0
-        ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(0,180,80,.06);border-radius:6px;font-size:13px;color:#2e7d32;">
+        ? `<div class="ec-detector-health ec-detector-health-success">
           <span>✅ All ${detectorNames.length} analysis modules completed${summary.elapsedMs ? ` in ${(summary.elapsedMs / 1000).toFixed(1)}s` : ''}</span>
         </div>`
         : '';
@@ -151,7 +151,7 @@ export function buildInsightsSummaryCard(engineOutput) {
   const conf = engineOutput.confidenceSummary;
   const confidenceHtml =
     conf && conf.low > 0
-      ? `<div class="ec-detector-health" style="margin-bottom:12px;padding:8px 12px;background:rgba(255,160,0,.07);border-radius:6px;font-size:13px;color:#b8860b;">
+      ? `<div class="ec-detector-health ec-detector-health-caution">
         <span>🔍 Crawl confidence: ${conf.high} high, ${conf.medium} medium, ${conf.low} low out of ${conf.total} pages. Some detector findings are suppressed on low-confidence pages to avoid false positives.</span>
       </div>`
       : '';
@@ -206,34 +206,33 @@ export function buildCannibalizationCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items
-          .map((i) => {
-            const d = i.data || {};
-            const allPages = d.winner ? [{ ...d.winner, isWinner: true }, ...(d.losers || [])] : [];
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .map((i) => {
+        const d = i.data || {};
+        const allPages = d.winner ? [{ ...d.winner, isWinner: true }, ...(d.losers || [])] : [];
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.query || i.title)}</strong></span>
               <span class="insight-severity">${i.severity}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${
-              allPages.length > 0
-                ? `<div class="insight-pages">
+            ${allPages.length > 0
+            ? `<div class="insight-pages">
               ${allPages
-                .map(
-                  (p) => `<div class="insight-page-row">
+              .map(
+                (p) => `<div class="insight-page-row">
                 <span class="ip-url">${esc(p.page || p)}</span>
                 ${p.clicks != null ? `<span class="ip-stat">${p.clicks} clicks</span>` : ''}
                 ${p.isWinner ? '<span class="ip-badge winner">Winner</span>' : '<span class="ip-badge loser">Consolidate</span>'}
               </div>`
-                )
-                .join('')}
+              )
+              .join('')}
             </div>`
-                : ''
-            }
+            : ''
+          }
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -270,29 +269,28 @@ export function buildContentDecayCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.page || i.title)}</strong></span>
               <span class="insight-severity">${esc(d.declinePercent ? (d.declinePercent * 100).toFixed(0) + '% decline' : i.severity)}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${
-              d.cause
-                ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(
-                    d.cause === 'ranking drop'
-                      ? 'Position is dropping'
-                      : d.cause === 'content staleness'
-                        ? 'Content losing relevance (staleness)'
-                        : 'CTR is declining'
-                  )}</div>`
-                : ''
-            }
+            ${d.cause
+            ? `<div class="insight-cause"><strong>Cause:</strong> ${esc(
+              d.cause === 'ranking drop'
+                ? 'Position is dropping'
+                : d.cause === 'content staleness'
+                  ? 'Content losing relevance (staleness)'
+                  : 'CTR is declining'
+            )}</div>`
+            : ''
+          }
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -333,14 +331,14 @@ export function buildQuickWinsCard(insights, options = {}) {
     <div class="ec-body">
       ${strikingDistance.length > 0 ? `<h3 class="subsection-heading">🎯 Striking Distance <span class="help-text">Position 4-10, high impressions</span></h3>` : ''}
       ${strikingDistance
-        .slice(0, 5)
-        .map((i) => renderInsightRow(i, { canUseAutoFix }))
-        .join('')}
+      .slice(0, 5)
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
+      .join('')}
       ${lowCTR.length > 0 ? `<h3 class="subsection-heading">👁️ High Impressions, Low CTR <span class="help-text">Being seen but not clicked</span></h3>` : ''}
       ${lowCTR
-        .slice(0, 5)
-        .map((i) => renderInsightRow(i, { canUseAutoFix }))
-        .join('')}
+      .slice(0, 5)
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
+      .join('')}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>Quick wins are the fastest path to more traffic. Striking distance keywords need a small ranking boost (internal links, content refresh). Low-CTR keywords need better titles and descriptions.</span>
@@ -375,12 +373,11 @@ export function buildSearchAppearanceCard(insights, options = {}) {
     </summary>
     <div class="ec-body">
       ${opportunities.map((i) => renderInsightRow(i, { canUseAutoFix })).join('')}
-      ${
-        existing.length > 0
-          ? `<h3 class="subsection-heading">✅ Active Rich Results</h3>
+      ${existing.length > 0
+      ? `<h3 class="subsection-heading">✅ Active Rich Results</h3>
         ${existing.map((i) => `<div class="insight-row info"><span class="ir-icon">✅</span><span class="ir-text">${esc(i.title)}</span></div>`).join('')}`
-          : ''
-      }
+      : ''
+    }
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>Rich results (FAQ, HowTo, Product stars) boost CTR by 10-35%. Adding schema markup is a high-ROI optimization with no content changes needed.</span>
@@ -414,15 +411,14 @@ export function buildBrandSplitCard(insights, options = {}) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      ${
-        splitInsight
-          ? `
+      ${splitInsight
+      ? `
         <div class="brand-split-visual">
           <div class="brand-bar">
-            <div class="brand-fill" style="width: ${100 - (splitData.nonBrandShare || 50)}%; background: var(--accent, #3b82f6)">
+            <div class="brand-fill brand-fill-accent" style="width: ${100 - (splitData.nonBrandShare || 50)}%">
               <span>Brand ${(100 - (splitData.nonBrandShare || 50)).toFixed(0)}%</span>
             </div>
-            <div class="nonbrand-fill" style="width: ${splitData.nonBrandShare || 50}%; background: var(--success, #22c55e)">
+            <div class="nonbrand-fill nonbrand-fill-success" style="width: ${splitData.nonBrandShare || 50}%">
               <span>Non-brand ${(splitData.nonBrandShare || 50).toFixed(0)}%</span>
             </div>
           </div>
@@ -440,12 +436,12 @@ export function buildBrandSplitCard(insights, options = {}) {
           </div>
         </div>
       `
-          : ''
-      }
+      : ''
+    }
       ${items
-        .filter((i) => i !== splitInsight)
-        .map((i) => renderInsightRow(i, { canUseAutoFix }))
-        .join('')}
+      .filter((i) => i !== splitInsight)
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
+      .join('')}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>${esc(splitInsight?.suggestedAction || 'Monitor the brand/non-brand ratio monthly to track organic discovery growth.')}</span>
@@ -480,18 +476,18 @@ export function buildLinkProspectsCard(prospectData) {
     <div class="ec-body">
       <div class="prospects-list">
         ${prospects
-          .slice(0, 5)
-          .map(
-            (p, i) => `
+      .slice(0, 5)
+      .map(
+        (p, i) => `
           <div class="prospect-card">
             <div class="prospect-rank">#${i + 1}</div>
             <div class="prospect-info">
               <div class="prospect-domain"><strong>${esc(p.domain)}</strong> <span class="prospect-da">~DA ${p.estimatedDA}</span></div>
               <div class="prospect-rationale">${esc(p.rationale)}</div>
               <div class="prospect-keywords">Shared keywords: ${(p.sharedKeywords || [])
-                .slice(0, 3)
-                .map((k) => '<span class="kw-chip">' + esc(k) + '</span>')
-                .join(' ')}</div>
+            .slice(0, 3)
+            .map((k) => '<span class="kw-chip">' + esc(k) + '</span>')
+            .join(' ')}</div>
               <div class="prospect-actions">
                 <span class="prospect-email" title="Primary contact">${esc(p.contact?.primaryEmail || '')}</span>
                 <span class="prospect-angle">${esc(p.outreach?.angle || '')}</span>
@@ -499,8 +495,8 @@ export function buildLinkProspectsCard(prospectData) {
             </div>
           </div>
         `
-          )
-          .join('')}
+      )
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -539,9 +535,9 @@ export function buildCrossSignalCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(i.title)}</strong></span>
               <span class="insight-severity">${esc(i.severity)}</span>
@@ -550,8 +546,8 @@ export function buildCrossSignalCard(insights) {
             ${d.competingPage ? `<div class="insight-cause"><strong>Competing with:</strong> ${esc(d.competingPage)}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -588,23 +584,22 @@ export function buildEmdRiskCard(insights) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      ${
-        siteWide
-          ? `<div class="emd-site-summary">
+      ${siteWide
+      ? `<div class="emd-site-summary">
         <div class="emd-pct-bar">
           <div class="emd-pct-fill" style="width: ${Math.min(100, siteWide.data.overOptPct)}%; background: ${SEV[siteWide.severity]?.color || '#eab308'}"></div>
           <span class="emd-pct-label">${siteWide.data.overOptPct}% of pages over-optimized</span>
         </div>
         <div class="emd-tokens">Domain keywords: ${(siteWide.data.domainTokens || []).map((t) => '<span class="kw-chip">' + esc(t) + '</span>').join(' ')}</div>
       </div>`
-          : ''
-      }
+      : ''
+    }
       <div class="insights-list">
         ${pageItems
-          .slice(0, 5)
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .slice(0, 5)
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.url || i.title)}</strong></span>
               ${d.isThin ? '<span class="ip-badge loser">Thin content</span>' : ''}
@@ -614,8 +609,8 @@ export function buildEmdRiskCard(insights) {
             ${d.h1 ? `<div class="insight-cause"><strong>H1:</strong> ${esc(d.h1)}</div>` : ''}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -653,51 +648,49 @@ export function buildThinContentCard(insights, options = {}) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      ${
-        summary?.data?.sitePct
-          ? `<div class="thin-site-summary">
+      ${summary?.data?.sitePct
+      ? `<div class="thin-site-summary">
         <div class="emd-pct-bar">
           <div class="emd-pct-fill" style="width: ${Math.min(100, summary.data.sitePct)}%; background: ${SEV[summary.severity]?.color || '#eab308'}"></div>
           <span class="emd-pct-label">${summary.data.sitePct}% of pages are thin (< 300 words)</span>
         </div>
       </div>`
-          : ''
-      }
+      : ''
+    }
       <div class="insights-list">
         ${clusterItems
-          .slice(0, 3)
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .slice(0, 3)
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>Pattern: ${esc(d.pattern || '?')}</strong></span>
               <span class="insight-severity">${d.pageCount || 0} pages · avg ${d.avgWordCount || 0} words</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${
-              d.pages?.length
-                ? `<div class="insight-pages">
+            ${d.pages?.length
+            ? `<div class="insight-pages">
               ${d.pages
-                .slice(0, 3)
-                .map(
-                  (p) => `<div class="insight-page-row">
+              .slice(0, 3)
+              .map(
+                (p) => `<div class="insight-page-row">
                 <span class="ip-url">${esc(p.url || '')}</span>
                 <span class="ip-stat">${p.wordCount || 0} words</span>
               </div>`
-                )
-                .join('')}
+              )
+              .join('')}
             </div>`
-                : ''
-            }
+            : ''
+          }
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
         ${items
-          .filter((i) => !i.data?.pattern && !i.data?.clusterCount)
-          .slice(0, 2)
-          .map((i) => renderInsightRow(i, { canUseAutoFix }))
-          .join('')}
+      .filter((i) => !i.data?.pattern && !i.data?.clusterCount)
+      .slice(0, 2)
+      .map((i) => renderInsightRow(i, { canUseAutoFix }))
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -737,17 +730,17 @@ export function buildDisappearingPagesCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${pageItems
-          .slice(0, 8)
-          .map((i) => {
-            const d = i.data || {};
-            const stateLabel = d.indexingState
-              ? {
-                  DISCOVERED_CURRENTLY_NOT_INDEXED: 'Discovered, not indexed',
-                  CRAWLED_CURRENTLY_NOT_INDEXED: 'Crawled, not indexed',
-                  URL_IS_UNKNOWN_TO_GOOGLE: 'Unknown to Google',
-                }[d.indexingState] || d.indexingState
-              : 'Zero impressions';
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .slice(0, 8)
+      .map((i) => {
+        const d = i.data || {};
+        const stateLabel = d.indexingState
+          ? {
+            DISCOVERED_CURRENTLY_NOT_INDEXED: 'Discovered, not indexed',
+            CRAWLED_CURRENTLY_NOT_INDEXED: 'Crawled, not indexed',
+            URL_IS_UNKNOWN_TO_GOOGLE: 'Unknown to Google',
+          }[d.indexingState] || d.indexingState
+          : 'Zero impressions';
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(d.page ? _shortUrl(d.page) : i.title)}</strong></span>
               <span class="insight-severity">${esc(stateLabel)}</span>
@@ -760,8 +753,8 @@ export function buildDisappearingPagesCard(insights) {
             </div>
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -806,20 +799,20 @@ export function buildSEOExperimentCard(insights) {
     <div class="ec-body">
       ${regressions.length > 0 ? '<h3 class="subsection-heading">🔴 Regressions (Revert Recommended)</h3>' : ''}
       ${regressions
-        .slice(0, 3)
-        .map((i) => _renderExperimentRow(i))
-        .join('')}
+      .slice(0, 3)
+      .map((i) => _renderExperimentRow(i))
+      .join('')}
       ${improvements.length > 0 ? '<h3 class="subsection-heading">🟢 Confirmed Improvements</h3>' : ''}
       ${improvements
-        .slice(0, 3)
-        .map((i) => _renderExperimentRow(i))
-        .join('')}
+      .slice(0, 3)
+      .map((i) => _renderExperimentRow(i))
+      .join('')}
       ${pageItems.filter((i) => !i.data?.isSignificant).length > 0 ? '<h3 class="subsection-heading">⏳ Inconclusive (Needs More Data)</h3>' : ''}
       ${pageItems
-        .filter((i) => !i.data?.isSignificant)
-        .slice(0, 3)
-        .map((i) => _renderExperimentRow(i))
-        .join('')}
+      .filter((i) => !i.data?.isSignificant)
+      .slice(0, 3)
+      .map((i) => _renderExperimentRow(i))
+      .join('')}
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>SEO experiments require 200+ impressions in both baseline and test periods for reliable results. A p-value below 0.05 means there's less than a 5% chance the change was random — it's statistically real.</span>
@@ -834,10 +827,11 @@ function _renderExperimentRow(insight) {
   const arrow = d.direction === 'improvement' ? '↑' : '↓';
   const color =
     d.direction === 'improvement' ? 'var(--success, #22c55e)' : 'var(--sev-high, #f97316)';
+  const severityToneClass = d.direction === 'improvement' ? 'insight-severity-up' : 'insight-severity-down';
   return `<div class="insight-detail-card" style="border-left: 3px solid ${d.isSignificant ? color : 'var(--text-tertiary, #94a3b8)'}">
     <div class="insight-header">
       <span>${d.isSignificant ? (d.direction === 'improvement' ? '✅' : '🔴') : '⏳'} <strong>${esc(d.page ? _shortUrl(d.page) : insight.title)}</strong></span>
-      <span class="insight-severity" style="color: ${color}">${arrow} ${Math.abs(d.ctrChangePP || 0)}pp CTR</span>
+      <span class="insight-severity ${severityToneClass}">${arrow} ${Math.abs(d.ctrChangePP || 0)}pp CTR</span>
     </div>
     <div class="insight-description">${esc(insight.description)}</div>
     <div class="insight-stats-row">
@@ -878,6 +872,12 @@ export function buildMigrationTrackerCard(insights) {
       : d.clickRecoveryPct >= 70
         ? 'var(--sev-medium, #eab308)'
         : 'var(--sev-high, #f97316)';
+  const recoveryToneClass =
+    d.clickRecoveryPct >= 90
+      ? 'text-success'
+      : d.clickRecoveryPct >= 70
+        ? 'text-sev-medium'
+        : 'text-sev-high';
 
   // Build mini recovery curve visualization (CSS bars — no JS charting needed)
   const curve = d.recoveryCurve || [];
@@ -887,17 +887,17 @@ export function buildMigrationTrackerCard(insights) {
       ? `<div class="migration-curve">
         <div class="mc-label">Daily recovery % (clicks vs baseline)</div>
         <div class="mc-bars">${curve
-          .map((c) => {
-            const pct = c.clickRecoveryPct || 0;
-            const barColor =
-              pct >= 90
-                ? 'var(--success, #22c55e)'
-                : pct >= 70
-                  ? 'var(--sev-medium, #eab308)'
-                  : 'var(--sev-high, #f97316)';
-            return `<div class="mc-bar" title="${esc(String(c.date || ''))}: ${pct}%" style="height: ${Math.max(2, (pct / maxRecovery) * 100)}%; background: ${barColor}"></div>`;
-          })
-          .join('')}</div>
+        .map((c) => {
+          const pct = c.clickRecoveryPct || 0;
+          const barColor =
+            pct >= 90
+              ? 'var(--success, #22c55e)'
+              : pct >= 70
+                ? 'var(--sev-medium, #eab308)'
+                : 'var(--sev-high, #f97316)';
+          return `<div class="mc-bar" title="${esc(String(c.date || ''))}: ${pct}%" style="height: ${Math.max(2, (pct / maxRecovery) * 100)}%; background: ${barColor}"></div>`;
+        })
+        .join('')}</div>
         <div class="mc-baseline" style="bottom: ${(100 / maxRecovery) * 100}%"><span>100% baseline</span></div>
       </div>`
       : '';
@@ -920,7 +920,7 @@ export function buildMigrationTrackerCard(insights) {
         <div class="migration-stats-grid">
           <div class="brand-stat-box">
             <div class="bsb-label">Clicks Recovery</div>
-            <div class="bsb-value" style="color: ${recoveryColor}">${d.clickRecoveryPct || 0}%</div>
+            <div class="bsb-value ${recoveryToneClass}">${d.clickRecoveryPct || 0}%</div>
             <div class="bsb-detail">${d.preAvgClicks || 0} → ${d.postAvgClicks || 0} avg/day</div>
           </div>
           <div class="brand-stat-box">
@@ -933,41 +933,39 @@ export function buildMigrationTrackerCard(insights) {
           </div>
           <div class="brand-stat-box">
             <div class="bsb-label">Pages Gained</div>
-            <div class="bsb-value" style="color: var(--success, #22c55e)">${d.pagesGained || 0}</div>
+            <div class="bsb-value text-success">${d.pagesGained || 0}</div>
           </div>
         </div>
       </div>
       ${curveHTML}
-      ${
-        lossItem?.data?.topLosses?.length
-          ? `<h3 class="subsection-heading">📉 Top Losses</h3>
+      ${lossItem?.data?.topLosses?.length
+      ? `<h3 class="subsection-heading">📉 Top Losses</h3>
         <div class="insights-list">${lossItem.data.topLosses
-          .slice(0, 5)
-          .map(
-            (p) =>
-              `<div class="insight-page-row">
+        .slice(0, 5)
+        .map(
+          (p) =>
+            `<div class="insight-page-row">
             <span class="ip-url">${esc(_shortUrl(p.page))}</span>
-            <span class="ip-stat" style="color: var(--sev-high, #f97316)">${p.monthlyDelta} clicks/mo</span>
+            <span class="ip-stat text-sev-high">${p.monthlyDelta} clicks/mo</span>
           </div>`
-          )
-          .join('')}</div>`
-          : ''
-      }
-      ${
-        winItem?.data?.topWins?.length
-          ? `<h3 class="subsection-heading">📈 Top Gains</h3>
+        )
+        .join('')}</div>`
+      : ''
+    }
+      ${winItem?.data?.topWins?.length
+      ? `<h3 class="subsection-heading">📈 Top Gains</h3>
         <div class="insights-list">${winItem.data.topWins
-          .slice(0, 5)
-          .map(
-            (p) =>
-              `<div class="insight-page-row">
+        .slice(0, 5)
+        .map(
+          (p) =>
+            `<div class="insight-page-row">
             <span class="ip-url">${esc(_shortUrl(p.page))}</span>
-            <span class="ip-stat" style="color: var(--success, #22c55e)">+${p.monthlyDelta} clicks/mo</span>
+            <span class="ip-stat text-success">+${p.monthlyDelta} clicks/mo</span>
           </div>`
-          )
-          .join('')}</div>`
-          : ''
-      }
+        )
+        .join('')}</div>`
+      : ''
+    }
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
         <span>${esc(overview.suggestedAction)}</span>
@@ -1013,9 +1011,9 @@ export function buildSemanticCannibalizationCard(insights) {
     <div class="ec-body">
       <div class="insights-list">
         ${items
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${d.similarityPct || '?'}% overlap</strong></span>
               <span class="insight-severity">${i.severity}</span>
@@ -1034,8 +1032,8 @@ export function buildSemanticCannibalizationCard(insights) {
             ${d.isAlsoKeywordCannibalized ? '<div class="insight-cause" style="margin-top:4px"><strong>⚠️ Also keyword-cannibalised</strong> — GSC confirms these pages compete for shared queries.</div>' : '<div class="insight-cause" style="margin-top:4px">📡 <em>Proactive detection</em> — not yet visible in GSC data.</div>'}
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -1083,9 +1081,8 @@ export function buildLinkGraphCard(insights) {
       <span class="ec-chevron">▸</span>
     </summary>
     <div class="ec-body">
-      ${
-        score !== null
-          ? `<div class="brand-stat-boxes" style="display:flex;gap:12px;margin-bottom:12px">
+      ${score !== null
+      ? `<div class="brand-stat-boxes" style="display:flex;gap:12px;margin-bottom:12px">
         <div class="brand-stat-box">
           <div class="bsb-label">Health Score</div>
           <div class="bsb-value" style="color:${scoreColor};font-size:24px">${score}/100</div>
@@ -1103,53 +1100,51 @@ export function buildLinkGraphCard(insights) {
           <div class="bsb-value">${healthItem.data.avgLinksPerPage}</div>
         </div>
       </div>`
-          : ''
-      }
+      : ''
+    }
       <div class="insights-list">
         ${items
-          .filter((i) => i !== healthItem)
-          .map((i) => {
-            const d = i.data || {};
-            return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
+      .filter((i) => i !== healthItem)
+      .map((i) => {
+        const d = i.data || {};
+        return `<div class="insight-detail-card" style="border-left: 3px solid ${SEV[i.severity]?.color || '#94a3b8'}">
             <div class="insight-header">
               <span>${SEV[i.severity]?.icon || ''} <strong>${esc(i.title)}</strong></span>
               <span class="insight-severity">${i.severity}</span>
             </div>
             <div class="insight-description">${esc(i.description)}</div>
-            ${
-              d.orphans?.length
-                ? `<div class="insight-pages">
+            ${d.orphans?.length
+            ? `<div class="insight-pages">
               ${d.orphans
-                .slice(0, 3)
-                .map(
-                  (o) => `<div class="insight-page-row">
+              .slice(0, 3)
+              .map(
+                (o) => `<div class="insight-page-row">
                 <span class="ip-url">${esc(o.path)}</span>
                 ${o.impressions ? `<span class="ip-stat">${o.impressions} imp</span>` : ''}
                 <span class="ip-badge">${o.inlinks} inlink${o.inlinks !== 1 ? 's' : ''}</span>
               </div>`
-                )
-                .join('')}
+              )
+              .join('')}
             </div>`
-                : ''
-            }
-            ${
-              d.suggestions?.length
-                ? `<div style="margin-top:6px;font-size:12px;color:var(--text-secondary,#64748b)">
+            : ''
+          }
+            ${d.suggestions?.length
+            ? `<div style="margin-top:6px;font-size:12px;color:var(--text-secondary,#64748b)">
               <strong>Suggestions:</strong>
               ${d.suggestions
-                .slice(0, 2)
-                .map(
-                  (s) =>
-                    `<div style="margin-top:2px">→ Link from <code>${esc(s.from)}</code> to <code>${esc(s.to)}</code></div>`
-                )
-                .join('')}
+              .slice(0, 2)
+              .map(
+                (s) =>
+                  `<div style="margin-top:2px">→ Link from <code>${esc(s.from)}</code> to <code>${esc(s.to)}</code></div>`
+              )
+              .join('')}
             </div>`
-                : ''
-            }
+            : ''
+          }
             <div class="insight-action">${esc(i.suggestedAction)}</div>
           </div>`;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
       <div class="ec-so-what">
         <span class="ec-sw-icon">💡</span>
@@ -1262,10 +1257,10 @@ export function buildOwnershipRootCauseCard(ownershipTrendline) {
     <div class="ec-body">
       <div class="insights-list">
         ${rows
-          .map(
-            (
-              r
-            ) => `<div class="insight-detail-card" style="border-left:3px solid ${r.severityScore < 0 ? 'var(--sev-high, #f97316)' : 'var(--border-color, #e2e8f0)'}">
+      .map(
+        (
+          r
+        ) => `<div class="insight-detail-card" style="border-left:3px solid ${r.severityScore < 0 ? 'var(--sev-high, #f97316)' : 'var(--border-color, #e2e8f0)'}">
           <div class="insight-header">
             <span><strong>${r.surface.toUpperCase()}</strong> · ${r.sharePct}% share</span>
             <span class="kpi-delta ${r.dailyDeltaClass}">${r.dailyDeltaLabel}</span>
@@ -1273,20 +1268,19 @@ export function buildOwnershipRootCauseCard(ownershipTrendline) {
           <div class="insight-description">${esc(r.where)}</div>
           <div class="insight-cause" style="margin-top:6px">Samples: ${esc(String(r.samples ?? ''))} · Confidence: ${esc(r.confidence)}</div>
         </div>`
-          )
-          .join('')}
+      )
+      .join('')}
       </div>
-      ${
-        topDeclining.length > 0
-          ? `<div class="ec-so-what">
+      ${topDeclining.length > 0
+      ? `<div class="ec-so-what">
             <span class="ec-sw-icon">🎯</span>
             <span>Top decline driver${topDeclining.length > 1 ? 's' : ''}: ${topDeclining.map((r) => `${r.surface.toUpperCase()} (${r.where})`).join(' · ')}. Focus remediation on these surfaces first.</span>
           </div>`
-          : `<div class="ec-so-what">
+      : `<div class="ec-so-what">
             <span class="ec-sw-icon">✅</span>
             <span>No surface shows persistent decline across horizons in the current period.</span>
           </div>`
-      }
+    }
     </div>
   </details>`;
 }
@@ -1350,13 +1344,12 @@ function renderInsightRow(insight, options = {}) {
       ${insight.projectedImpact > 0 ? `<span class="ir-impact">+${insight.projectedImpact} projected clicks</span>` : ''}
       ${confBadge}
     </div>
-    ${
-      insight.agentAction && canUseAutoFix
-        ? `<div class="ir-actions" style="display:flex;align-items:center;gap:8px;margin-left:8px">
+    ${insight.agentAction && canUseAutoFix
+      ? `<div class="ir-actions" style="display:flex;align-items:center;gap:8px;margin-left:8px">
         <span class="ir-agent" title="Agent can act on this">🤖</span>
-        <button class="ir-fix-btn" onclick="requestInsightAutoFix('${_encodeInsightPayload(insight)}', event)" style="border:1px solid var(--border-color,#e2e8f0);background:var(--surface-elevated,#fff);color:var(--text-primary,#0f172a);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Generate Fix</button>
+        <button class="ir-fix-btn" data-action="callFnWithArgsAndEvent" data-fn="requestInsightAutoFix" data-arg1="${_encodeInsightPayload(insight)}" style="border:1px solid var(--border-color,#e2e8f0);background:var(--surface-elevated,#fff);color:var(--text-primary,#0f172a);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Generate Fix</button>
       </div>`
-        : ''
+      : ''
     }
   </div>`;
 }
@@ -1449,22 +1442,20 @@ export function buildDetectorHealthPanel(engineSummary, confidenceSummary) {
         </thead>
         <tbody>${rows}</tbody>
       </table>
-      ${
-        timedOut.length > 0
-          ? `<div class="ec-so-what" style="margin-top:10px">
+      ${timedOut.length > 0
+      ? `<div class="ec-so-what" style="margin-top:10px">
         <span class="ec-sw-icon">⏱️</span>
         <span>${timedOut.length} module${timedOut.length > 1 ? 's' : ''} timed out after the 5s budget. Check that data sources are responding; consider reducing sample sizes for time-sensitive detectors.</span>
       </div>`
-          : ''
-      }
-      ${
-        failed.length > 0 && timedOut.length === 0
-          ? `<div class="ec-so-what" style="margin-top:10px">
+      : ''
+    }
+      ${failed.length > 0 && timedOut.length === 0
+      ? `<div class="ec-so-what" style="margin-top:10px">
         <span class="ec-sw-icon">🔍</span>
         <span>Failed modules produce no insights for their detector type this run. The pipeline continues with all other modules. Check Worker logs for stack traces.</span>
       </div>`
-          : ''
-      }
+      : ''
+    }
     </div>
   </details>`;
 }

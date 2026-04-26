@@ -444,9 +444,9 @@ export function buildClientDataJSON(d, options = {}) {
     // lazy-fetched by export.mjs and ai.mjs from /api/analytics-consolidated.
     consolidatedData: d.consolidatedData
       ? {
-          summary: d.consolidatedData.summary || null,
-          metadata: d.consolidatedData.metadata || null,
-        }
+        summary: d.consolidatedData.summary || null,
+        metadata: d.consolidatedData.metadata || null,
+      }
       : null,
     opportunities: d.opportunities || null, // AI chat context (small)
     entities: {

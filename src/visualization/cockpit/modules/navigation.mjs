@@ -40,7 +40,61 @@ export function getNavigationCode() {
     return true;
   }
 
-  window.switchView = function(view, section) {
+  window._loadLazyView = async function(view) {
+    var el = document.getElementById('view-' + view);
+    if (!el || !el.hasAttribute('data-lazy-view')) {
+      return true;
+    }
+
+    if (el.getAttribute('data-lazy-loading') === '1') {
+      return false;
+    }
+
+    el.setAttribute('data-lazy-loading', '1');
+    try {
+      var req = '/api/my/cockpit-view?view=' + encodeURIComponent(view);
+      var site = new URLSearchParams(window.location.search || '').get('site');
+      if (site) {
+        req += '&site=' + encodeURIComponent(site);
+      }
+
+      var resp = await fetch(req, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!resp || !resp.ok) {
+        throw new Error('Lazy view request failed: ' + (resp ? resp.status : 'no-response'));
+      }
+
+      var body = await resp.json();
+      if (!body || typeof body.html !== 'string') {
+        throw new Error('Invalid lazy view payload');
+      }
+
+      el.innerHTML = body.html;
+      el.removeAttribute('data-lazy-view');
+      return true;
+    } catch (err) {
+      if (window.showToast) {
+        window.showToast('Could not load ' + view + ' view. Try Refresh.', 'warning');
+      }
+      return false;
+    } finally {
+      el.removeAttribute('data-lazy-loading');
+    }
+  };
+
+  window._ensureDeepDiveViews = async function() {
+    await Promise.all([window._loadLazyView('explore'), window._loadLazyView('growth')]);
+  };
+
+  window.switchView = async function(view, section) {
+    if (view === 'explore') {
+      await window._ensureDeepDiveViews();
+    } else if (view === 'growth') {
+      await window._loadLazyView('growth');
+    }
+
     // Support both switchView('tab') and switchView('tab', 'section')
     document.querySelectorAll('.view').forEach(function(v) {
       v.classList.remove('active');
@@ -170,6 +224,12 @@ export function getNavigationCode() {
     window.switchView(view, section);
   };
 
+  // Convenience wrapper for delegated button/link actions that only need
+  // a single metric highlight context value.
+  window.switchViewWithMetric = function(view, section, metric) {
+    window.switchViewWithContext(view, section, { highlightMetric: metric });
+  };
+
   /**
    * Apply context data after a cross-tab navigation.
    * Highlights matching keywords, filters by severity, etc.
@@ -265,11 +325,9 @@ export function getNavigationCode() {
 
   window.createCrossTabLink = function(targetView, targetSection, linkText, options = {}) {
     const { className = 'cross-tab-link', icon = '→' } = options;
-    const onclick = targetSection
-      ? 'switchView("' + targetView + '", "' + targetSection + '")'
-      : 'switchView("' + targetView + '")';
+    const sectionArg = targetSection ? ' data-arg2="' + targetSection + '"' : '';
 
-    return '<a href="#" class="' + className + '" onclick="' + onclick + '" role="button">' +
+    return '<a href="#" class="' + className + '" data-action="callFn" data-fn="switchView" data-arg1="' + targetView + '"' + sectionArg + ' data-prevent-default="true" role="button">' +
            linkText + ' ' + icon +
            '</a>';
   };

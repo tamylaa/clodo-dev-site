@@ -193,9 +193,9 @@ export function getGuidedTourCode() {
       '<div class="tour-step-title">' + step.title + '</div>' +
       '<div class="tour-step-text">' + step.text + '</div>' +
       '<div class="tour-nav">' +
-        '<button class="tour-skip" onclick="window._tourDismiss()">Skip tour</button>' +
+        '<button class="tour-skip" data-action="_tourDismiss">Skip tour</button>' +
         '<div class="tour-dots">' + dots + '</div>' +
-        '<button class="tour-btn" onclick="window._tourNext()">' + (isLast ? 'Done' : 'Next →') + '</button>' +
+        '<button class="tour-btn" data-action="_tourNext">' + (isLast ? 'Done' : 'Next →') + '</button>' +
       '</div>';
 
     // Position

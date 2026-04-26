@@ -51,6 +51,31 @@ import {
 } from './utils/payload-contracts.mjs';
 import { getRenderTelemetry, BOUNDARY_STAGE } from './utils/render-telemetry.mjs';
 
+function createCspNonce() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function buildCockpitNonceCsp(nonce) {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'nonce-" + nonce + "' https://static.cloudflareinsights.com",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://oauth2.googleapis.com https://www.googleapis.com https://www.googleapis.com/oauth2/v2/userinfo",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
 // Impact tracking: check-ins are pre-generated server-side in user-cockpit.mjs
 // where KV bindings are available. No import needed here.
 
@@ -317,6 +342,7 @@ export function computeCockpitData(analyticsData = {}) {
     agentLedger = [],
     agentCumulativeImpact = null,
     automationPolicy = null,
+    cockpitLazyViewsEnabled = false,
     branding: topBranding = {},
     tenantInfo: topTenantInfo = {},
   } = analyticsData || {};
@@ -480,6 +506,7 @@ export function computeCockpitData(analyticsData = {}) {
       pages: dimensions.gscPages || 0,
       countries: dimensions.cfCountries || 0,
     },
+    cockpitLazyViewsEnabled: Boolean(cockpitLazyViewsEnabled),
   };
 
   // ── Summary stats for context ────────────────────────────────────────
@@ -754,6 +781,13 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
     precomputed: Boolean(precomputed),
     hasOptions: Boolean(options && Object.keys(options).length),
   });
+  const shouldEnforceNonceCsp = options.enableNonceCsp === true;
+  const cspNonce = shouldEnforceNonceCsp ? createCspNonce() : null;
+  const mergedHeaders = { ...(options.headers || {}) };
+
+  if (shouldEnforceNonceCsp && !mergedHeaders['Content-Security-Policy']) {
+    mergedHeaders['Content-Security-Policy'] = buildCockpitNonceCsp(cspNonce);
+  }
 
   // Lightweight metadata extracted WITHOUT running the heavy compute pipeline.
   // streamCockpitHTML uses these for the <head> chunk that flushes immediately.
@@ -762,6 +796,7 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
     authContext: (analyticsData || {}).authContext || null,
     injections: (analyticsData || {}).injections || {},
     aiEngineStatus: analyticsData.aiEngineStatus || precomputed?.aiEngineStatus || {},
+    cspNonce,
   };
 
   // Deferred compute — only called AFTER <head> is already on the wire
@@ -777,7 +812,11 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
     };
   };
 
-  return streamCockpitHTML(earlyMeta, computeFn, options);
+  return streamCockpitHTML(earlyMeta, computeFn, {
+    ...options,
+    headers: mergedHeaders,
+    cspNonce,
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════

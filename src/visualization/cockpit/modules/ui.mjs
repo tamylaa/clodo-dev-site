@@ -102,20 +102,20 @@ export function getUICode() {
     modal.setAttribute('aria-modal', 'true');
     modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);padding:24px;overflow:auto';
     modal.innerHTML = '' +
-      '<div style="max-width:860px;margin:32px auto;background:var(--surface,#fff);color:var(--text-primary,#0f172a);border-radius:16px;box-shadow:0 20px 60px rgba(15,23,42,.25);border:1px solid var(--border-color,#e2e8f0);overflow:hidden">' +
-      '  <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border-color,#e2e8f0)">' +
+      '<div class="gfm-card">' +
+      '  <div class="gfm-header">' +
       '    <div>' +
-      '      <div id="generated-fix-title" style="font-size:16px;font-weight:700">Generated Fix</div>' +
-      '      <div style="font-size:12px;color:var(--text-secondary,#475569);margin-top:2px">Deterministic output from the auto-fix pipeline</div>' +
+      '      <div id="generated-fix-title" class="gfm-title">Generated Fix</div>' +
+      '      <div class="gfm-subtitle">Deterministic output from the auto-fix pipeline</div>' +
       '    </div>' +
-      '    <button onclick="closeGeneratedFixModal()" style="border:0;background:transparent;font-size:22px;cursor:pointer;line-height:1">×</button>' +
+      '    <button data-action="closeGeneratedFixModal" class="gfm-close-btn">×</button>' +
       '  </div>' +
-      '  <div style="padding:16px 18px">' +
-      '    <div id="generated-fix-meta" style="margin-bottom:12px;font-size:12px;color:var(--text-secondary,#475569)"></div>' +
-      '    <pre id="generated-fix-body" style="white-space:pre-wrap;word-break:break-word;background:var(--surface-muted,#f8fafc);border:1px solid var(--border-color,#e2e8f0);border-radius:12px;padding:14px;font-size:12px;line-height:1.55;max-height:60vh;overflow:auto"></pre>' +
-      '    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
-      '      <button id="generated-fix-copy" style="border:1px solid var(--border-color,#cbd5e1);background:var(--surface-elevated,#fff);padding:8px 12px;border-radius:10px;cursor:pointer">Copy JSON</button>' +
-      '      <button onclick="closeGeneratedFixModal()" style="border:0;background:var(--text-primary,#0f172a);color:#fff;padding:8px 12px;border-radius:10px;cursor:pointer">Close</button>' +
+      '  <div class="gfm-content">' +
+      '    <div id="generated-fix-meta" class="gfm-meta"></div>' +
+      '    <pre id="generated-fix-body" class="gfm-pre"></pre>' +
+      '    <div class="gfm-actions">' +
+      '      <button id="generated-fix-copy" class="gfm-copy-btn">Copy JSON</button>' +
+      '      <button data-action="closeGeneratedFixModal" class="gfm-confirm-btn">Close</button>' +
       '    </div>' +
       '  </div>' +
       '</div>';

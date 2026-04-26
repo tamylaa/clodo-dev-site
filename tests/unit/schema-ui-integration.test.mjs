@@ -119,7 +119,7 @@ describe('Schema Markup Generator renders in AI view', () => {
   it('renders the results container (hidden initially)', () => {
     const html = buildAIView(makeAIViewData());
     expect(html).toContain('id="schema-results"');
-    expect(html).toContain('display:none');
+    expect(html).toContain('is-hidden');
   });
 });
 
@@ -297,10 +297,11 @@ describe('Generate button state', () => {
     }));
 
     expect(html).toContain('Restore AI access in Billing to use chat, rewrites, schema, and forecast actions.');
-    expect(html).toMatch(/onclick="generateContentRewrites\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toContain('data-keydown-action="callFnWithElAndEvent" data-fn="sendAIChatOnEnter"');
+    expect(html).toMatch(/data-action="generateContentRewrites"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
     expect(html).toMatch(/id="schema-gen-btn"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
-    expect(html).toMatch(/onclick="loadForecasts\(\)"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
-    expect(html).toMatch(/onclick="generateForecasts\(\)" disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toMatch(/data-action="loadForecasts"[\s\S]*?disabled title="Restore AI access in Billing to continue"/);
+    expect(html).toMatch(/data-action="generateForecasts" disabled title="Restore AI access in Billing to continue"/);
   });
 });
 
@@ -537,6 +538,18 @@ describe('Schema JS handlers (getAICode output)', () => {
   it('renders copy button for each schema', () => {
     expect(jsCode).toContain('schema-copy-btn');
     expect(jsCode).toContain('Copy markup');
+  });
+
+  it('uses delegated bindings for AI rewrite and schema actions', () => {
+    expect(jsCode).toContain('data-action="callFnWithEl" data-fn="copyText"');
+    expect(jsCode).toContain('data-action="callFn" data-fn="acceptRewrite"');
+    expect(jsCode).toContain('data-action="callFn" data-fn="rejectRewrite"');
+    expect(jsCode).toContain('data-action="callFnWithEl" data-fn="copySchemaMarkup"');
+    expect(jsCode).toContain('data-action="callFnWithEl" data-fn="showCMSGuide"');
+  });
+
+  it('defines enter-key chat helper as a window function', () => {
+    expect(jsCode).toContain('window.sendAIChatOnEnter = function(_el, event)');
   });
 
   it('renders detected type badges', () => {

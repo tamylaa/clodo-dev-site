@@ -31,9 +31,9 @@ describe('actions module regression guards', () => {
     it('wires the action nav buttons to pass the clicked button instance', async () => {
         const { buildActionView } = await import('../../src/visualization/cockpit/components/action-view.mjs');
         const html = buildActionView({});
-        expect(html).toContain('onclick="actionSkipPage(this)"');
-        expect(html).toContain('onclick="addProgressNote(this)"');
-        expect(html).toContain('onclick="actionDonePage(this)"');
+        expect(html).toContain('data-action="callFnWithEl" data-fn="actionSkipPage"');
+        expect(html).toContain('data-action="callFnWithEl" data-fn="addProgressNote"');
+        expect(html).toContain('data-action="callFnWithEl" data-fn="actionDonePage"');
     });
 
     it('does not run celebration path when final completion API fails', () => {

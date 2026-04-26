@@ -121,8 +121,15 @@ export function getLifecycleCode() {
 
     hint.innerHTML = '<span class="afh-icon">💡</span>'
       + '<span class="afh-text">' + escH(msg) + '</span>'
-      + '<a class="afh-cta" onclick="document.getElementById(\\'ai-learning-section\\').scrollIntoView({behavior:\\'smooth\\'})">See details ↓</a>';
+      + '<a class="afh-cta" data-action="scrollToAILearningSection">See details ↓</a>';
     hint.style.display = '';
+  };
+
+  window.scrollToAILearningSection = function() {
+    var section = document.getElementById('ai-learning-section');
+    if (section) {
+      section.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   window._renderAILearningPanel = function(data) {

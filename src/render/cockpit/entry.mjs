@@ -109,6 +109,9 @@ export function renderUserCockpit({
         /* best effort */
     }
 
-    const response = streamRenderCockpit(contractData, precomputed, { headers });
+    const response = streamRenderCockpit(contractData, precomputed, {
+        headers,
+        enableNonceCsp: true,
+    });
     return { response, telemetry, contractData };
 }

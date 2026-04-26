@@ -112,17 +112,14 @@ export function buildDataHealthStrip(d) {
     }
 
     const hasWarn = messages.some((m) => m.severity === 'warn');
-    const accent = hasWarn ? '#f59e0b' : '#38bdf8';
-    const bg = hasWarn ? 'rgba(245,158,11,0.08)' : 'rgba(56,189,248,0.08)';
-    const border = hasWarn ? 'rgba(245,158,11,0.35)' : 'rgba(56,189,248,0.35)';
     const title = hasWarn ? COPY.titleWarn : COPY.titleInfo;
 
     const items = messages
-        .map((m) => `<li style="margin:2px 0;">${esc(m.text)}</li>`)
+        .map((m) => `<li class="data-health-strip-item">${esc(m.text)}</li>`)
         .join('');
 
-    return `<div class="data-health-strip" data-severity="${hasWarn ? 'warn' : 'info'}" role="status" aria-live="polite" style="background:${bg};border:1px solid ${border};border-left:3px solid ${accent};border-radius:6px;padding:10px 14px;margin:8px 0;font-size:13px;color:var(--text-secondary,#475569);">
-  <div style="font-weight:600;color:${accent};margin-bottom:4px;">${esc(title)}</div>
-  <ul style="margin:0;padding-left:18px;">${items}</ul>
+    return `<div class="data-health-strip" data-severity="${hasWarn ? 'warn' : 'info'}" role="status" aria-live="polite">
+    <div class="data-health-strip-title">${esc(title)}</div>
+    <ul class="data-health-strip-list">${items}</ul>
 </div>`;
 }

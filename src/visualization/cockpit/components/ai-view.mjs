@@ -263,7 +263,7 @@ function buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked, provenance
           </summary>
           <div class="briefing-section-content">
             <p class="briefing-text">${esc(oneThingText || 'No specific recommendation available yet.')}</p>
-            ${aiForecasts.taskLink ? `<a href="#" onclick="startPriority('${esc(aiForecasts.taskLink.priorityId || '')}')" class="briefing-task-link">${esc(aiForecasts.taskLink.text || '→ Start this task')}</a>` : ''}
+            ${aiForecasts.taskLink ? `<a href="#" data-action="callFn" data-fn="startPriority" data-arg1="${esc(aiForecasts.taskLink.priorityId || '')}" data-prevent-default="true" class="briefing-task-link">${esc(aiForecasts.taskLink.text || '→ Start this task')}</a>` : ''}
           </div>
         </details>
 
@@ -605,7 +605,7 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
       <div class="schema-page-selector">
         <div class="schema-selector-header">
           <h4>Select pages</h4>
-          ${pages.length > 1 ? '<button class="btn-ghost-xs" onclick="toggleAllSchemaPages()">Select all</button>' : ''}
+          ${pages.length > 1 ? '<button class="btn-ghost-xs" data-action="toggleAllSchemaPages">Select all</button>' : ''}
         </div>
         <div class="schema-page-list" id="schema-page-list">
           ${pageListHtml}
@@ -628,7 +628,7 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
 
       <!-- Generate button -->
       <div class="schema-gen-controls">
-        <button class="btn-small schema-gen-btn" id="schema-gen-btn" onclick="generateSchemaForSelected()" ${actionDisabledAttr}>
+        <button class="btn-small schema-gen-btn" id="schema-gen-btn" data-action="generateSchemaForSelected" ${actionDisabledAttr}>
           Generate Schema Markup
         </button>
         <span class="schema-gen-hint" id="schema-gen-hint"></span>
@@ -637,7 +637,7 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
     </div>
 
     <!-- Results container (populated by JS) -->
-    <div class="schema-results" id="schema-results" style="display:none;"></div>
+    <div class="schema-results is-hidden" id="schema-results"></div>
   </section>`;
 }
 
@@ -696,7 +696,7 @@ export function buildAIView(d) {
     : `<p class="help-text">${esc(aiActionHelpText)}</p>`;
   const aiChatHelpHtml = aiActionsEnabled
     ? ''
-    : `<p class="help-text" style="padding:.5rem .75rem 0;">${esc(aiActionHelpText)}</p>`;
+    : `<p class="help-text help-text-padded">${esc(aiActionHelpText)}</p>`;
   const aiChatPlaceholder = aiActionsEnabled
     ? "Ask about your site's SEO..."
     : isAIAccessBlocked(aiEngineStatus)
@@ -724,11 +724,11 @@ export function buildAIView(d) {
   if (!aiEngineStatus?.available) {
     const upgradeHtml = showUpgrade
       ? `
-  <section class="ai-upgrade-section" style="padding:1.2rem">
-    <div style="background:linear-gradient(135deg,#1e1e2e,#2a2a3e);border:1px solid rgba(168,130,255,0.3);border-radius:12px;padding:1.5rem;text-align:center">
-      <h3 style="color:#a882ff;margin:0 0 .5rem">AI Credits Exhausted</h3>
-      <p style="color:#999;font-size:.85rem;margin:0 0 1rem">Your AI analysis credits have been used. Upgrade your plan to continue receiving AI-powered insights.</p>
-      <a href="/upgrade" style="display:inline-block;background:#a882ff;color:#fff;padding:.6rem 1.5rem;border-radius:8px;text-decoration:none;font-weight:600">Upgrade Plan</a>
+  <section class="ai-upgrade-section">
+    <div class="ai-credits-exhausted-card">
+      <h3 class="ai-credits-exhausted-title">AI Credits Exhausted</h3>
+      <p class="ai-credits-exhausted-body">Your AI analysis credits have been used. Upgrade your plan to continue receiving AI-powered insights.</p>
+      <a href="/upgrade" class="ai-credits-exhausted-cta">Upgrade Plan</a>
     </div>
   </section>`
       : '';
@@ -790,7 +790,7 @@ export function buildAIView(d) {
         <div class="ai-rw-column">
           <span class="ai-rw-label">Suggested</span>
           <div class="ai-rw-after">${esc(titleStr)}</div>
-          <button class="copy-btn-labeled" onclick="copyText(this, '${esc(titleStr).replace(/'/g, "\\'")}')">Copy title</button>
+          <button class="copy-btn-labeled" data-action="callFnWithEl" data-fn="copyText" data-arg1="${esc(titleStr)}">Copy title</button>
         </div>
       </div>`;
         }
@@ -804,7 +804,7 @@ export function buildAIView(d) {
         <div class="ai-rw-column">
           <span class="ai-rw-label">Suggested</span>
           <div class="ai-rw-after">${esc(descStr)}</div>
-          <button class="copy-btn-labeled" onclick="copyText(this, '${esc(descStr).replace(/'/g, "\\'")}')">Copy description</button>
+          <button class="copy-btn-labeled" data-action="callFnWithEl" data-fn="copyText" data-arg1="${esc(descStr)}">Copy description</button>
         </div>
       </div>`;
         }
@@ -904,16 +904,16 @@ export function buildAIView(d) {
     <div class="empty-state-icon">📈</div>
     <h3 class="empty-state-heading">7-day visitor predictions with confidence ranges</h3>
     <p class="empty-state-body">AI-powered forecasts help you anticipate trends and plan content calendar adjustments.</p>
-    <button class="empty-state-cta" onclick="generateForecasts()" ${forecastGenerateAttr}>Generate forecasts →</button>
+    <button class="empty-state-cta" data-action="generateForecasts" ${forecastGenerateAttr}>Generate forecasts →</button>
   </div>`;
 
   const rewritesHtmlWithAccessState = rewritesHtml
     .replace(
-      /(<button class="rw-accept-btn"[^>]*onclick="acceptRewrite\(this\.dataset\.rewriteId\)")>/g,
+      /(<button class="rw-accept-btn"[^>]*data-action="callFn"[^>]*data-fn="acceptRewrite"[^>]*data-arg1="[^"]+")>/g,
       `$1 ${rewriteReviewDisabledAttr}>`
     )
     .replace(
-      /(<button class="rw-reject-btn"[^>]*onclick="rejectRewrite\(this\.dataset\.rewriteId\)")>/g,
+      /(<button class="rw-reject-btn"[^>]*data-action="callFn"[^>]*data-fn="rejectRewrite"[^>]*data-arg1="[^"]+")>/g,
       `$1 ${rewriteReviewDisabledAttr}>`
     );
 
@@ -923,7 +923,7 @@ export function buildAIView(d) {
 
   <!-- AI Briefing (compact, at very top) -->
   <!-- AI Outlook Skeleton (shown initially, replaced by content) -->
-  <div id="ai-outlook-skeleton" class="skeleton-container" style="display: block;">
+  <div id="ai-outlook-skeleton" class="skeleton-container">
     <section class="ai-briefing-section">
       <div class="skeleton-card ai-briefing-skeleton">
         <div class="skeleton-header">
@@ -961,24 +961,24 @@ export function buildAIView(d) {
 
   <!-- AI Chat (prominent, 50% viewport height) -->
   <section class="ai-chat-section ai-chat-primary">
-    <div class="ai-credit-indicator" style="text-align:right;padding:.25rem .75rem 0;font-size:.75rem;">
-      <span id="ai-credit-balance" style="color:var(--muted)"></span>
+    <div class="ai-credit-indicator">
+      <span id="ai-credit-balance" class="text-muted"></span>
     </div>
     <div class="ai-chat-container" id="ai-chat-container">
       <div class="ai-chat-messages" id="ai-chat-messages">
         <!-- Proactive message will be added dynamically on tab activation -->
       </div>
       <div class="ai-chat-input-area">
-        <input type="text" class="ai-chat-input" id="ai-chat-input" placeholder="${esc(aiChatPlaceholder)}" onkeydown="if(event.key==='Enter')sendAIChat()" ${aiChatDisabledAttr}>
-        <button class="ai-chat-send" onclick="sendAIChat()" ${aiChatDisabledAttr}>Send</button>
+        <input type="text" class="ai-chat-input" id="ai-chat-input" placeholder="${esc(aiChatPlaceholder)}" data-keydown-action="callFnWithElAndEvent" data-fn="sendAIChatOnEnter" ${aiChatDisabledAttr}>
+        <button class="ai-chat-send" data-action="sendAIChat" ${aiChatDisabledAttr}>Send</button>
       </div>
       <div class="ai-chat-suggestions">
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What are my biggest SEO opportunities right now?')" ${aiSuggestionDisabledAttr}>Biggest opportunities</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('Which pages should I optimize first for better rankings?')" ${aiSuggestionDisabledAttr}>Pages to optimize</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What content strategy would improve my click-through rate?')" ${aiSuggestionDisabledAttr}>Improve CTR</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('Are there any technical SEO issues I should address?')" ${aiSuggestionDisabledAttr}>Technical issues</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What changed this week in my search performance?')" ${aiSuggestionDisabledAttr}>What changed this week?</button>
-        <button class="ai-suggest-chip" onclick="askAISuggestion('What\\'s my single biggest lever right now for improving search visibility?')" ${aiSuggestionDisabledAttr}>What's my single biggest lever right now?</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="What are my biggest SEO opportunities right now?" ${aiSuggestionDisabledAttr}>Biggest opportunities</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="Which pages should I optimize first for better rankings?" ${aiSuggestionDisabledAttr}>Pages to optimize</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="What content strategy would improve my click-through rate?" ${aiSuggestionDisabledAttr}>Improve CTR</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="Are there any technical SEO issues I should address?" ${aiSuggestionDisabledAttr}>Technical issues</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="What changed this week in my search performance?" ${aiSuggestionDisabledAttr}>What changed this week?</button>
+        <button class="ai-suggest-chip" data-action="callFn" data-fn="askAISuggestion" data-arg1="What's my single biggest lever right now for improving search visibility?" ${aiSuggestionDisabledAttr}>What's my single biggest lever right now?</button>
       </div>
       ${aiChatHelpHtml}
     </div>
@@ -997,9 +997,9 @@ export function buildAIView(d) {
     <h3 class="subsection-heading">Content Rewrites <span class="ai-badge">⬡ AI Engine</span></h3>
     <p class="section-desc">AI-generated title and description rewrites based on search intent analysis and keyword data.</p>
     <div class="ai-rewrites-controls">
-      <button 
+        <button 
         class="btn-small" 
-        onclick="generateContentRewrites()" 
+        data-action="generateContentRewrites" 
         ${rewriteGenerateAttr}
       >
         Generate fresh suggestions
@@ -1101,12 +1101,12 @@ export function buildAIView(d) {
     ${aiForecasts && (aiForecasts.predictions?.length || aiForecasts.overallOutlook)
           ? `<div class="ai-forecast-meta">
         <span class="ai-forecast-sync">✓ ${esc(aiProvenance.sourceLabel)} · ${esc(aiProvenance.freshnessLabel)}</span>
-        <button class="btn-small-ghost" onclick="loadForecasts()" ${forecastRefreshAttr}>
+        <button class="btn-small-ghost" data-action="loadForecasts" ${forecastRefreshAttr}>
           📥 Refresh
         </button>
       </div>`
           : `<div class="ai-forecast-controls">
-        <button class="btn-small" onclick="loadForecasts()" ${forecastLoadAttr}>
+        <button class="btn-small" data-action="loadForecasts" ${forecastLoadAttr}>
           📥 Refresh Forecasts
         </button>
       </div>`

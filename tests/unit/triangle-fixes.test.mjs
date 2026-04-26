@@ -455,7 +455,8 @@ describe('T0.7: Actionable insight auto-fix UI', () => {
 
         const html = buildInsightsSummaryCard(engineOutput);
         expect(html).toContain('Generate Fix');
-        expect(html).toContain('requestInsightAutoFix(');
+        expect(html).toContain('data-action="callFnWithArgsAndEvent"');
+        expect(html).toContain('data-fn="requestInsightAutoFix"');
         expect(html).toContain('🤖');
     });
 
@@ -475,6 +476,6 @@ describe('T0.7: Actionable insight auto-fix UI', () => {
 
         const html = buildInsightsSummaryCard(engineOutput);
         expect(html).not.toContain('Generate Fix');
-        expect(html).not.toContain('requestInsightAutoFix(');
+        expect(html).not.toContain('data-fn="requestInsightAutoFix"');
     });
 });

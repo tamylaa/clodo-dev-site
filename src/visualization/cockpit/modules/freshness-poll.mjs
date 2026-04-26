@@ -42,8 +42,8 @@ export function getFreshnessPollCode() {
       banner.className = 'freshness-banner';
       banner.innerHTML =
         '<span class="freshness-banner-text">\u2728 New data available</span>' +
-        '<button class="freshness-banner-btn" onclick="location.reload()">Refresh</button>' +
-        '<button class="freshness-banner-dismiss" onclick="dismissFreshnessBanner()" aria-label="Dismiss">\u00d7</button>';
+         '<button class="freshness-banner-btn" data-action="refreshPage">Refresh</button>' +
+         '<button class="freshness-banner-dismiss" data-action="dismissFreshnessBanner" aria-label="Dismiss">\u00d7</button>';
       banner.style.cssText = 'position:fixed;bottom:var(--space-lg,16px);left:50%;transform:translateX(-50%);' +
         'display:flex;align-items:center;gap:var(--space-sm,8px);padding:var(--space-sm,8px) var(--space-md,16px);' +
         'background:var(--bg-card,#1e1e2e);border:1px solid var(--accent,#6366f1);border-radius:var(--radius-md,8px);' +
@@ -51,6 +51,10 @@ export function getFreshnessPollCode() {
         'animation:slideUp .3s ease;';
       document.body.appendChild(banner);
     }
+
+      window.refreshPage = function() {
+        location.reload();
+      };
 
     window.dismissFreshnessBanner = function() {
       dismissed = true;

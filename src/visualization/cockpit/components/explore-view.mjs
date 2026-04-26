@@ -100,8 +100,8 @@ function buildDeferredExploreRoadmapCard(groups) {
       .join('')}
         </div>
         <div class="empty-state-actions">
-          <button class="empty-state-cta" onclick="switchView('action')">${esc(roadmapActionStart)}</button>
-          <button class="btn-secondary" onclick="triggerRefresh()">${esc(roadmapActionRefresh)}</button>
+          <button class="empty-state-cta" data-action="callFn" data-fn="switchView" data-arg1="action">${esc(roadmapActionStart)}</button>
+          <button class="btn-secondary" data-action="triggerRefresh">${esc(roadmapActionRefresh)}</button>
         </div>
       </div>
     </div>
@@ -416,7 +416,7 @@ export function buildExploreView(d) {
     ${sectionNavItems
       .map(
         (s) =>
-          `<a href="#${s.id}" class="esn-link" onclick="event.preventDefault();document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'start'})">
+          `<a href="#${s.id}" class="esn-link" data-action="callFn" data-fn="scrollToExploreSection" data-arg1="${s.id}" data-prevent-default="true">
         <span class="esn-icon">${s.icon}</span><span class="esn-label">${esc(s.label)}</span>
       </a>`
       )
@@ -453,7 +453,7 @@ export function buildExploreView(d) {
       </div>
     </div>
   </div>
-  <div id="explore-traffic-trend-content" style="display: none;">
+  <div id="explore-traffic-trend-content" class="is-hidden">
     ${trafficTrend}
   </div>
 
@@ -468,7 +468,7 @@ export function buildExploreView(d) {
       </div>
     </div>
   </div>
-  <div id="keyword-opportunity-content" style="display: none;">
+  <div id="keyword-opportunity-content" class="is-hidden">
     ${keywordOpportunityMap}
   </div>
 
@@ -606,8 +606,8 @@ function buildTrafficTrendSection(kpiTrend, siteStats) {
     </div>
     <div class="explore-trend-chart" id="explore-trend-chart"></div>
     <div class="explore-trend-legend">
-      <span class="mtl-item"><span class="mtl-dot" style="background:var(--accent)"></span> Clicks</span>
-      <span class="mtl-item"><span class="mtl-dot" style="background:var(--sev-medium)"></span> Impressions (right axis)</span>
+      <span class="mtl-item"><span class="mtl-dot dot-accent"></span> Clicks</span>
+      <span class="mtl-item"><span class="mtl-dot dot-sev-medium"></span> Impressions (right axis)</span>
     </div>
   </section>`;
 }
@@ -639,7 +639,7 @@ function buildGeoReachSection(geoData, geoOpportunities) {
       </summary>
       <div class="ec-body">
         <div class="geo-table-container" id="explore-geo-table"></div>
-        ${opportunities.length > 0 ? `<div class="geo-opportunities"><h3 class="subsection-heading" style="margin-top:var(--space-lg)">🌍 Geographic Opportunities</h3><p class="section-desc">Countries where your CTR is significantly below average.</p><div class="geo-opp-list">${opportunities.map((g) => '<div class="geo-opp-card"><div class="geo-opp-header"><strong>' + esc(g.country) + '</strong><span class="geo-opp-gap" style="color:var(--sev-high)">' + g.gapPercent + '% below avg CTR</span></div><div class="geo-opp-stats"><span>' + g.impressions.toLocaleString() + ' impressions</span><span>' + g.clicks + ' clicks</span><span>' + ((g.ctr || 0) * 100).toFixed(1) + '% CTR (avg: ' + ((g.avgCTR || 0) * 100).toFixed(1) + '%)</span></div><p class="geo-opp-rec">' + esc(g.recommendation) + '</p></div>').join('')}</div></div>` : ''}
+        ${opportunities.length > 0 ? `<div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">🌍 Geographic Opportunities</h3><p class="section-desc">Countries where your CTR is significantly below average.</p><div class="geo-opp-list">${opportunities.map((g) => '<div class="geo-opp-card"><div class="geo-opp-header"><strong>' + esc(g.country) + '</strong><span class="geo-opp-gap text-sev-high">' + g.gapPercent + '% below avg CTR</span></div><div class="geo-opp-stats"><span>' + g.impressions.toLocaleString() + ' impressions</span><span>' + g.clicks + ' clicks</span><span>' + ((g.ctr || 0) * 100).toFixed(1) + '% CTR (avg: ' + ((g.avgCTR || 0) * 100).toFixed(1) + '%)</span></div><p class="geo-opp-rec">' + esc(g.recommendation) + '</p></div>').join('')}</div></div>` : ''}
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>
           <span>People in these countries are interested in what you offer but your search result is not resonating in their context. Consider localized titles, cultural references, or language-specific landing pages.</span>
@@ -687,8 +687,7 @@ function buildHealthDiagnostic(health) {
         const pct = Math.round((b.score / b.max) * 100);
         const barClass =
           pct < 40 ? 'hb-bar-critical' : pct < 70 ? 'hb-bar-warn' : 'hb-bar-good';
-        // TODO: Add task links when priority ID mapping is implemented
-        // const taskLink = b.taskId ? `<a href="#" onclick="window.startPriority('${b.taskId}'); return false;" class="health-task-link">→ See task #${b.taskId} in Action tab</a>` : '';
+        // TODO: Add task links when priority ID mapping is implemented.
 
         return `<div class="hb-detailed-item">
               <div class="hb-header">
@@ -788,7 +787,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       <button class="kw-filter-btn" data-filter="declining">↓ Declining (${decl.length})</button>
       <button class="kw-filter-btn" data-filter="improving">↑ Improving (${impr.length})</button>
       <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
-      ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" onclick="switchView('action', 'task-10')" title="Fix page 1 no-click keywords">→ Fix this</a>` : ''}
+      ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-arg2="task-10" data-prevent-default="true" title="Fix page 1 no-click keywords">→ Fix this</a>` : ''}
     </div>`;
 
   // Build keyword ranking table with sorting, pagination, and tooltips
@@ -874,7 +873,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           <td class="kw-col-ctr" title="Click-through rate: (clicks ÷ impressions) — higher is better">${formatCTR(ctr)}</td>
           <td class="kw-col-intent" title="Search intent classification">${kw.intent ? `<span class="kw-intent-badge kw-intent-${kw.intent}">${kw.intent.slice(0, 5)}</span>` : '—'}</td>
           <td class="kw-col-action">
-            <button class="kw-optimize-btn" onclick="window.location.hash='#action'" title="Jump to Action tab to optimize this keyword">Opt. →</button>
+            <button class="kw-optimize-btn" data-action="callFn" data-fn="switchView" data-arg1="action" title="Jump to Action tab to optimize this keyword">Opt. →</button>
           </td>
         </tr>`;
       })
@@ -935,15 +934,15 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           ${buildKeywordTable(allKeywords, 'all')}
         </div>
         
-        <div class="kw-table-wrapper" id="kw-table-declining" style="display:none;">
+        <div class="kw-table-wrapper is-hidden" id="kw-table-declining">
           ${buildKeywordTable(decl, 'declining')}
         </div>
         
-        <div class="kw-table-wrapper" id="kw-table-improving" style="display:none;">
+        <div class="kw-table-wrapper is-hidden" id="kw-table-improving">
           ${buildKeywordTable(impr, 'improving')}
         </div>
         
-        <div class="kw-table-wrapper kw-critical-view" id="kw-table-p1-no-clicks" style="display:none;">
+        <div class="kw-table-wrapper kw-critical-view is-hidden" id="kw-table-p1-no-clicks">
           <div class="kw-critical-header">
             <span class="kw-critical-icon">🚨</span>
             <span class="kw-critical-message"><strong>${p1NoClicks.length} keywords ranking on page 1</strong> but getting <strong>zero clicks</strong>. Your ranking is won but your snippet isn't convincing.</span>
@@ -1346,15 +1345,15 @@ function buildKeywordClusterCard(consolidatedData, intentAnalysis) {
               return `<a class="cluster-page-link" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.url)} (${p.count} keywords, pos ${p.position < 999 ? p.position.toFixed(1) : '?'})">${esc(path.length > 30 ? '…' + path.slice(-28) : path)}</a>`;
             })
             .join('')}
-      ${c.cannibalizationRisk ? '<span class="cd-issue-chip cd-issue-warning" style="font-size:0.6rem">⚠ cannibalization</span>' : ''}
+      ${c.cannibalizationRisk ? '<span class="cd-issue-chip cd-issue-warning text-xxs">⚠ cannibalization</span>' : ''}
     </div>`
           : '';
 
       // Action buttons
-      const encodedPhrase = encodeURIComponent(c.phrase);
+      const optimizePrompt = `How should I optimize my content for the topic cluster: ${c.phrase}? I have ${c.keywordCount} keywords with avg position ${c.avgPosition.toFixed(1)}`;
       const actionsHtml = `<div class="cluster-actions">
-      <button class="cluster-action-btn" onclick="askAISuggestion('How should I optimize my content for the topic cluster: ${esc(c.phrase).replace(/'/g, "\\'")}? I have ${c.keywordCount} keywords with avg position ${c.avgPosition.toFixed(1)}')" title="Ask AI for optimization advice">Optimize cluster</button>
-      <button class="cluster-action-btn cluster-action-secondary" onclick="switchToTab('action')" title="Go to Action tab for guided tasks">→ Actions</button>
+      <button class="cluster-action-btn" data-action="callFn" data-fn="askAISuggestion" data-arg1="${esc(optimizePrompt)}" title="Ask AI for optimization advice">Optimize cluster</button>
+      <button class="cluster-action-btn cluster-action-secondary" data-action="callFn" data-fn="switchView" data-arg1="action" title="Go to Action tab for guided tasks">→ Actions</button>
     </div>`;
 
       return `
@@ -1472,10 +1471,10 @@ function buildKeywordOpportunityMap(d) {
     </div>
     ${mobileSummaryHtml}
     <div class="kom-legend">
-      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--success)"></span> Top 3</span>
-      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-medium)"></span> Page 1 (4-10)</span>
-      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-high)"></span> Page 2 (11-20)</span>
-      <span class="kom-legend-item"><span class="kom-legend-dot" style="background:var(--sev-critical)"></span> Page 3+ (20+)</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot dot-success"></span> Top 3</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot dot-sev-medium"></span> Page 1 (4-10)</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot dot-sev-high"></span> Page 2 (11-20)</span>
+      <span class="kom-legend-item"><span class="kom-legend-dot dot-sev-critical"></span> Page 3+ (20+)</span>
     </div>
   </section>`;
 }
@@ -1540,9 +1539,9 @@ function buildPageDashboard(pageData, consolidatedData) {
         })
         .join(', ');
 
-      return `<div class="page-card" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}" onclick="if(event.target.tagName!=='A')openPageDetail('${esc(url)}')" style="cursor:pointer">
+      return `<div class="page-card summary-clickable" data-page-index="${idx}" data-page-url="${esc(path).toLowerCase()}" data-action="callFn" data-fn="openPageDetail" data-arg1="${esc(url)}">
       <div class="page-card-header">
-        <a class="page-card-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(path)}</a>
+        <a class="page-card-url" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}" data-action="noop" data-stop-prop="true">${esc(path)}</a>
         <span class="page-health-dot ${esc(normalizedHealth)}" title="${esc(normalizedHealth)} health"></span>
       </div>
       <div class="page-metrics-row">
@@ -1554,7 +1553,7 @@ function buildPageDashboard(pageData, consolidatedData) {
       </div>
       <div class="page-trend-indicator">
         Position ${trendLabel(pg.positionTrend)} · Clicks ${trendLabel(pg.clicksTrend)}
-        ${pg.volatility > 3 ? ' · <span style="color:var(--sev-high)">⚡ volatile</span>' : ''}
+        ${pg.volatility > 3 ? ' · <span class="text-sev-high">⚡ volatile</span>' : ''}
       </div>
       ${keywords.length > 0
           ? `<div class="page-keywords-row">${keywords
@@ -1591,9 +1590,8 @@ function buildPageDashboard(pageData, consolidatedData) {
     </summary>
     <div class="ec-body page-dashboard-section">
       <div class="page-dashboard-controls">
-        <input type="text" class="page-search-input" placeholder="Filter pages…"
-          oninput="(function(v){document.querySelectorAll('.page-card').forEach(function(c){c.style.display=c.dataset.pageUrl.includes(v.toLowerCase())?'':'none'});})(this.value)">
-        <select class="page-sort-select" onchange="(function(s){var g=document.querySelector('.page-health-grid');if(!g)return;var cards=[].slice.call(g.children);cards.sort(function(a,b){var ai=+a.dataset.pageIndex,bi=+b.dataset.pageIndex;return ai-bi;});if(s==='position'){cards.sort(function(a,b){return a.querySelector('.page-metric strong').textContent-b.querySelector('.page-metric strong').textContent;});}cards.forEach(function(c){g.appendChild(c);});})(this.value)">
+        <input type="text" class="page-search-input" placeholder="Filter pages…" data-input-action="callFn" data-fn="filterExplorePages">
+        <select class="page-sort-select" data-change-action="callFn" data-fn="sortExplorePages">
           <option value="default">Sort: Default</option>
           <option value="position">Sort: Best Position</option>
         </select>

@@ -45,7 +45,7 @@ describe('renderAlertBanner', () => {
     expect(html).toContain('seo tools')
     expect(html).toContain('dropped significantly')
     expect(html).toContain('🚨')
-    expect(html).toContain('dismissAlert')
+    expect(html).toContain('data-fn="dismissAlert"')
   })
 
   // ── Warning alert rendering ────────────────────────────────────
@@ -101,7 +101,8 @@ describe('renderAlertBanner', () => {
       stats: { total: 1 }
     })
     expect(html).toContain('View recovery steps')
-    expect(html).toContain("switchView('action')")
+    expect(html).toContain('data-fn="switchView"')
+    expect(html).toContain('data-arg1="action"')
   })
 
   it('includes explore action link for traffic surges', () => {
@@ -112,7 +113,9 @@ describe('renderAlertBanner', () => {
       stats: { total: 1 }
     })
     expect(html).toContain('See the data')
-    expect(html).toContain("switchView('explore'")
+    expect(html).toContain('data-fn="switchView"')
+    expect(html).toContain('data-arg1="explore"')
+    expect(html).toContain('data-arg2="traffic-trend"')
   })
 
   it('includes investigate link for contradictory signals', () => {

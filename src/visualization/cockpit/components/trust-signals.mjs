@@ -59,7 +59,7 @@ export function renderFreshnessIndicator({ timestamp, dataLagDays, sourceCount, 
     `<span class="freshness-indicator${staleClass}" id="freshness-indicator">` +
     `<span class="freshness-text" id="freshness-text">Updated ${esc(relativeTime)}</span>` +
     `<button class="freshness-refresh-btn" id="freshness-refresh-btn" ` +
-    `onclick="triggerManualRefresh()" ` +
+    `data-action="triggerManualRefresh" ` +
     `title="Refresh data from all sources" ` +
     `aria-label="Refresh data">${refreshIcon}</button>` +
     `${partialWarn}` +
@@ -141,7 +141,7 @@ export function renderFirstVisitBanner() {
     `<strong>New here?</strong> This dashboard runs automatically. ` +
     `Start with Pulse for the headline, use the mission card for your first fix, and let Explore fill in as the next sync lands.` +
     `</span>` +
-    `<button class="first-visit-dismiss" onclick="dismissFirstVisitBanner()" ` +
+    `<button class="first-visit-dismiss" data-action="dismissFirstVisitBanner" ` +
     `aria-label="Dismiss introduction">Got it</button>` +
     `</div>`
   );

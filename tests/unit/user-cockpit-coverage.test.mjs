@@ -38,6 +38,35 @@ function makeCtx() {
   return { waitUntil: vi.fn((p) => { if (p?.catch) p.catch(() => { }); }) };
 }
 
+function makeRenderableCachedData(overrides = {}) {
+  const base = {
+    summary: {},
+    queries: [],
+    pages: [],
+    dailyTotals: [],
+    gsc: {
+      dailyTotals: [
+        {
+          date: '2026-04-20',
+          clicks: 1,
+          impressions: 10,
+          ctr: 0.1,
+          position: 5,
+        },
+      ],
+    },
+  };
+
+  return {
+    ...base,
+    ...overrides,
+    gsc: {
+      ...base.gsc,
+      ...(overrides.gsc || {}),
+    },
+  };
+}
+
 function makeTenant(overrides = {}) {
   const brand = { productName: 'TestProduct', logoUrl: '', supportEmail: 'test@test.com' };
   return {
@@ -85,7 +114,14 @@ beforeEach(async () => {
 
   // Stub global fetch
   globalThis._originalFetch = globalThis.fetch;
-  globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+  globalThis.fetch = vi.fn(async () =>
+    new Response(
+      JSON.stringify({
+        siteEntry: [{ siteUrl: 'https://test.example.com', permissionLevel: 'siteOwner' }],
+      }),
+      { status: 200 }
+    )
+  );
 
   // ── Static import mocks ─────────────────────────────────────
   mockGetSessionUser = vi.fn(async () => null);
@@ -294,6 +330,15 @@ beforeEach(async () => {
     streamRenderCockpit: mockStreamRenderCockpit,
   }));
 
+  vi.doMock('../../src/render/cockpit/entry.mjs', () => ({
+    renderUserCockpit: vi.fn(({ analyticsData, authContext, precomputed = null, headers = {} }) => {
+      const { analyticsData: contractData, appState } = mockBuildContracts(analyticsData, authContext);
+      contractData.appState = appState;
+      const response = mockStreamRenderCockpit(contractData, precomputed, { headers });
+      return { response, telemetry: null, contractData };
+    }),
+  }));
+
   vi.doMock('../../src/extractors/shopify.mjs', () => ({
     extractShopifyData: vi.fn(async () => ({ summary: {}, queries: [], pages: [] })),
   }));
@@ -327,7 +372,7 @@ describe('_isCacheStale (tested indirectly via background AI enrichment)', () =>
     // Provide cached consolidated data so we skip GSC fetch
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now(),
       siteUrl: 'https://test.example.com',
@@ -352,7 +397,7 @@ describe('_isCacheStale (tested indirectly via background AI enrichment)', () =>
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now(),
       siteUrl: 'https://test.example.com',
@@ -384,11 +429,14 @@ describe('property metadata propagation', () => {
     store.set(
       'user:u@t.com:latest-consolidated',
       JSON.stringify({
-        data: {
+        data: makeRenderableCachedData({
           summary: { totalClicks: 12, totalImpressions: 120 },
           metadata: { extractedAt: '2026-04-16T00:00:00.000Z' },
-          gsc: { pages: [{ page: 'https://example.com/' }] },
-        },
+          gsc: {
+            pages: [{ page: 'https://example.com/' }],
+            dailyTotals: [{ date: '2026-04-16', clicks: 12, impressions: 120, ctr: 0.1, position: 4 }],
+          },
+        }),
         _schemaVersion: 'v2',
         cachedAt: Date.now(),
         siteUrl: 'sc-domain:blog.example.com',
@@ -562,7 +610,7 @@ describe('handleUserCockpit — cache fast-path', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: { totalClicks: 50 }, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData({ summary: { totalClicks: 50 } }),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000, // 1 minute old => fresh
       siteUrl: 'https://fresh.example.com',
@@ -590,7 +638,7 @@ describe('handleUserCockpit — cache fast-path', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] /* no metadata */ },
+      data: makeRenderableCachedData() /* no metadata */,
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -796,7 +844,7 @@ describe('handleUserCockpit — selected property metadata', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://selected.example.com',
@@ -924,7 +972,7 @@ describe('handleUserCockpit — step 3 cache check', () => {
 
     const env = makeEnv();
     const cached = {
-      data: { summary: { totalClicks: 99 }, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData({ summary: { totalClicks: 99 } }),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://site.com',
@@ -1247,7 +1295,7 @@ describe('handleUserCockpit — AI enrichment loading', () => {
     const env = makeEnv();
     const aiData = { response: 'AI analysis', timestamp: new Date().toISOString(), recommendations: [{ id: 'r1', title: 'Do X' }] };
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1274,7 +1322,7 @@ describe('handleUserCockpit — AI enrichment loading', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1304,7 +1352,7 @@ describe('handleUserCockpit — platform fallback data', () => {
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
 
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1397,7 +1445,7 @@ describe('handleUserCockpit — weekly mission state', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1425,7 +1473,7 @@ describe('handleUserCockpit — weekly mission state', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1458,7 +1506,7 @@ describe('handleUserCockpit — impact attribution', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1482,7 +1530,7 @@ describe('handleUserCockpit — impact attribution', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1516,7 +1564,10 @@ describe('handleUserCockpit — background AI enrichment', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: { totalClicks: 100 }, queries: [{ query: 'test', clicks: 5, impressions: 50, ctr: 0.1, position: 3 }], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData({
+        summary: { totalClicks: 100 },
+        queries: [{ query: 'test', clicks: 5, impressions: 50, ctr: 0.1, position: 3 }],
+      }),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1547,7 +1598,7 @@ describe('handleUserCockpit — background AI enrichment', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1578,7 +1629,7 @@ describe('handleUserCockpit — first-run banner', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [], pulse: { headline: 'Your site is growing!' } },
+      data: makeRenderableCachedData({ pulse: { headline: 'Your site is growing!' } }),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1613,7 +1664,7 @@ describe('handleUserCockpit — first-run banner', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1638,7 +1689,7 @@ describe('handleUserCockpit — first-run banner', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: { headline: 'Summary headline' }, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData({ summary: { headline: 'Summary headline' } }),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1682,7 +1733,7 @@ describe('handleUserCockpit — AI engine status', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1708,7 +1759,7 @@ describe('handleUserCockpit — AI engine status', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1739,7 +1790,7 @@ describe('handleUserCockpit — AI engine status', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1772,7 +1823,7 @@ describe('handleUserCockpit — share metadata', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1796,7 +1847,7 @@ describe('handleUserCockpit — share metadata', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1828,7 +1879,7 @@ describe('handleUserCockpit — precomputed cache', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1862,7 +1913,7 @@ describe('handleUserCockpit — precomputed cache', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1892,7 +1943,7 @@ describe('handleUserCockpit — precomputed cache', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -1977,7 +2028,7 @@ describe('handleUserCockpit — UI component wiring', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -2009,7 +2060,7 @@ describe('handleUserCockpit — contract building and rendering', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -2040,7 +2091,7 @@ describe('handleUserCockpit — contract building and rendering', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -2071,7 +2122,7 @@ describe('handleUserCockpit — oauth status and email fallback', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -2241,7 +2292,7 @@ describe('handleUserCockpit — multiple data source flags', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',
@@ -2294,7 +2345,7 @@ describe('handleUserCockpit — cockpit loaded event', () => {
 
     const env = makeEnv();
     const cachedEntry = {
-      data: { summary: {}, queries: [], pages: [], dailyTotals: [] },
+      data: makeRenderableCachedData(),
       _schemaVersion: 'v2',
       cachedAt: Date.now() - 60000,
       siteUrl: 'https://test.example.com',

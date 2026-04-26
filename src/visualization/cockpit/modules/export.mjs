@@ -163,16 +163,41 @@ export function getExportCode() {
 
   /**
    * Export keyword/page performance data as CSV.
-   * Sources: D.consolidatedData.rows, D.opportunities, D.consolidatedData.pages
+   * P0-2: Bulky query rows are no longer inlined into window.__cockpitData.
+   * They are lazy-fetched from /api/analytics-consolidated on first export.
    */
-  window.exportCSV = function() {
+  window.exportCSV = async function() {
     closeExportMenu();
+    showToast('Preparing CSV…');
+
+    // Lazy-fetch the full consolidated dataset (rows, pages, gsc) on demand.
+    var queryRows = (D.consolidatedData && D.consolidatedData.rows) || [];
+    if (!queryRows.length) {
+      try {
+        var resp = await fetch('/api/analytics-consolidated', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        if (resp && resp.ok) {
+          var full = await resp.json();
+          var fullConsolidated = (full && full.consolidatedData) || full || {};
+          queryRows = fullConsolidated.rows || [];
+          // Cache on D so AI chat / repeat exports get it without refetch.
+          if (D.consolidatedData) {
+            D.consolidatedData.rows = queryRows;
+            D.consolidatedData.pages = fullConsolidated.pages || D.consolidatedData.pages;
+            D.consolidatedData.gsc = fullConsolidated.gsc || D.consolidatedData.gsc;
+          }
+        }
+      } catch (err) {
+        // Non-fatal — fall through with empty rows; opportunity fallback below.
+      }
+    }
+
     var rows = [];
     var headers = ['Query','Page','Clicks','Impressions','CTR (%)','Position','Change','Opportunity Score'];
     rows.push(headers.join(','));
 
-    // Primary source: consolidated query rows
-    var queryRows = (D.consolidatedData && D.consolidatedData.rows) || [];
     for (var i = 0; i < queryRows.length; i++) {
       var r = queryRows[i];
       rows.push([

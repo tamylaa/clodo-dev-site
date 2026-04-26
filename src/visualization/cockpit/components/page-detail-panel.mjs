@@ -4,20 +4,17 @@
  *
  * Rendered as a hidden modal shell; populated client-side from __COCKPIT_DATA__.
  */
-import { esc } from '../utils/escaping.mjs';
-import { t } from '../../../i18n/index.mjs';
-
 export function buildPageDetailPanel() {
   return `<!-- ═══════ PAGE DETAIL PANEL ═══════ -->
 <div class="page-detail-panel" id="page-detail-panel" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pdp-title">
-  <div class="pdp-overlay" onclick="closePageDetail()"></div>
+  <div class="pdp-overlay" data-action="closePageDetail"></div>
   <div class="pdp-content">
     <div class="pdp-header">
       <div class="pdp-title-row">
-        <h2 id="pdp-title" class="pdp-page-url"></h2>
+        <h2 id="pdp-title" class="pdp-page-url">Page detail</h2>
         <a id="pdp-external-link" class="pdp-ext" href="#" target="_blank" rel="noopener" title="Open page">↗</a>
       </div>
-      <button class="pdp-close" onclick="closePageDetail()" aria-label="Close page detail" title="Close">×</button>
+      <button class="pdp-close" data-action="closePageDetail" aria-label="Close page detail" title="Close">×</button>
     </div>
     <div class="pdp-health-strip" id="pdp-health-strip"></div>
     <div class="pdp-body">
@@ -122,8 +119,11 @@ export function getPageDetailPanelJS() {
         var stepsHtml = (pi.whatToDo || []).map(function(step) {
           return '<li>' + step.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</li>';
         }).join('');
+        var agentId = pi.agentQueueItem && pi.agentQueueItem.id
+          ? String(pi.agentQueueItem.id).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          : '';
         var agentBtn = pi.agentQueueItem
-          ? '<button class="mc-auto-fix" onclick="event.stopPropagation(); window.agentApprove(\\'' + pi.agentQueueItem.id + '\\')" title="AI can auto-fix this">🤖 Auto-fix</button>'
+          ? '<button class="mc-auto-fix" data-action="agentApprove" data-stop-prop="true" data-agent-id="' + agentId + '" title="AI can auto-fix this">🤖 Auto-fix</button>'
           : '';
 
         insightsHtml += '<div class="pdp-insight ' + sevClass + '">' +
@@ -165,9 +165,12 @@ export function getPageDetailPanelJS() {
     if (agentActions.length > 0) {
       var actHtml = '<h3 class="pdp-section-title">🤖 Available Auto-fixes</h3>';
       agentActions.forEach(function(item) {
+        var agentId = item.agentQueueItem && item.agentQueueItem.id
+          ? String(item.agentQueueItem.id).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          : '';
         actHtml += '<div class="pdp-agent-action">' +
           '<span>' + item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>' +
-          '<button class="mc-auto-fix" onclick="window.agentApprove(\\'' + item.agentQueueItem.id + '\\')">Approve Fix</button>' +
+          '<button class="mc-auto-fix" data-action="agentApprove" data-agent-id="' + agentId + '">Approve Fix</button>' +
         '</div>';
       });
       actionsEl.innerHTML = actHtml;

@@ -16,7 +16,9 @@ import { t } from '../../../i18n/index.mjs';
  * @param {string} [opts.context] - Tooltip/context text
  * @param {string} [opts.sublabel] - Secondary label text
  * @param {string} [opts.actionText] - Specific action link text (e.g. "See which pages earned these clicks →")
- * @param {string} [opts.actionOnClick] - onclick handler for the action link
+ * @param {string} [opts.actionOnClick] - Legacy action expression (parsed when possible)
+ * @param {string} [opts.actionFn] - Delegated function name for action links
+ * @param {Array<string|number>} [opts.actionArgs] - Delegated function args
  * @param {string} [opts.sparklineSVG] - Pre-rendered sparkline SVG string
  * @param {string} [opts.milestoneText] - Dynamic next milestone text
  * @param {string} [opts.cardClass] - Additional CSS class for the card
@@ -46,6 +48,8 @@ export function renderKPICard(opts) {
     sublabel,
     actionText,
     actionOnClick,
+    actionFn,
+    actionArgs,
     sparklineSVG,
     milestoneText,
     cardClass,
@@ -77,12 +81,24 @@ export function renderKPICard(opts) {
     : '';
 
   // Specific action link
-  const actionHTML =
-    actionText && actionOnClick
-      ? `<a href="#" class="kpi-action-link" onclick="${actionOnClick}; return false;">${esc(actionText)}</a>`
-      : actionOnClick
-        ? `<a href="#" class="kpi-explore-link" onclick="${actionOnClick}; return false;" title="View in Explore tab">◈</a>`
-        : '';
+  const showExploreLink = !actionText;
+  const parsedLegacyAction = parseLegacyKpiAction(actionOnClick);
+  const resolvedActionFn = actionFn || parsedLegacyAction?.fn || '';
+  const resolvedActionArgs = Array.isArray(actionArgs)
+    ? actionArgs
+    : parsedLegacyAction?.args || [];
+  const actionArgAttrs = Array.isArray(resolvedActionArgs)
+    ? resolvedActionArgs
+      .map((arg, index) => ` data-arg${index + 1}="${esc(String(arg ?? ''))}"`)
+      .join('')
+    : '';
+  const actionHTML = resolvedActionFn
+    ? actionText
+      ? `<a href="#" class="kpi-action-link" data-action="callFn" data-fn="${esc(resolvedActionFn)}"${actionArgAttrs} data-prevent-default="true">${esc(actionText)}</a>`
+      : showExploreLink
+        ? `<a href="#" class="kpi-explore-link" data-action="callFn" data-fn="${esc(resolvedActionFn)}"${actionArgAttrs} data-prevent-default="true" title="View in Explore tab">◈</a>`
+        : ''
+    : '';
 
   return `
     <div class="kpi-card${cardClass ? ' ' + cardClass : ''}">
@@ -95,6 +111,44 @@ export function renderKPICard(opts) {
       ${milestoneHTML}
       ${actionHTML}
     </div>`;
+}
+
+function parseLegacyKpiAction(actionOnClick) {
+  if (typeof actionOnClick !== 'string' || !actionOnClick.trim()) {
+    return null;
+  }
+
+  const switchViewMatch = actionOnClick.match(/^\s*switchView\('([^']+)'\s*,\s*'([^']+)'\)\s*;?\s*$/);
+  if (switchViewMatch) {
+    return { fn: 'switchView', args: [switchViewMatch[1], switchViewMatch[2]] };
+  }
+
+  const switchViewSingleArgMatch = actionOnClick.match(/^\s*switchView\('([^']+)'\)\s*;?\s*$/);
+  if (switchViewSingleArgMatch) {
+    return { fn: 'switchView', args: [switchViewSingleArgMatch[1]] };
+  }
+
+  const switchViewWithMetricMatch = actionOnClick.match(/^\s*switchViewWithMetric\('([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\)\s*;?\s*$/);
+  if (switchViewWithMetricMatch) {
+    return {
+      fn: 'switchViewWithMetric',
+      args: [switchViewWithMetricMatch[1], switchViewWithMetricMatch[2], switchViewWithMetricMatch[3]],
+    };
+  }
+
+  const switchViewWithContextMetricMatch = actionOnClick.match(/^\s*switchViewWithContext\('([^']+)'\s*,\s*'([^']+)'\s*,\s*\{\s*highlightMetric:\s*'([^']+)'\s*\}\s*\)\s*;?\s*$/);
+  if (switchViewWithContextMetricMatch) {
+    return {
+      fn: 'switchViewWithMetric',
+      args: [
+        switchViewWithContextMetricMatch[1],
+        switchViewWithContextMetricMatch[2],
+        switchViewWithContextMetricMatch[3],
+      ],
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -136,9 +190,9 @@ export function renderUnconvertedRankingsCard(opts) {
       ${deltaHTML}
       ${sparklineHTML}
       <span class="kpi-label">Unconverted Rankings</span>
-      <span class="kpi-sublabel" style="color:var(--text-tertiary)">Current CTR: ${ctr.toFixed(1)}%</span>
+      <span class="kpi-sublabel">Current CTR: ${ctr.toFixed(1)}%</span>
       ${milestoneHTML}
-      ${zeroClickCount > 0 ? `<a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">Fix these ${zeroClickCount} rankings →</a>` : ''}
+      ${zeroClickCount > 0 ? `<a href="#" class="kpi-action-link" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="keyword-opportunity" data-prevent-default="true">Fix these ${zeroClickCount} rankings →</a>` : ''}
     </div>`;
 }
 
@@ -178,7 +232,7 @@ export function renderUntappedPotentialCard(opts) {
       ${sparklineHTML}
       <span class="kpi-label kpi-label-hero">People you could be reaching</span>
       <span class="kpi-sublabel kpi-explanation">If your ${nearMissCount} near-miss keywords reached the top 3, +${potential.toLocaleString()} more people would find you each week.</span>
-      <a href="#" class="kpi-action-link" onclick="switchView('explore', 'keyword-opportunity'); return false;">See these ${nearMissCount} keywords →</a>
+      <a href="#" class="kpi-action-link" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="keyword-opportunity" data-prevent-default="true">See these ${nearMissCount} keywords →</a>
     </div>`;
 }
 
@@ -217,7 +271,7 @@ export function renderWeeklyMissionCard(opts) {
       </div>
       <div class="wm-body">
         <p class="wm-complete-message">${weekCompleted} tasks completed this week. Estimated impact: +${totalImpactLow}–${totalImpactHigh} additional clicks recovering over the next 2–4 weeks.</p>
-        <a href="#" class="wm-action-link" onclick="switchView('action'); return false;">Preview next week's priorities →</a>
+        <a href="#" class="wm-action-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-prevent-default="true">Preview next week's priorities →</a>
       </div>
     </section>`;
   }
@@ -287,10 +341,10 @@ export function renderWeeklyMissionCard(opts) {
         <span class="wm-badge">${weekIndex} of ${weekTotal} this week</span>
         <div class="wm-progress-dots">
           ${Array.from(
-            { length: weekTotal },
-            (_, i) =>
-              `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
-          ).join('')}
+    { length: weekTotal },
+    (_, i) =>
+      `<span class="wm-dot ${i < weekCompleted ? 'wm-dot-done' : i === weekCompleted ? 'wm-dot-active' : ''}"></span>`
+  ).join('')}
         </div>
       </div>
       <div class="wm-body">
@@ -300,7 +354,7 @@ export function renderWeeklyMissionCard(opts) {
           <span class="wm-meta-item" title="Estimated impact">📈 Estimated ${impactStr}</span>
           <span class="wm-meta-item ${confBadgeClass}" title="${esc(confidenceLabel)}${task.confidenceScore ? ' (' + task.confidenceScore + '/100)' : ''}">${confClass === 'high' || confidence === 'High' || confidence >= 0.7 ? '🎯' : '🔍'} ${confidenceLabel}</span>
         </div>
-        <button class="wm-start-btn" onclick="expandWeeklyMission('${esc(task.id)}')" id="wm-start-${esc(task.id)}">${t('component.startThisTask')}</button>
+        <button class="wm-start-btn" data-action="callFn" data-fn="expandWeeklyMission" data-arg1="${esc(task.id)}" id="wm-start-${esc(task.id)}">${t('component.startThisTask')}</button>
       </div>
       <!-- Inline expansion (hidden by default, shown on Start click) -->
       <div class="wm-expansion" id="wm-expand-${esc(task.id)}" style="display:none;">
@@ -309,19 +363,19 @@ export function renderWeeklyMissionCard(opts) {
           ${task.evidence ? `<div class="wm-evidence"><span class="wm-evidence-icon">📊</span> <span class="wm-evidence-text">${esc(task.evidence)}</span></div>` : ''}
           ${pages ? `<div class="wm-pages"><strong>${t('component.pagesAffected')}</strong> ${pages}</div>` : ''}
           ${(() => {
-            const topPage = (task.pageDetails || [])[0];
-            if (!topPage?.problem) {
-              return '';
-            }
-            return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
-          })()}
+      const topPage = (task.pageDetails || [])[0];
+      if (!topPage?.problem) {
+        return '';
+      }
+      return `<div class="wm-diagnosis"><span class="wm-diagnosis-icon">🔬</span> <strong>${t('component.topPageDiagnosis')}</strong> ${esc(topPage.problem)}</div>`;
+    })()}
           ${task.whatDoneLooksLike ? `<div class="wm-done-looks-like"><span class="wm-done-icon">🏁</span> <strong>${t('component.doneMeans')}</strong> ${esc(task.whatDoneLooksLike)}</div>` : ''}
           ${reversibilityHTML}
           ${steps ? `<ol class="wm-steps">${steps}</ol>` : ''}
           <div class="wm-actions">
-            <button class="wm-complete-btn" onclick="completeWeeklyMission('${esc(task.id)}')">${t('component.markComplete')}</button>
+            <button class="wm-complete-btn" data-action="callFn" data-fn="completeWeeklyMission" data-arg1="${esc(task.id)}">${t('component.markComplete')}</button>
             <div class="wm-secondary-actions">
-              <button class="wm-share-btn" onclick="event.stopPropagation(); shareTask('${esc(task.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤 ${t('share.button.share')}</button>
+              <button class="wm-share-btn" data-action="callFn" data-fn="shareTask" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤 ${t('share.button.share')}</button>
             </div>
           </div>
         </div>
@@ -376,13 +430,13 @@ export function renderPriorityCard(p, index, compressed = false) {
           : 'Improve search performance';
 
     return `
-    <div class="priority-card ${severityClass} priority-compressed" onclick="startPriority('${esc(p.id)}')" style="cursor: pointer;">
+    <div class="priority-card ${severityClass} priority-compressed" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">
       <div class="pc-rank">#${index + 1}</div>
       <div class="pc-outcome">${projectedOutcome}</div>
       <div class="pc-title">${esc(truncate(p.title, 50))}</div>
       <div class="pc-compressed-actions">
         <span class="pc-arrow">${t('component.startNow')}</span>
-        <button class="pc-share-mini" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+        <button class="pc-share-mini" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
       </div>
     </div>`;
   }
@@ -408,17 +462,15 @@ export function renderPriorityCard(p, index, compressed = false) {
     navigational: 'Brand search',
   };
   const intentBadge = p.keywordIntent
-    ? `<span class="pc-badge pc-intent pc-intent-${p.keywordIntent}">${intentIcons[p.keywordIntent] || ''} ${
-        intentLabels[p.keywordIntent] || p.keywordIntent
-      }</span>`
+    ? `<span class="pc-badge pc-intent pc-intent-${p.keywordIntent}">${intentIcons[p.keywordIntent] || ''} ${intentLabels[p.keywordIntent] || p.keywordIntent
+    }</span>`
     : '';
   const projectedOutcome =
     p.projectedImpact?.projectedValue && p.projectedImpact?.currentValue
-      ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> Expected: ${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}${
-          p.projectedImpact.confidence
-            ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)'
-            : ''
-        }</div>`
+      ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> Expected: ${p.projectedImpact.metric || 'clicks'} from ${p.projectedImpact.currentValue} → ${p.projectedImpact.projectedValue}${p.projectedImpact.confidence
+        ? ' (' + Math.round(p.projectedImpact.confidence * 100) + '% confidence)'
+        : ''
+      }</div>`
       : p.expectedOutcome
         ? `<div class="pc-outcome"><span class="pc-outcome-icon">🎯</span> ${esc(truncate(p.expectedOutcome, 120))}</div>`
         : '';
@@ -442,9 +494,9 @@ export function renderPriorityCard(p, index, compressed = false) {
         ${p.reversibility ? `<div class="pc-reversibility">${esc(p.reversibility)}</div>` : ''}
       </div>
       <div class="pc-actions">
-        <button class="pc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
+        <button class="pc-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">Start \u2192</button>
         <div class="pc-secondary-actions">
-          <button class="pc-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4</button>
+          <button class="pc-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4</button>
         </div>
       </div>
     </div>`;
@@ -469,7 +521,7 @@ export function renderMissionCard(p, index, shareMetadata = null) {
       p.title.toLowerCase().includes('rank') ||
       p.title.toLowerCase().includes('position'));
   const exploreLink = hasKeywordData
-    ? `<a href="#" class="mc-explore-link" onclick="switchView('explore', 'keyword-opportunity')" title="See keyword data in Explore">See in Explore ◈</a>`
+    ? `<a href="#" class="mc-explore-link" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="keyword-opportunity" data-prevent-default="true" title="See keyword data in Explore">See in Explore ◈</a>`
     : '';
 
   // Determine if there's expandable content
@@ -480,15 +532,15 @@ export function renderMissionCard(p, index, shareMetadata = null) {
   const pagePills =
     pageDetails.length > 0 && pageDetails.length <= 5
       ? pageDetails
-          .map((pd) => {
-            const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
-            const kwCount = pd.keywords?.length || 0;
-            const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
-            const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
-            const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
-            return `<span class="mc-page-pill" title="${esc(pd.url || label)}" onclick="event.stopPropagation(); openPageDetail('${esc(pd.url || label)}')" style="cursor:pointer">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
-          })
-          .join('')
+        .map((pd) => {
+          const label = pd.path || pd.url?.replace(/^https?:\/\/[^/]+/, '') || '';
+          const kwCount = pd.keywords?.length || 0;
+          const kwLabel = kwCount > 0 ? kwCount + ' kw' : '';
+          const impLabel = pd.impressions ? pd.impressions + ' imp' : '';
+          const detail = [kwLabel, impLabel].filter(Boolean).join(', ');
+          return `<span class="mc-page-pill" title="${esc(pd.url || label)}" data-action="callFn" data-fn="openPageDetail" data-arg1="${esc(pd.url || label)}" data-stop-prop="true">${esc(label)}${detail ? ' <small>(' + detail + ')</small>' : ''}</span>`;
+        })
+        .join('')
       : '';
   const pagePillsHTML = pagePills
     ? `<div class="mc-affected-pages"><span class="mc-pages-label">Affected pages:</span><div class="mc-pages-list">${pagePills}</div></div>`
@@ -514,9 +566,8 @@ export function renderMissionCard(p, index, shareMetadata = null) {
         ${p.pageCount > 0 ? `<span class="mc-meta-item">📄 ${p.pageCount} pages</span>` : ''}
           ${p.dataSource === 'computed' ? `<span class="mc-meta-item">${t('component.dataDriven')}</span>` : p.dataSource === 'ai-engine' ? `<span class="mc-meta-item">${t('component.aiAnalysis')}</span>` : ''}
       </div>
-      ${
-        hasExpandable
-          ? `
+      ${hasExpandable
+      ? `
       <details class="mc-expand">
         <summary class="mc-expand-toggle">${t('component.whyMatters')} <span class="mc-expand-chevron">▾</span></summary>
         <div class="mc-expand-body">
@@ -527,13 +578,13 @@ export function renderMissionCard(p, index, shareMetadata = null) {
           ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
         </div>
       </details>`
-          : ''
-      }
+      : ''
+    }
       <div class="mc-actions">
-        <button class="mc-start" onclick="startPriority('${esc(p.id)}')">Start \u2192</button>
-        ${p.agentQueueItem ? `<button class="mc-auto-fix" onclick="event.stopPropagation(); window.agentApprove('${esc(p.agentQueueItem.id)}')" title="AI can auto-fix this — click to approve">\ud83e\udd16 Auto-fix</button>` : ''}
+        <button class="mc-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">Start \u2192</button>
+        ${p.agentQueueItem ? `<button class="mc-auto-fix" data-action="callFn" data-fn="agentApprove" data-arg1="${esc(p.agentQueueItem.id)}" data-stop-prop="true" title="AI can auto-fix this — click to approve">\ud83e\udd16 Auto-fix</button>` : ''}
         <div class="mc-secondary-actions">
-          <button class="mc-share" onclick="event.stopPropagation(); shareTask('${esc(p.id)}')" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
+          <button class="mc-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
         </div>
       </div>
     </div>`;

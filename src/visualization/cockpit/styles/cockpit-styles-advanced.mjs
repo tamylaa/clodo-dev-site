@@ -2571,7 +2571,7 @@ export function getAdvancedCSS() {
 .mc-affected-pages { margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--border); }
 .mc-pages-label { font-size: var(--text-xs); color: var(--text-tertiary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; display: block; margin-bottom: 4px; }
 .mc-pages-list { display: flex; flex-wrap: wrap; gap: 4px; }
-.mc-page-pill { font-size: 11px; padding: 2px 8px; background: var(--bg-inset); border-radius: 9999px; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
+.mc-page-pill { font-size: 11px; padding: 2px 8px; background: var(--bg-inset); border-radius: 9999px; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; cursor: pointer; }
 .mc-page-pill small { opacity: 0.7; font-family: var(--font-sans, inherit); }
 .mc-projected { font-size: var(--text-xs); color: var(--success, #10b981); font-weight: 600; margin-top: var(--space-xs); }
 .mc-projected-icon { margin-right: 2px; }

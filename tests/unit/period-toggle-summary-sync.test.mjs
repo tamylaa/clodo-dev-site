@@ -143,7 +143,7 @@ describe('period toggle narrative summary sync', () => {
         vm.runInContext("window.switchPeriod('28d')", context);
 
         expect(elements['.narrative-stack'].attrs['data-severity']).toBe('watch_this');
-        expect(elements['.ns-headline'].textContent).toContain('Impressions grew 25% but clicks didn\'t follow');
+        expect(elements['.ns-headline'].textContent).toContain("You're visible but not compelling");
         expect(elements['.ns-subline'].textContent).toContain('search appearances');
         expect(elements['.ns-subline'].textContent).toContain('snippet gap');
         expect(elements['.ns-subline'].textContent).toContain('20 minutes');

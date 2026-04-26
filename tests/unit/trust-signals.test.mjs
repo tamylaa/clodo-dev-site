@@ -58,10 +58,10 @@ describe('renderFreshnessIndicator', () => {
     expect(html).toContain('just now')
   })
 
-  it('includes refresh button with triggerManualRefresh onclick', () => {
+  it('includes refresh button with delegated triggerManualRefresh action', () => {
     const html = renderFreshnessIndicator({ timestamp: new Date().toISOString() })
     expect(html).toContain('freshness-refresh-btn')
-    expect(html).toContain('triggerManualRefresh()')
+    expect(html).toContain('data-action="triggerManualRefresh"')
   })
 
   it('shows stale warning when timestamp is >48 hours old', () => {
@@ -224,9 +224,9 @@ describe('renderFirstVisitBanner', () => {
     expect(html).toContain('id="first-visit-banner"')
   })
 
-  it('contains a dismiss button with onClick handler', () => {
+  it('contains a dismiss button with delegated action handler', () => {
     const html = renderFirstVisitBanner()
-    expect(html).toContain('dismissFirstVisitBanner()')
+    expect(html).toContain('data-action="dismissFirstVisitBanner"')
     expect(html).toContain('Got it')
     expect(html).toContain('first-visit-dismiss')
   })

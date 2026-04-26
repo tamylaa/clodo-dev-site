@@ -148,6 +148,7 @@ FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
 FF_AGENT_KEYS_D1_READ = "true"
 FF_V1_PARITY_ENDPOINTS = "true"
 FF_UNINSTALL_POLICY_ENFORCE = "true"
+COCKPIT_LAZY_VIEWS_ENABLED = "true"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
@@ -218,6 +219,7 @@ FF_DO_SHARE_STATE_SHADOW = "false"
 FF_DO_SHARE_STATE_ENFORCE = "false"
 FF_AUTOMATION_POLICY_GATE = "true"
 FF_CREDIT_RECONCILE_ENFORCE = "true"
+COCKPIT_LAZY_VIEWS_ENABLED = "true"
 FF_V1_PARITY_ENDPOINTS = "true"
 # GDPR compliance: full shop lifecycle, 30-day grace period, and scheduled purge
 FF_UNINSTALL_POLICY_ENFORCE = "true"

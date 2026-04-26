@@ -48,7 +48,7 @@ export function getAICode() {
           html: '<div class="ai-billing-nudge">' +
             '<div class="ai-billing-icon">&#x1F4B3;</div>' +
             '<strong>' + escH(AI_COPY.BILLING_INSUFFICIENT_TITLE) + '</strong><br>' +
-            '<span style="color:var(--muted);font-size:.85em;">' +
+            '<span class="ai-billing-note">' +
             escH(formatCopy(AI_COPY.BILLING_INSUFFICIENT_BODY, {
               feature: feature,
               balance: balance,
@@ -56,7 +56,7 @@ export function getAICode() {
               creditSuffix: formatSuffix(cost)
             })) +
             '</span><br>' +
-            '<a href="' + escH(topUpUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">' + escH(AI_COPY.BILLING_TOP_UP_CTA) + '</a>' +
+            '<a href="' + escH(topUpUrl) + '" class="ai-billing-btn">' + escH(AI_COPY.BILLING_TOP_UP_CTA) + '</a>' +
             '</div>',
           toast: AI_COPY.BILLING_INSUFFICIENT_TOAST
         };
@@ -67,10 +67,10 @@ export function getAICode() {
           html: '<div class="ai-billing-nudge">' +
             '<div class="ai-billing-icon">&#x1F512;</div>' +
             '<strong>' + escH(AI_COPY.BILLING_PLAN_REQUIRED_TITLE) + '</strong><br>' +
-            '<span style="color:var(--muted);font-size:.85em;">' +
+            '<span class="ai-billing-note">' +
             escH(AI_COPY.BILLING_PLAN_REQUIRED_BODY) +
             '</span><br>' +
-            '<a href="' + escH(upgradeUrl) + '" class="ai-billing-btn" style="margin-top:.5rem;display:inline-block;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;padding:.4rem 1rem;border-radius:6px;text-decoration:none;font-size:.85em;font-weight:600;">' + escH(AI_COPY.BILLING_UPGRADE_CTA) + '</a>' +
+            '<a href="' + escH(upgradeUrl) + '" class="ai-billing-btn">' + escH(AI_COPY.BILLING_UPGRADE_CTA) + '</a>' +
             '</div>',
           toast: AI_COPY.BILLING_PLAN_REQUIRED_TOAST
         };
@@ -339,6 +339,14 @@ export function getAICode() {
     });
   };
 
+  window.sendAIChatOnEnter = function(_el, event) {
+    if (!event || event.key !== 'Enter') {
+      return;
+    }
+    event.preventDefault();
+    window.sendAIChat();
+  };
+
   window.askAISuggestion = function(text) {
     var input = document.getElementById('ai-chat-input');
     if (!input || input.disabled) {
@@ -467,7 +475,7 @@ export function getAICode() {
         html += '</div><div class="ai-rw-column">';
         html += '<span class="ai-rw-label">Suggested</span>';
         html += '<div class="ai-rw-after">' + escH(titleVal) + '</div>';
-        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(titleVal) + '" onclick="copyText(this, this.dataset.copyText)">Copy title</button>';
+        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(titleVal) + '" data-action="callFnWithEl" data-fn="copyText" data-arg1="' + escH(titleVal) + '">Copy title</button>';
         html += '</div></div>';
       }
       
@@ -478,7 +486,7 @@ export function getAICode() {
         html += '</div><div class="ai-rw-column">';
         html += '<span class="ai-rw-label">Suggested</span>';
         html += '<div class="ai-rw-after">' + escH(descVal) + '</div>';
-        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(descVal) + '" onclick="copyText(this, this.dataset.copyText)">Copy description</button>';
+        html += '<button class="copy-btn-labeled" data-copy-text="' + escH(descVal) + '" data-action="callFnWithEl" data-fn="copyText" data-arg1="' + escH(descVal) + '">Copy description</button>';
         html += '</div></div>';
       }
       
@@ -493,8 +501,8 @@ export function getAICode() {
         html += '<div class="ai-rw-note">' + escH(rw.duplicateNote) + '</div>';
       }
       html += '<div class="ai-rw-actions">';
-      html += '<button class="rw-accept-btn" data-rewrite-id="' + escH(rewriteId) + '" onclick="acceptRewrite(this.dataset.rewriteId)">✓ Accept</button>';
-      html += '<button class="rw-reject-btn" data-rewrite-id="' + escH(rewriteId) + '" onclick="rejectRewrite(this.dataset.rewriteId)">✗ Reject</button>';
+      html += '<button class="rw-accept-btn" data-rewrite-id="' + escH(rewriteId) + '" data-action="callFn" data-fn="acceptRewrite" data-arg1="' + escH(rewriteId) + '">✓ Accept</button>';
+      html += '<button class="rw-reject-btn" data-rewrite-id="' + escH(rewriteId) + '" data-action="callFn" data-fn="rejectRewrite" data-arg1="' + escH(rewriteId) + '">✗ Reject</button>';
       html += '</div>';
       html += '</div>';
     });
@@ -908,7 +916,7 @@ export function getAICode() {
           html += '<div class="schema-markup-header">';
           html += '<span class="schema-type-tag schema-type-primary">' + escH(schema.type) + '</span>';
           html += '<span class="schema-priority schema-priority-' + (schema.priority || 'optional') + '">' + escH(schema.priority || 'optional') + '</span>';
-          html += '<button class="copy-btn-labeled schema-copy-btn" onclick="copySchemaMarkup(this)" data-schema-markup="' + escH(schema.markup) + '">Copy markup</button>';
+          html += '<button class="copy-btn-labeled schema-copy-btn" data-action="callFnWithEl" data-fn="copySchemaMarkup" data-schema-markup="' + escH(schema.markup) + '">Copy markup</button>';
           html += '</div>';
 
           // Reason / business value
@@ -933,10 +941,10 @@ export function getAICode() {
     html += '<div class="schema-paste-guide">';
     html += '<h4>How to add schema to your site</h4>';
     html += '<div class="schema-cms-tabs">';
-    html += '<button class="schema-cms-tab active" onclick="showCMSGuide(this, \\'wordpress\\')" data-cms="wordpress">WordPress</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'shopify\\')" data-cms="shopify">Shopify</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'squarespace\\')" data-cms="squarespace">Squarespace</button>';
-    html += '<button class="schema-cms-tab" onclick="showCMSGuide(this, \\'html\\')" data-cms="html">Raw HTML</button>';
+    html += '<button class="schema-cms-tab active" data-action="callFnWithEl" data-fn="showCMSGuide" data-arg1="wordpress" data-cms="wordpress">WordPress</button>';
+    html += '<button class="schema-cms-tab" data-action="callFnWithEl" data-fn="showCMSGuide" data-arg1="shopify" data-cms="shopify">Shopify</button>';
+    html += '<button class="schema-cms-tab" data-action="callFnWithEl" data-fn="showCMSGuide" data-arg1="squarespace" data-cms="squarespace">Squarespace</button>';
+    html += '<button class="schema-cms-tab" data-action="callFnWithEl" data-fn="showCMSGuide" data-arg1="html" data-cms="html">Raw HTML</button>';
     html += '</div>';
     html += '<div class="schema-cms-content" id="schema-cms-content">';
     html += getCMSGuideHTML('wordpress');

@@ -44,6 +44,15 @@ product-hunt-smoke.*.json
 vitest-*.txt
 vitest-*.xml
 full-vitest-latest.txt
+agent-*.txt
+__agent-ssr.cjs
+benchmark-cockpit-payload.cjs
+build-client-output.txt
+deploy-wave2-output.txt
+npm-test-results.txt
+type-check-output.txt
+vitest-user-cockpit-report.json
+wrangler-deploy-output.txt
 lint-output*.txt
 test-run-output.txt
 vtest-run-2.txt

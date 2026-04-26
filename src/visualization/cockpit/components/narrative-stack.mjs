@@ -267,7 +267,8 @@ export function renderNarrativeStack({
         aria-expanded="${expanded}"
         aria-controls="narrative-stack-body"
         aria-label="${esc(toggleLabel)}"
-        onclick="toggleNarrativeStack(this)"
+                data-action="callFnWithEl"
+                data-fn="toggleNarrativeStack"
       >
         <span class="ns-toggle-label">${esc(toggleLabel)}</span>
         <span class="ns-toggle-chevron" aria-hidden="true">▾</span>

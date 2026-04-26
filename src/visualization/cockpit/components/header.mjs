@@ -32,11 +32,11 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   const availableProperties = Array.isArray(meta?.availableProperties)
     ? meta.availableProperties
-        .filter((property) => property && (property.domain || property.siteUrl))
-        .map((property) => ({
-          siteUrl: property.siteUrl || property.domain,
-          domain: property.domain || property.siteUrl,
-        }))
+      .filter((property) => property && (property.domain || property.siteUrl))
+      .map((property) => ({
+        siteUrl: property.siteUrl || property.domain,
+        domain: property.domain || property.siteUrl,
+      }))
     : [];
   const selectedPropertySiteUrl = meta?.activePropertySiteUrl || '';
 
@@ -44,15 +44,15 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
     availableProperties.length > 1
       ? `<div class="property-selector-wrap">
       <label class="sr-only" for="property-selector">Choose active property</label>
-      <select id="property-selector" class="property-selector" aria-label="Choose active property" onchange="switchProperty(this.value)">
+      <select id="property-selector" class="property-selector" aria-label="Choose active property" data-change-action="switchProperty">
         ${availableProperties
-          .map((property) => {
-            const isSelected = selectedPropertySiteUrl
-              ? property.siteUrl === selectedPropertySiteUrl
-              : property.domain === meta?.activePropertyDomain;
-            return `<option value="${esc(property.siteUrl)}"${isSelected ? ' selected' : ''}>${esc(property.domain)}</option>`;
-          })
-          .join('')}
+        .map((property) => {
+          const isSelected = selectedPropertySiteUrl
+            ? property.siteUrl === selectedPropertySiteUrl
+            : property.domain === meta?.activePropertyDomain;
+          return `<option value="${esc(property.siteUrl)}"${isSelected ? ' selected' : ''}>${esc(property.domain)}</option>`;
+        })
+        .join('')}
       </select>
     </div>`
       : '';
@@ -70,16 +70,16 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
   const ownerButtons = isShared
     ? ''
     : `
-    <button class="icon-btn" id="refresh-btn" onclick="triggerRefresh()" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
+    <button class="icon-btn" id="refresh-btn" data-action="triggerRefresh" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <div class="topbar-overflow">
-      <button class="icon-btn" onclick="toggleOverflowMenu()" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
-      <div class="overflow-menu" id="overflow-menu" style="display:none;">
+      <button class="icon-btn" data-action="toggleOverflowMenu" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
+      <div class="overflow-menu is-hidden" id="overflow-menu">
         <a href="${settingsPath}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${settingsPath}">${settingsLabel}</a>
         <a href="${sharesPath}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${sharesPath}">${sharesLabel}</a>
         <a href="${NAV_ITEMS.refer.path}" class="overflow-item" data-nav-target="refer" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
         <a href="${billingPath}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${billingPath}">${billingLabel}</a>
-        <button class="overflow-item" onclick="triggerContentCrawl()" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl">🔍 Scan Pages</button>
-        <button class="overflow-item" onclick="openExportMenu()" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu">↗ Export / Share</button>
+        <button class="overflow-item" data-action="triggerContentCrawl" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl">🔍 Scan Pages</button>
+        <button class="overflow-item" data-action="openExportMenu" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu">↗ Export / Share</button>
       </div>
     </div>`;
 
@@ -99,7 +99,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
         <span class="nav-icon" aria-hidden="true">▶</span> 
         <span class="nav-label">Work</span>
-        <span class="nav-notification-dot" id="action-notification-dot" style="display: none;"></span>
+        <span class="nav-notification-dot is-hidden" id="action-notification-dot"></span>
       </button>
       <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
         <span class="nav-icon" aria-hidden="true">◈</span> 
@@ -110,15 +110,14 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       ${operatingModeBadge}
       ${propertySelector}
       ${activePropertyBadge}
-      ${
-        aiEngineStatus?.available
-          ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
-            esc(aiEngineStatus.connectionMethod || 'http') +
-            '" role="status">⬡ AI</span>'
-          : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
-      }
+      ${aiEngineStatus?.available
+      ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
+      esc(aiEngineStatus.connectionMethod || 'http') +
+      '" role="status">⬡ AI</span>'
+      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+    }
       ${ownerButtons}
-      <button class="icon-btn" onclick="toggleCockpitTheme()" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
+      <button class="icon-btn" data-action="toggleCockpitTheme" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
       ${authButton}
     </div>
   </div>

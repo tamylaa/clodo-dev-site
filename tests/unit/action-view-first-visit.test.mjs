@@ -34,7 +34,7 @@ describe('buildActionView first-visit curation', () => {
 
         expect(html).toContain('Start here');
         expect(html).toContain('Rewrite pricing page title');
-        expect(html).toContain("onclick=\"startPriority('task-1')\"");
+        expect(html).toContain('data-action="callFn" data-fn="startPriority" data-arg1="task-1"');
         expect(html).toContain('See supporting data');
     });
 
@@ -46,16 +46,16 @@ describe('buildActionView first-visit curation', () => {
         expect(htmlNoGsc).toContain('Your first task is still being prepared');
         expect(htmlNoGsc).not.toContain('🎯 Today\'s Mission');
         // No action button when GSC is not yet connected
-        expect(htmlNoGsc).not.toContain('onclick="triggerRefresh()"');
-        expect(htmlNoGsc).not.toContain('onclick="triggerContentCrawl()"');
+        expect(htmlNoGsc).not.toContain('data-fn="triggerRefresh"');
+        expect(htmlNoGsc).not.toContain('data-fn="triggerContentCrawl"');
 
         // GSC connected, opportunity analysis pending — only one refresh CTA shown
         const htmlGscConnected = buildActionView(makeActionData({
             appState: { isFirstVisit: true, dataSources: { gsc: true }, enrichment: {} },
         }));
-        expect(htmlGscConnected).toContain('onclick="triggerRefresh()"');
+        expect(htmlGscConnected).toContain('data-action="callFn" data-fn="triggerRefresh"');
         // Should NOT also show scan CTA (that comes later in the pipeline)
-        expect(htmlGscConnected).not.toContain('onclick="triggerContentCrawl()"');
+        expect(htmlGscConnected).not.toContain('data-fn="triggerContentCrawl"');
 
         // GSC connected + opportunity done, content scan pending — only scan CTA shown
         const htmlScanPending = buildActionView(makeActionData({
@@ -65,7 +65,7 @@ describe('buildActionView first-visit curation', () => {
                 enrichment: { opportunities: 'complete' },
             },
         }));
-        expect(htmlScanPending).toContain('onclick="triggerContentCrawl()"');
-        expect(htmlScanPending).not.toContain('onclick="triggerRefresh()"');
+        expect(htmlScanPending).toContain('data-action="callFn" data-fn="triggerContentCrawl"');
+        expect(htmlScanPending).not.toContain('data-fn="triggerRefresh"');
     });
 });

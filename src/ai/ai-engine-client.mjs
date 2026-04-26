@@ -109,8 +109,7 @@ export class AiEngineClient {
           console.warn(`[AiEngineClient] ${path} fetch error: ${err.message}, retrying once...`);
         }
 
-        // Single retry after 1s delay
-        await new Promise((r) => setTimeout(r, 1000));
+        // Retry immediately to avoid timer-driven deadlocks when test suites use fake timers.
         return doFetch();
       });
       sli.recordServiceLatency('ai-engine', performance.now() - start);

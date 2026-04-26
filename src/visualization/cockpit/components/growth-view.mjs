@@ -60,16 +60,16 @@ function pathSignalTable(path) {
   <thead><tr><th>Query</th><th>Pos</th><th>Actual CTR</th><th>Expected CTR</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
     ${signals
-      .map(
-        (s) => `<tr>
+        .map(
+          (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.position}</td>
       <td class="gr-ctr-actual">${s.actualCTR}%</td>
       <td class="gr-ctr-expected">${s.expectedCTR}%</td>
       <td class="gr-uplift-cell">+${s.estimatedClickUplift || 0}</td>
     </tr>`
-      )
-      .join('')}
+        )
+        .join('')}
   </tbody>
 </table>`;
   }
@@ -80,16 +80,16 @@ function pathSignalTable(path) {
   <thead><tr><th>Query</th><th>Now</th><th>Target</th><th>Impressions</th><th>Est. +clicks/14d</th></tr></thead>
   <tbody>
     ${signals
-      .map(
-        (s) => `<tr>
+        .map(
+          (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.currentPosition}</td>
       <td class="gr-target-pos">pos ${s.targetPosition}</td>
       <td>${fmt(s.impressions)}</td>
       <td class="gr-uplift-cell">+${s.estimatedClickUplift || 0}</td>
     </tr>`
-      )
-      .join('')}
+        )
+        .join('')}
   </tbody>
 </table>`;
   }
@@ -100,15 +100,15 @@ function pathSignalTable(path) {
   <thead><tr><th>Query</th><th>Position</th><th>Impressions/28d</th><th>Action</th></tr></thead>
   <tbody>
     ${signals
-      .map(
-        (s) => `<tr>
+        .map(
+          (s) => `<tr>
       <td class="gr-query-cell">${esc(s.query)}</td>
       <td>${s.position}</td>
       <td>${fmt(s.impressions)}</td>
       <td class="gr-action-type">${s.type === 'refresh' ? 'Refresh page' : 'New page'}</td>
     </tr>`
-      )
-      .join('')}
+        )
+        .join('')}
   </tbody>
 </table>`;
   }
@@ -157,17 +157,16 @@ function buildPathCard(path, index) {
     </div>
   </div>
 
-  ${
-    signalTable
+  ${signalTable
       ? `
-  <button class="gr-toggle-signals btn-ghost-sm" onclick="grToggleSignals('${esc(tableId)}')" aria-expanded="false" aria-controls="${esc(tableId)}">
+  <button class="gr-toggle-signals btn-ghost-sm" data-action="grToggleSignals" data-table-id="${esc(tableId)}" aria-expanded="false" aria-controls="${esc(tableId)}">
     Show signal data ▾
   </button>
   <div class="gr-signal-table-wrap" id="${esc(tableId)}" hidden>
     ${signalTable}
   </div>`
       : ''
-  }
+    }
 </div>`;
 }
 
@@ -213,7 +212,7 @@ function buildEmptyState() {
   <div class="gr-empty-icon">◈</div>
   <h3 class="gr-empty-title">No growth plan generated yet</h3>
   <p class="gr-empty-desc">Generate your first 14-day plan — the engine will analyse your traction signals and build three personalised paths.</p>
-  <button class="btn-primary gr-generate-btn" onclick="grGeneratePlan()">Generate Growth Plan</button>
+  <button class="btn-primary gr-generate-btn" data-action="grGeneratePlan">Generate Growth Plan</button>
 </div>`;
 }
 
@@ -239,7 +238,7 @@ export function buildGrowthView(d) {
       <p class="gr-main-subtitle">14-day actionable paths based on your live traction signals</p>
     </div>
     <div class="gr-header-actions">
-      <button class="btn-primary gr-generate-btn" onclick="grGeneratePlan()" id="gr-generate-btn">
+      <button class="btn-primary gr-generate-btn" data-action="grGeneratePlan" id="gr-generate-btn">
         ↺ Generate Plan
       </button>
       <span class="gr-last-generated" id="gr-last-generated"></span>

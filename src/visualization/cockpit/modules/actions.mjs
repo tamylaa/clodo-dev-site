@@ -264,6 +264,18 @@ export function getActionsModule() {
     }
   };
 
+  window.shareCurrentPriority = function() {
+    if (currentPriority && currentPriority.id) {
+      return window.shareTask(currentPriority.id);
+    }
+  };
+
+  window.shareCurrentPriorityJson = function() {
+    if (currentPriority && currentPriority.id) {
+      return window.shareTask(currentPriority.id, 'json');
+    }
+  };
+
   function renderCurrentPage() {
     const p = currentPriority;
     if (!p) return;
@@ -313,7 +325,7 @@ export function getActionsModule() {
       compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(page.currentTitle)) + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">Suggested title <button class="copy-btn" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(page.suggestedTitle)) + '</div>';
       compareHTML += '</div>';
     } else if (aiRewrite && window.rwStr(aiRewrite.title)) {
@@ -323,7 +335,7 @@ export function getActionsModule() {
       compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(aiRewrite.originalTitle) || window.rwStr(aiRewrite.currentTitle) || '(unknown)') + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">AI-written title <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">AI-written title <button class="copy-btn" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(aiRewrite.title)) + '</div>';
       compareHTML += '</div>';
       if (aiRewrite.confidence) {
@@ -337,7 +349,7 @@ export function getActionsModule() {
       compareHTML += '<div class="apc-compare-box before">' + window.escH(page.currentDescription) + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">Suggested description <button class="copy-btn" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(page.suggestedDescription)) + '</div>';
       compareHTML += '</div>';
     } else if (aiRewrite && window.rwStr(aiRewrite.description) && !page.currentDescription) {
@@ -347,7 +359,7 @@ export function getActionsModule() {
       compareHTML += '<div class="apc-compare-box before">' + window.escH(window.rwStr(aiRewrite.originalDescription) || window.rwStr(aiRewrite.currentDescription) || '(unknown)') + '</div>';
       compareHTML += '</div>';
       compareHTML += '<div class="apc-compare">';
-      compareHTML += '<div class="apc-compare-label">AI-written description <button class="copy-btn" onclick="window.copySibling(this)">📋 Copy</button></div>';
+      compareHTML += '<div class="apc-compare-label">AI-written description <button class="copy-btn" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div>';
       compareHTML += '<div class="apc-compare-box after">' + window.escH(window.rwStr(aiRewrite.description)) + '</div>';
       compareHTML += '</div>';
     }
@@ -470,12 +482,12 @@ export function getActionsModule() {
             var isCode = step.charAt(0) === '<' || step.charAt(0) === '{' || step.charAt(0) === '[' || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0 || step.indexOf('<title') >= 0 || step.indexOf('<img') >= 0 || step.indexOf('<style') >= 0 || step.indexOf('<p>') >= 0 || step.indexOf('<header') >= 0 || step.indexOf('<nav') >= 0 || step.indexOf('<section') >= 0;
             if (isCode) {
               return '<div class="apc-step">'
-                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" data-action="callFnWithArgsAndEl" data-fn="toggleStep" data-arg1="' + window.escH(key) + '">' + (checked ? '✓' : '') + '</div>'
                 + '<div class="apc-code-wrapper"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
-                + '<button class="copy-btn apc-code-copy" onclick="window.copySibling(this)">📋 Copy</button></div></div>';
+                + '<button class="copy-btn apc-code-copy" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div></div>';
             }
             return '<div class="apc-step">'
-              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+              + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" data-action="callFnWithArgsAndEl" data-fn="toggleStep" data-arg1="' + window.escH(key) + '">' + (checked ? '✓' : '') + '</div>'
               + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
           }).join('');
           if (hiddenSteps.length > 0) {
@@ -487,12 +499,12 @@ export function getActionsModule() {
               var isCode = step.charAt(0) === '<' || step.charAt(0) === '{' || step.charAt(0) === '[' || step.indexOf('<meta') >= 0 || step.indexOf('<link') >= 0 || step.indexOf('<script') >= 0 || step.indexOf('<h1') >= 0 || step.indexOf('<a ') >= 0 || step.indexOf('<div') >= 0 || step.indexOf('<title') >= 0 || step.indexOf('<img') >= 0 || step.indexOf('<style') >= 0 || step.indexOf('<p>') >= 0 || step.indexOf('<header') >= 0 || step.indexOf('<nav') >= 0 || step.indexOf('<section') >= 0;
               if (isCode) {
                 return '<div class="apc-step">'
-                  + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                  + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" data-action="callFnWithArgsAndEl" data-fn="toggleStep" data-arg1="' + window.escH(key) + '">' + (checked ? '✓' : '') + '</div>'
                   + '<div class="apc-code-wrapper"><pre class="apc-code-block">' + window.escH(step) + '</pre>'
-                  + '<button class="copy-btn apc-code-copy" onclick="window.copySibling(this)">📋 Copy</button></div></div>';
+                  + '<button class="copy-btn apc-code-copy" data-action="callFnWithEl" data-fn="copySibling">📋 Copy</button></div></div>';
               }
               return '<div class="apc-step">'
-                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" onclick="window.toggleStep(\\'' + key + '\\', this)">' + (checked ? '✓' : '') + '</div>'
+                + '<div class="apc-step-check' + (checked ? ' checked' : '') + '" data-action="callFnWithArgsAndEl" data-fn="toggleStep" data-arg1="' + window.escH(key) + '">' + (checked ? '✓' : '') + '</div>'
                 + '<span class="apc-step-text' + (checked ? ' checked' : '') + '">' + window.escH(step) + '</span></div>';
             }).join('');
             html += '</div></details>';
@@ -515,7 +527,7 @@ export function getActionsModule() {
       + (p.why ? '<p class="apc-insight-why">' + window.escH(p.why) + '</p>' : '')
       + '<div class="apc-steps">'
       + actions.map(function(a, i) {
-          return '<div class="apc-step"><div class="apc-step-check" onclick="window.toggleStep(' + '\\'action-'+i+'\\'' + ', this)"></div><span class="apc-step-text">' + window.escH(a) + '</span></div>';
+          return '<div class="apc-step"><div class="apc-step-check" data-action="callFnWithArgsAndEl" data-fn="toggleStep" data-arg1="action-' + i + '"></div><span class="apc-step-text">' + window.escH(a) + '</span></div>';
         }).join('')
       + '</div></div>';
   }
@@ -571,6 +583,13 @@ export function getActionsModule() {
       el.nextElementSibling.classList.remove('checked');
     }
     saveProgress();
+  };
+
+  window.closeCompletionModal = function(btn) {
+    var modal = btn && btn.closest ? btn.closest('.completion-modal-overlay') : null;
+    if (modal && modal.parentNode) {
+      modal.parentNode.removeChild(modal);
+    }
   };
 
   window.actionDonePage = function(triggerBtn) {
@@ -693,8 +712,8 @@ export function getActionsModule() {
         '<p class="completion-meta">' + ACTION_STRINGS.resultsMeta + '</p>' +
       '</div>' +
       '<div class="completion-actions">' +
-        '<button class="btn btn-primary completion-continue-btn" onclick="this.parentElement.parentElement.parentElement.remove()">' + ACTION_STRINGS.continueBtn + '</button>' +
-        '<button class="btn btn-secondary completion-share-btn" onclick="shareTask(\\'' + window.escH(currentPriority ? currentPriority.id : '') + '\\', \\'json\\')">📤 ' + SHARE_STRINGS.shareOutcome + '</button>' +
+        '<button class="btn btn-primary completion-continue-btn" data-action="callFnWithEl" data-fn="closeCompletionModal">' + ACTION_STRINGS.continueBtn + '</button>' +
+        '<button class="btn btn-secondary completion-share-btn" data-action="callFn" data-fn="shareTask" data-arg1="' + window.escH(currentPriority ? currentPriority.id : '') + '" data-arg2="json">📤 ' + SHARE_STRINGS.shareOutcome + '</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(modal);
@@ -1147,6 +1166,18 @@ export function getActionsModule() {
   };
 
   // ── Share Menu Popover ──────────────────────────────────────
+  window.closeShareMenu = function() {
+    var popover = document.getElementById('share-menu-popover');
+    if (popover && popover.parentNode) {
+      popover.parentNode.removeChild(popover);
+    }
+  };
+
+  window.shareTaskAndClose = function(taskId, format, channel) {
+    window.shareTask(taskId, format || null, channel || null);
+    window.closeShareMenu();
+  };
+
   function _showShareMenu(taskId, task) {
     // Remove any existing menu
     var existing = document.getElementById('share-menu-popover');
@@ -1159,36 +1190,36 @@ export function getActionsModule() {
       '<div class="share-menu">' +
         '<div class="share-menu-header">' +
           '<span class="share-menu-title">' + CHANNEL_STRINGS.menuTitle + '</span>' +
-          '<button class="share-menu-close" onclick="document.getElementById(\\'share-menu-popover\\').remove()" aria-label="Close">&times;</button>' +
+          '<button class="share-menu-close" data-action="closeShareMenu" aria-label="Close">&times;</button>' +
         '</div>' +
         '<div class="share-menu-task-preview">' +
           '<span class="share-menu-task-name">' + window.escH(task.title.length > 50 ? task.title.substring(0, 47) + '...' : task.title) + '</span>' +
         '</div>' +
         '<div class="share-menu-channels">' +
-          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'clipboard\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+          '<button class="share-channel-btn" data-action="callFn" data-fn="shareTaskAndClose" data-arg1="' + window.escH(taskId) + '" data-arg2="" data-arg3="clipboard">' +
             '<span class="share-channel-icon">🔗</span>' +
             '<span class="share-channel-label">' + CHANNEL_STRINGS.copyLink + '</span>' +
           '</button>' +
-          '<button class="share-channel-btn" onclick="_showEmailInput(\\'' + window.escH(taskId) + '\\')">' +
+          '<button class="share-channel-btn" data-action="callFn" data-fn="_showEmailInput" data-arg1="' + window.escH(taskId) + '">' +
             '<span class="share-channel-icon">✉️</span>' +
             '<span class="share-channel-label">' + CHANNEL_STRINGS.email + '</span>' +
           '</button>' +
-          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'whatsapp\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+          '<button class="share-channel-btn" data-action="callFn" data-fn="shareTaskAndClose" data-arg1="' + window.escH(taskId) + '" data-arg2="" data-arg3="whatsapp">' +
             '<span class="share-channel-icon">💬</span>' +
             '<span class="share-channel-label">' + CHANNEL_STRINGS.whatsapp + '</span>' +
           '</button>' +
-          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', null, \\'slack\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+          '<button class="share-channel-btn" data-action="callFn" data-fn="shareTaskAndClose" data-arg1="' + window.escH(taskId) + '" data-arg2="" data-arg3="slack">' +
             '<span class="share-channel-icon">📋</span>' +
             '<span class="share-channel-label">' + CHANNEL_STRINGS.slack + '</span>' +
           '</button>' +
-          '<button class="share-channel-btn" onclick="shareTask(\\'' + window.escH(taskId) + '\\', \\'json\\', \\'download\\'); document.getElementById(\\'share-menu-popover\\').remove();">' +
+          '<button class="share-channel-btn" data-action="callFn" data-fn="shareTaskAndClose" data-arg1="' + window.escH(taskId) + '" data-arg2="json" data-arg3="download">' +
             '<span class="share-channel-icon">⬇️</span>' +
             '<span class="share-channel-label">' + CHANNEL_STRINGS.download + '</span>' +
           '</button>' +
         '</div>' +
         '<div class="share-menu-email-input" id="share-email-input" style="display:none;">' +
           '<input type="email" id="share-email-address" class="share-email-field" placeholder="' + CHANNEL_STRINGS.emailPlaceholder + '" />' +
-          '<button class="share-email-send" id="share-email-send-btn" onclick="_sendShareEmail()">' + CHANNEL_STRINGS.sendEmail + '</button>' +
+          '<button class="share-email-send" id="share-email-send-btn" data-action="_sendShareEmail">' + CHANNEL_STRINGS.sendEmail + '</button>' +
         '</div>' +
       '</div>';
 

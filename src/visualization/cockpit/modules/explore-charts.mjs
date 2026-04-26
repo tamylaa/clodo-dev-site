@@ -30,6 +30,40 @@ export function getExploreChartsCode() {
     return COUNTRY_NAMES[lower] || code.toUpperCase();
   }
 
+  window.scrollToExploreSection = function(sectionId) {
+    var target = document.getElementById(sectionId);
+    if (target && target.scrollIntoView) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  window.filterExplorePages = function(text) {
+    var query = String(text || '').toLowerCase();
+    document.querySelectorAll('.page-card').forEach(function(card) {
+      var pageUrl = (card.dataset.pageUrl || '').toLowerCase();
+      card.style.display = !query || pageUrl.indexOf(query) >= 0 ? '' : 'none';
+    });
+  };
+
+  window.sortExplorePages = function(sortMode) {
+    var grid = document.querySelector('.page-health-grid');
+    if (!grid) return;
+    var cards = [].slice.call(grid.children);
+    cards.sort(function(a, b) {
+      return (+a.dataset.pageIndex || 0) - (+b.dataset.pageIndex || 0);
+    });
+    if (sortMode === 'position') {
+      cards.sort(function(a, b) {
+        var aMetric = a.querySelector('.page-metric strong');
+        var bMetric = b.querySelector('.page-metric strong');
+        var aPos = parseFloat(aMetric ? aMetric.textContent : '') || 0;
+        var bPos = parseFloat(bMetric ? bMetric.textContent : '') || 0;
+        return aPos - bPos;
+      });
+    }
+    cards.forEach(function(card) { grid.appendChild(card); });
+  };
+
   window.forceRerenderExploreCharts = function() {
     window.__exploreLoaded = false;
     window.__lastExploreDataHash = null;
@@ -193,7 +227,7 @@ export function getExploreChartsCode() {
         narrativeText = '<div class="kom-narrative">📌 Your biggest opportunity is in the bottom-right: <strong>' + biggestOpps.length + ' keywords</strong> with high visibility but below page 1. These will drive the most impact.</div>';
       }
       
-      var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:500px">';
+      var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="kom-chart-svg">';
       
       // Quadrant lines
       var midX = pad + (w - pad * 2) / 2;
@@ -228,7 +262,7 @@ export function getExploreChartsCode() {
         var r = Math.max(6, Math.min(16, 6 + (p.x / maxImp) * 10));
         
         // Clickable circle with data attributes
-        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.8" class="kom-point" data-index="' + index + '" data-keyword="' + escH(p.keyword || '') + '" data-position="' + (p.y || 0).toFixed(1) + '" data-impressions="' + (p.x || 0) + '" data-clicks="' + (p.clicks || 0) + '" data-ctr="' + ((p.ctr || 0) * 100).toFixed(1) + '" style="cursor:pointer"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
+        svg += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + col + '" opacity="0.8" class="kom-point summary-clickable" data-index="' + index + '" data-keyword="' + escH(p.keyword || '') + '" data-position="' + (p.y || 0).toFixed(1) + '" data-impressions="' + (p.x || 0) + '" data-clicks="' + (p.clicks || 0) + '" data-ctr="' + ((p.ctr || 0) * 100).toFixed(1) + '"><title>' + escH(p.keyword || '') + ' — Pos: ' + (p.y || 0).toFixed(1) + ', Imp: ' + (p.x || 0) + '</title></circle>';
       });
       
       // Callout annotations for top opportunities (bottom-right quadrant)
@@ -296,7 +330,7 @@ export function getExploreChartsCode() {
               '</div>' +
             '</div>' +
             '<div class="kom-modal-footer">' +
-              '<button class="kom-modal-action" onclick="switchView(&#39;action&#39;, &#39;task-1&#39;)">→ Fix this keyword</button>' +
+              '<button class="kom-modal-action" data-action="callFn" data-fn="switchView" data-arg1="action" data-arg2="task-1">→ Fix this keyword</button>' +
             '</div>' +
           '</div>';
           
@@ -348,7 +382,7 @@ export function getExploreChartsCode() {
         var clicksCeiling = _niceCeiling(maxClicks);
         var impressionsCeiling = _niceCeiling(maxImpressions);
 
-        var exploreSvg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)">';
+        var exploreSvg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="chart-svg-fluid" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)">';
 
         // Area fill gradient
         exploreSvg += '<defs><linearGradient id="etg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.12"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
@@ -492,7 +526,7 @@ export function getExploreChartsCode() {
     var clickRange = clicksCeiling - clicksFloor;
     var impRange = impressionsCeiling - impressionsFloor;
 
-    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;cursor:crosshair" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)" id="mini-trend-svg">';
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="chart-svg-fluid chart-svg-crosshair" role="img" aria-label="Traffic trend — clicks (left axis) and impressions (right axis)" id="mini-trend-svg">';
     svg += '<defs><linearGradient id="mtg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.15"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>';
 
     // Left Y-axis
@@ -647,10 +681,10 @@ export function getExploreChartsCode() {
 
       var html = '<strong>' + dow + ' ' + dateLabel + '</strong>';
       if (isChange && pt.clicksPct != null) {
-        html += '<br><span style="color:var(--accent)">Clicks: ' + pt.clicks + ' (' + (pt.clicksPct >= 0 ? '+' : '') + pt.clicksPct.toFixed(1) + '% from baseline)</span>';
+        html += '<br><span class="text-accent">Clicks: ' + pt.clicks + ' (' + (pt.clicksPct >= 0 ? '+' : '') + pt.clicksPct.toFixed(1) + '% from baseline)</span>';
         html += '<br><span style="color:var(--sev-medium)">Impressions: ' + pt.impressions.toLocaleString() + ' (' + (pt.impressionsPct >= 0 ? '+' : '') + pt.impressionsPct.toFixed(1) + '% from baseline)</span>';
-      } else {
-        html += '<br><span style="color:var(--accent)">' + pt.clicks + ' clicks (left axis)</span>';
+    } else {
+        html += '<br><span class="text-accent">' + pt.clicks + ' clicks (left axis)</span>';
         html += '<br><span style="color:var(--sev-medium)">' + pt.impressions.toLocaleString() + ' impressions (right axis)</span>';
       }
 
@@ -692,7 +726,7 @@ export function getExploreChartsCode() {
       // Show helpful empty state instead of blank container
       var chartEl = document.getElementById('mini-trend-chart');
       if (chartEl) {
-        chartEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:200px;color:#94a3b8;font-size:0.95rem;text-align:center;padding:2rem;"><div><div style="font-size:2rem;margin-bottom:0.5rem;">📊</div><div>Not enough traffic data yet.<br><span style="font-size:0.85rem;opacity:0.7;">Trends will appear once 3+ days of search data are collected.</span></div></div></div>';
+        chartEl.innerHTML = '<div class="chart-empty-state"><div><div class="chart-empty-icon">📊</div><div>Not enough traffic data yet.<br><span class="chart-empty-hint">Trends will appear once 3+ days of search data are collected.</span></div></div></div>';
       }
       return;
     }
@@ -703,6 +737,8 @@ export function getExploreChartsCode() {
   window.setChartRange = function(rangeDays) {
     var trend = D.kpiTrend;
     if (!trend || !trend.hasData || !trend.days) return;
+
+    rangeDays = parseInt(rangeDays, 10) || rangeDays;
 
     var allDays = trend.days;
     var days = rangeDays >= allDays.length ? allDays : allDays.slice(allDays.length - rangeDays);

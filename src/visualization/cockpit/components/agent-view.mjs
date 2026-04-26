@@ -126,9 +126,9 @@ function _buildPendingSection(items) {
           : ''
         }
       <div class="agent-card-actions">
-        <button class="btn btn-approve" onclick="window.agentApprove('${esc(item.id)}')">${t('agent.action.approve')}</button>
-        <button class="btn btn-reject" onclick="window.agentReject('${esc(item.id)}')">${t('agent.action.reject')}</button>
-        <button class="btn btn-detail" onclick="window.agentDetail('${esc(item.id)}')">${t('agent.action.viewDetails')}</button>
+        <button class="btn btn-approve" data-action="callFn" data-fn="agentApprove" data-arg1="${esc(item.id)}">${t('agent.action.approve')}</button>
+        <button class="btn btn-reject" data-action="callFn" data-fn="agentReject" data-arg1="${esc(item.id)}">${t('agent.action.reject')}</button>
+        <button class="btn btn-detail" data-action="callFn" data-fn="agentDetail" data-arg1="${esc(item.id)}">${t('agent.action.viewDetails')}</button>
       </div>
     </div>`
     )
@@ -137,7 +137,7 @@ function _buildPendingSection(items) {
   return `
     <div class="agent-pending-list">
       ${cards}
-      ${items.length > 1 ? `<button class="btn btn-approve-all" onclick="window.agentApproveAll()">${t('agent.action.approveAll')}</button>` : ''}
+      ${items.length > 1 ? `<button class="btn btn-approve-all" data-action="agentApproveAll">${t('agent.action.approveAll')}</button>` : ''}
     </div>`;
 }
 
@@ -162,7 +162,7 @@ function _buildInFlightSection(items) {
         ${item.contractId ? '<span class="agent-measuring">📊 Measuring impact…</span>' : ''}
         <span class="agent-time">${_timeAgo(item.updatedAt)}</span>
       </div>
-      ${item.status === 'completed' || item.status === 'executing' ? `<div class="agent-card-actions"><button class="btn btn-rollback" onclick="window.agentRollback('${esc(item.id)}')">${t('agent.action.rollback')}</button></div>` : ''}
+      ${item.status === 'completed' || item.status === 'executing' ? `<div class="agent-card-actions"><button class="btn btn-rollback" data-action="callFn" data-fn="agentRollback" data-arg1="${esc(item.id)}">${t('agent.action.rollback')}</button></div>` : ''}
     </div>`
     )
     .join('\n');
@@ -463,7 +463,7 @@ function _buildPolicySection(policy) {
       <div class="policy-toggle">
         <label class="switch">
           <input type="checkbox" ${policy.enabled ? 'checked' : ''}
-            onchange="window.agentTogglePolicy(this.checked)">
+            data-change-action="agentTogglePolicy">
           <span class="slider"></span>
         </label>
         <span class="policy-label">${policy.enabled ? t('agent.policy.enabled') : t('agent.policy.disabled')}</span>
@@ -563,7 +563,7 @@ function _buildAgentScript() {
         var detail = document.getElementById('agent-detail-overlay');
         if (!detail) return;
         detail.innerHTML = '<div class="agent-detail-content">' +
-          '<button class="agent-detail-close" onclick="this.parentElement.parentElement.style.display=\\'none\\'">&times;</button>' +
+          '<button class="agent-detail-close" data-action="closeAgentDetailOverlay">&times;</button>' +
           '<h3>' + (data.title || data.agentAction || 'Details') + '</h3>' +
           '<pre>' + JSON.stringify(data, null, 2) + '</pre>' +
           '</div>';
@@ -1174,9 +1174,9 @@ export function buildAgentView(d) {
       : ''
     }
 
-      <div class="agent-header" style="margin-bottom:1.5rem;">
-        <h2 style="font-size:1.2rem;font-weight:700;margin:0;">${t('agent.heading')}</h2>
-        <p style="color:var(--muted,#6b7280);font-size:0.88rem;margin:0.25rem 0 0;">${t('agent.subheading')}</p>
+      <div class="agent-header agent-view-header">
+        <h2 class="agent-view-heading">${t('agent.heading')}</h2>
+        <p class="agent-view-subheading">${t('agent.subheading')}</p>
       </div>
 
       <!-- Pending Approval -->

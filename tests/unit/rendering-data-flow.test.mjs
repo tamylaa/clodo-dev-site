@@ -44,12 +44,13 @@ describe('buildClientDataJSON — client data completeness', () => {
 
   it('includes consolidatedData for CSV export', () => {
     const data = makeComputedData({
-      consolidatedData: { gsc: { queries: [{ query: 'test' }] } },
+      consolidatedData: { summary: { totalClicks: 12 }, metadata: { source: 'test' }, gsc: { queries: [{ query: 'test' }] } },
     });
     const json = buildClientDataJSON(data);
     const parsed = JSON.parse(json);
     expect(parsed.consolidatedData).toBeDefined();
-    expect(parsed.consolidatedData.gsc.queries[0].query).toBe('test');
+    expect(parsed.consolidatedData.summary.totalClicks).toBe(12);
+    expect(parsed.consolidatedData.metadata.source).toBe('test');
   });
 
   it('includes opportunities for CSV export and AI chat', () => {
@@ -83,7 +84,7 @@ describe('buildClientDataJSON — client data completeness', () => {
 
   it('escapes </script tags in JSON output', () => {
     const data = makeComputedData({
-      consolidatedData: { test: '</script><script>alert(1)</script>' },
+      consolidatedData: { summary: { note: '</script><script>alert(1)</script>' } },
     });
     const json = buildClientDataJSON(data);
     expect(json).not.toContain('</script>');

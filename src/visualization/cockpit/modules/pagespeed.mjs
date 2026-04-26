@@ -99,7 +99,7 @@ export function getPageSpeedCode() {
     }
 
     area.style.display = 'block';
-    area.innerHTML = '<div style="text-align:center;padding:var(--space-md);color:var(--text-tertiary)">Loading trends…</div>';
+    area.innerHTML = '<div class="loading-placeholder">Loading trends…</div>';
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Loading…'; }
 
     fetch('/dashboard/pagespeed-history')

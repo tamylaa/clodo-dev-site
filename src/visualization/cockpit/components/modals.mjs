@@ -10,20 +10,20 @@ export function buildAccessibilityDIV() {
 
 export function buildClinicalsNoteModal() {
   return `<!-- ═══════ NOTE MODAL ═══════ -->
-<div class="modal" id="note-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
-  <div class="modal-overlay" onclick="closeNoteModal()"></div>
+<div class="modal is-hidden" id="note-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
+  <div class="modal-overlay" data-action="closeNoteModal"></div>
   <div class="modal-content">
     <div class="modal-header">
       <h2 id="note-modal-title">Add Progress Note</h2>
-      <button class="modal-close" onclick="closeNoteModal()" aria-label="Close note modal" title="Close">×</button>
+      <button class="modal-close" data-action="closeNoteModal" aria-label="Close note modal" title="Close">×</button>
     </div>
     <div class="modal-body">
       <textarea id="note-modal-input" class="note-textarea" placeholder="What did you find? Any blockers? Lessons learned?" maxlength="500"></textarea>
       <div class="note-char-count"><span id="note-count">0</span>/500</div>
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" onclick="closeNoteModal()">Cancel</button>
-      <button class="btn-primary" onclick="submitNote()">Save Note</button>
+      <button class="btn-secondary" data-action="closeNoteModal">Cancel</button>
+      <button class="btn-primary" data-action="submitNote">Save Note</button>
     </div>
   </div>
 </div>`;
