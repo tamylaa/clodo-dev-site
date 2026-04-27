@@ -251,6 +251,8 @@ export function getGrowthCode() {
         .catch(function() { _renderIntoDOM(null); });
     }
 
+    window.loadGrowthPlan = _loadGrowthPlan;
+
     // ── Generate (force-refresh) ────────────────────────────────
     window.grGeneratePlan = function() {
       var btn = document.getElementById('gr-generate-btn');
@@ -270,12 +272,6 @@ export function getGrowthCode() {
         });
     };
 
-    // ── Hook into switchView for lazy-load on first Growth visit ─
-    var _origSwitchView = window.switchView;
-    window.switchView = function(view) {
-      if (typeof _origSwitchView === 'function') _origSwitchView.apply(this, arguments);
-      if (view === 'growth' && !_grLoaded) _loadGrowthPlan();
-    };
   })();
   `;
 }

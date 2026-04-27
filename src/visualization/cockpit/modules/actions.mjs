@@ -124,8 +124,18 @@ export function getActionsModule() {
     var previousStepStates = {};
 
     window.switchView('action');
-    document.getElementById('action-empty').style.display = 'none';
-    document.getElementById('action-flow').style.display = 'block';
+    var actionEmpty = document.getElementById('action-empty');
+    var actionFlow = document.getElementById('action-flow');
+    if (actionEmpty) {
+      actionEmpty.classList.remove('is-block');
+      actionEmpty.classList.add('is-hidden');
+      actionEmpty.style.display = 'none';
+    }
+    if (actionFlow) {
+      actionFlow.classList.remove('is-hidden');
+      actionFlow.classList.add('is-block');
+      actionFlow.style.display = 'block';
+    }
 
     // Hide progress bar until fetch restores actual position (prevents 0% flash)
     var progressFill = document.getElementById('action-progress-fill');

@@ -390,7 +390,7 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
                   steps[j].querySelector('.step-icon').textContent = '\\u2713';
                 }
                 setTimeout(function() {
-                  window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam + '&_loading=1' : '?_loading=1');
+                  window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam : '');
                 }, 400);
               }, 600);
             } else if (r.status === 202 || r.status === 404) {

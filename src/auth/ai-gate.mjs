@@ -24,6 +24,7 @@ import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { apiPaymentRequired, apiForbidden } from '../utils/api-envelope.mjs';
 import { extractShopifyPlanContext } from '../billing/shopify-plan-context.mjs';
 import { requestLogger, toStructuredConsole } from '../platform/logger.mjs';
+import { isBillingBypassEnabledForUser } from '../config/testing-flags.mjs';
 
 /**
  * Full /api/ai/* handler with subscription gate, credit consumption,
@@ -68,6 +69,7 @@ export async function handleAIRequest(request, env, tenant) {
     try {
       const sessionUser = await getSessionUser(request, env);
       const userEmail = sessionUser?.email || '';
+      const billingBypassEnabled = isBillingBypassEnabledForUser(env, userEmail);
       const subStatus = await checkSubscriptionStatus(env, userEmail);
 
       // Attach user's own AI API key if configured
@@ -84,89 +86,91 @@ export async function handleAIRequest(request, env, tenant) {
         void _err;
       } /* silent: credit status is non-critical for basic AI access */
 
-      // Check 1: active subscription or trial
-      if (!subStatus.active) {
-        return withCors(
-          apiPaymentRequired(
-            getMessage('ACTIVE_PLAN_REQUIRED_AI', {}, locale),
-            `${url.origin}/my/billing`,
+      if (!billingBypassEnabled) {
+        // Check 1: active subscription or trial
+        if (!subStatus.active) {
+          return withCors(
+            apiPaymentRequired(
+              getMessage('ACTIVE_PLAN_REQUIRED_AI', {}, locale),
+              `${url.origin}/my/billing`,
+              request
+            ),
             request
-          ),
-          request
-        );
-      }
+          );
+        }
 
-      // Check 2: consume AI credits
-      const operation = url.pathname.includes('forecast')
-        ? 'seo_forecast'
-        : url.pathname.includes('rewrite')
-          ? 'content_rewrite'
-          : url.pathname.includes('analysis') || url.pathname.includes('analyze')
-            ? 'deep_analysis'
-            : 'ai_chat';
-      const requestId =
-        request.headers.get('x-request-id') ||
-        request.headers.get('cf-ray') ||
-        `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const creditResult = await consumeCredits(env, userEmail, operation, {
-        requestId,
-        idempotencyKey: `ai:${userEmail}:${operation}:${requestId}`,
-      });
-      if (!creditResult.allowed) {
-        return withCors(
-          new Response(
-            JSON.stringify({
-              ok: false,
-              error: getMessage('INSUFFICIENT_AI_CREDITS', {}, locale),
-              data: null,
-              meta: {
-                code: 'PAYMENT_REQUIRED',
-                balance: creditResult.balance,
-                cost: creditResult.cost,
-                topUpUrl: `${url.origin}/my/billing`,
-                upgradeUrl: `${url.origin}/my/billing`,
-              },
-            }),
-            { status: 402, headers: { 'Content-Type': 'application/json' } }
-          ),
-          request
-        );
-      }
-
-      const usageSiteId = tenant?.siteId || userSiteId(userEmail) || '';
-      if (usageSiteId) {
-        await recordTenantUsageEvent(env, usageSiteId, {
-          type: USAGE_EVENT_TYPE.AI_CALL,
-          quantity: 1,
-          meta: {
-            operation,
-            source: 'cockpit',
-            requestId,
-          },
-        }).catch(() => {
-          // Non-fatal: request should not fail if metering write fails.
+        // Check 2: consume AI credits
+        const operation = url.pathname.includes('forecast')
+          ? 'seo_forecast'
+          : url.pathname.includes('rewrite')
+            ? 'content_rewrite'
+            : url.pathname.includes('analysis') || url.pathname.includes('analyze')
+              ? 'deep_analysis'
+              : 'ai_chat';
+        const requestId =
+          request.headers.get('x-request-id') ||
+          request.headers.get('cf-ray') ||
+          `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const creditResult = await consumeCredits(env, userEmail, operation, {
+          requestId,
+          idempotencyKey: `ai:${userEmail}:${operation}:${requestId}`,
         });
-        request._usageMeteringSiteId = usageSiteId;
-      }
+        if (!creditResult.allowed) {
+          return withCors(
+            new Response(
+              JSON.stringify({
+                ok: false,
+                error: getMessage('INSUFFICIENT_AI_CREDITS', {}, locale),
+                data: null,
+                meta: {
+                  code: 'PAYMENT_REQUIRED',
+                  balance: creditResult.balance,
+                  cost: creditResult.cost,
+                  topUpUrl: `${url.origin}/my/billing`,
+                  upgradeUrl: `${url.origin}/my/billing`,
+                },
+              }),
+              { status: 402, headers: { 'Content-Type': 'application/json' } }
+            ),
+            request
+          );
+        }
 
-      // Attach credit/plan warnings as request context
-      const warnings = [];
-      if (creditResult.balance <= 5 && creditResult.balance > 0) {
-        warnings.push(`low_credits:${creditResult.balance}`);
-      } else if (creditResult.balance === 0) {
-        warnings.push('zero_credits');
-      }
-      if (subStatus.remainingDays && subStatus.remainingDays <= 3) {
-        warnings.push(`expiring_soon:${subStatus.remainingDays}`);
-      }
-      if (warnings.length > 0) {
-        request._billingWarnings = {
-          warnings,
-          balance: creditResult.balance,
-          cost: creditResult.cost,
-          remainingDays: subStatus.remainingDays || null,
-          topUpUrl: `${url.origin}/my/billing`,
-        };
+        const usageSiteId = tenant?.siteId || userSiteId(userEmail) || '';
+        if (usageSiteId) {
+          await recordTenantUsageEvent(env, usageSiteId, {
+            type: USAGE_EVENT_TYPE.AI_CALL,
+            quantity: 1,
+            meta: {
+              operation,
+              source: 'cockpit',
+              requestId,
+            },
+          }).catch(() => {
+            // Non-fatal: request should not fail if metering write fails.
+          });
+          request._usageMeteringSiteId = usageSiteId;
+        }
+
+        // Attach credit/plan warnings as request context
+        const warnings = [];
+        if (creditResult.balance <= 5 && creditResult.balance > 0) {
+          warnings.push(`low_credits:${creditResult.balance}`);
+        } else if (creditResult.balance === 0) {
+          warnings.push('zero_credits');
+        }
+        if (subStatus.remainingDays && subStatus.remainingDays <= 3) {
+          warnings.push(`expiring_soon:${subStatus.remainingDays}`);
+        }
+        if (warnings.length > 0) {
+          request._billingWarnings = {
+            warnings,
+            balance: creditResult.balance,
+            cost: creditResult.cost,
+            remainingDays: subStatus.remainingDays || null,
+            topUpUrl: `${url.origin}/my/billing`,
+          };
+        }
       }
     } catch (e) {
       log.warn('[AI Gate] Check failed:', e.message);
@@ -217,7 +221,7 @@ export async function handleAIRequest(request, env, tenant) {
           email: sessionUser?.email || undefined,
           node: 'visibility-cockpit',
         }
-      ).catch(() => {}); /* silent: engagement tracking */
+      ).catch(() => { }); /* silent: engagement tracking */
     } catch {
       /* event emission non-critical */
     }

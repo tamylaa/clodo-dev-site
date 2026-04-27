@@ -4,6 +4,7 @@
 
 import { esc, truncate } from './escaping.mjs';
 import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 
 /**
  * Enhanced KPI Card component with delta arrows, sparklines, milestones, and action links.
@@ -349,6 +350,13 @@ export function renderWeeklyMissionCard(opts) {
       </div>
       <div class="wm-body">
         <h3 class="wm-title">${esc(task.title)}</h3>
+        ${(() => {
+      const topPage = (task.pageDetails || [])[0];
+      const topPath = topPage?.path || topPage?.url || '';
+      return topPath
+        ? `<p class="wm-top-page">${t('pulse.mission.topPageLabel')} <span class="wm-top-page-path">${esc(topPath)}</span></p>`
+        : '';
+    })()}
         <div class="wm-meta">
           <span class="wm-meta-item" title="Estimated time">⏱ ${effortTime}</span>
           <span class="wm-meta-item" title="Estimated impact">📈 Estimated ${impactStr}</span>
@@ -525,10 +533,12 @@ export function renderMissionCard(p, index, shareMetadata = null) {
     : '';
 
   // Determine if there's expandable content
-  const hasExpandable = p.why || p.confidence || p.whatDoneLooksLike || p.reversibility;
+  const pageDetails = p.pageDetails || [];
+  const hasUnscanned = pageDetails.some((pd) => pd.currentTitle === null);
+  const capabilityScores = p.capabilityScores || null;
+  const hasExpandable = p.why || p.confidence || p.whatDoneLooksLike || p.reversibility || hasUnscanned || capabilityScores;
 
   // Show affected page URLs for specificity (up to 5)
-  const pageDetails = p.pageDetails || [];
   const pagePills =
     pageDetails.length > 0 && pageDetails.length <= 5
       ? pageDetails
@@ -576,6 +586,34 @@ export function renderMissionCard(p, index, shareMetadata = null) {
           ${p.evidence ? `<div class="mc-evidence"><span class="mc-detail-icon">📊</span><span class="mc-detail-text">${esc(p.evidence)}</span></div>` : ''}
           ${p.whatDoneLooksLike ? `<div class="mc-done-looks-like"><span class="mc-done-icon">🏁</span><span class="mc-done-text">${esc(p.whatDoneLooksLike)}</span></div>` : ''}
           ${p.reversibility ? `<div class="mc-reversibility">${esc(p.reversibility)}</div>` : ''}
+          ${hasUnscanned ? `<div class="mc-unscanned-notice"><span class="mc-unscanned-icon">🔍</span><span class="mc-unscanned-text">${t('component.mc.unscannedNotice')}</span></div>` : ''}
+          ${(() => {
+        if (!capabilityScores) { return ''; }
+        const dims = [
+          { key: 'technicalReliability', label: t('pulse.capScores.technicalReliability'), score: capabilityScores.technicalReliability },
+          { key: 'semanticClarity', label: t('pulse.capScores.semanticClarity'), score: capabilityScores.semanticClarity },
+          { key: 'answerability', label: t('pulse.capScores.answerability'), score: capabilityScores.answerability },
+          { key: 'trustEvidence', label: t('pulse.capScores.trustEvidence'), score: capabilityScores.trustEvidence },
+          { key: 'opportunityEconomics', label: t('pulse.capScores.opportunityEconomics'), score: capabilityScores.opportunityEconomics },
+        ].filter((d) => typeof d.score === 'number');
+        if (!dims.length) { return ''; }
+        const weakDims = dims.filter((d) => d.score < COCKPIT_UX.capScoreWeakThreshold);
+        const strongDims = dims.filter((d) => d.score >= COCKPIT_UX.capScoreStrongThreshold);
+        let summary;
+        if (weakDims.length > 0) {
+          summary = t('component.mc.capScores.weakDims', { dims: weakDims.map((d) => d.label).join(', '), count: weakDims.length });
+        } else if (strongDims.length === dims.length) {
+          summary = t('component.mc.capScores.strong');
+        } else {
+          summary = t('component.mc.capScores.allModerate');
+        }
+        const bars = dims.map((d) => {
+          const pct = Math.min(100, Math.max(0, Math.round(d.score)));
+          const level = pct < COCKPIT_UX.capScoreWeakThreshold ? 'low' : pct < COCKPIT_UX.capScoreStrongThreshold ? 'medium' : 'high';
+          return `<div class="mc-cap-row mc-cap-${level}"><span class="mc-cap-label">${esc(d.label)}</span><div class="mc-cap-track"><div class="mc-cap-fill" style="width:${pct}%"></div></div><span class="mc-cap-val">${pct}</span></div>`;
+        }).join('');
+        return `<div class="mc-cap-scores"><div class="mc-cap-heading">${t('component.mc.capScores.heading')}</div><p class="mc-cap-summary">${esc(summary)}</p><div class="mc-cap-bars">${bars}</div></div>`;
+      })()}
         </div>
       </details>`
       : ''

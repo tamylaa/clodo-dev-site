@@ -149,6 +149,8 @@ FF_AGENT_KEYS_D1_READ = "true"
 FF_V1_PARITY_ENDPOINTS = "true"
 FF_UNINSTALL_POLICY_ENFORCE = "true"
 COCKPIT_LAZY_VIEWS_ENABLED = "true"
+FF_TEST_BILLING_BYPASS = "true"
+FF_TEST_BILLING_BYPASS_USERS = "clodoprod@gmail.com"
 
 # ── Required Secrets (set via `wrangler secret put <NAME>`) ──────────────
 # ADMIN_TOKEN              — Bearer token for admin API endpoints (REQUIRED)
@@ -223,6 +225,8 @@ COCKPIT_LAZY_VIEWS_ENABLED = "true"
 FF_V1_PARITY_ENDPOINTS = "true"
 # GDPR compliance: full shop lifecycle, 30-day grace period, and scheduled purge
 FF_UNINSTALL_POLICY_ENFORCE = "true"
+FF_TEST_BILLING_BYPASS = "true"
+FF_TEST_BILLING_BYPASS_USERS = "clodoprod@gmail.com"
 
 # Development environment  
 [env.development]
@@ -262,6 +266,8 @@ FF_AUTOMATION_POLICY_GATE = "false"
 FF_V1_PARITY_ENDPOINTS = "false"
 # GDPR lifecycle disabled in dev — enable only in production (see [env.production])
 FF_UNINSTALL_POLICY_ENFORCE = "false"
+FF_TEST_BILLING_BYPASS = "false"
+FF_TEST_BILLING_BYPASS_USERS = ""
 
 # ── Visual Regression Test Environment ───────────────────────────────────────
 # Used exclusively by `npm run test:visual` / `npm run test:visual:update`.
@@ -354,3 +360,5 @@ FF_CREDIT_ATOMIC_SQL = "false"
 FF_CREDIT_RECONCILE_ENFORCE = "false"
 FF_AGENT_KEY_ROTATION_ENDPOINTS = "true"
 FF_AGENT_KEYS_D1_READ = "true"
+FF_TEST_BILLING_BYPASS = "false"
+FF_TEST_BILLING_BYPASS_USERS = ""

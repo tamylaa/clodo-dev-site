@@ -19,6 +19,9 @@
  * - `window._allRecommendationsLoading` - Boolean flag to prevent duplicate requests
  */
 
+import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
+
 export function getMissionTabsCode() {
   return `
   // ══════════════════════════════════════════════════════════════
@@ -28,6 +31,16 @@ export function getMissionTabsCode() {
 
   window._allRecommendationsCache = null;
   window._allRecommendationsLoading = false;
+  window._missionSearchTimer = null;
+
+  window.queueSearchFilter = function(query) {
+    clearTimeout(window._missionSearchTimer);
+    window._missionSearchTimer = setTimeout(function() {
+      if (typeof window.filterBySearch === 'function') {
+        window.filterBySearch(query);
+      }
+    }, ${COCKPIT_UX.missionSearchDebounceMs});
+  };
 
   /**
    * Switch between mission tabs (top5 | all)
@@ -55,6 +68,11 @@ export function getMissionTabsCode() {
       await _loadAllRecommendations();
     }
   };
+
+  // Auto-load recommendations if All tab is pre-selected by server render.
+  if (document.querySelector('.mission-tab[data-tab="all"].active')) {
+    _loadAllRecommendations();
+  }
 
   /**
    * Lazy load full recommendations list with error boundary
@@ -205,7 +223,7 @@ export function getMissionTabsCode() {
     const categories = [...new Set(ranked.map(function(p) { return p.category || 'general'; }))];
     const advancedFiltersHtml = \`
       <div class="advanced-filters">
-        <input type="text" class="af-search" id="af-search" placeholder="Search tasks..." data-input-action="callFn" data-fn="filterBySearch" />
+        <input type="text" class="af-search" id="af-search" placeholder="${t('action.searchTasksPlaceholder')}" data-input-action="callFn" data-fn="queueSearchFilter" />
         <select class="af-select" id="af-effort" data-change-action="callFn" data-fn="filterByEffort">
           <option value="all">All effort levels</option>
           <option value="low">Quick wins</option>

@@ -13,6 +13,7 @@
 | [DEPLOYMENT.md](./DEPLOYMENT.md) | Full deployment guide: infrastructure, secrets, CI/CD, testing checklist |
 | [OAUTH.md](./OAUTH.md) | OAuth architecture, setup, endpoints, client integration, troubleshooting |
 | [IMPLEMENTATION.md](./IMPLEMENTATION.md) | Strategic assessment, resilience strategy, roadmap, remaining work |
+| [SAFETY_HARDENING_EXECUTION_BOARD_2026-04-27.md](./SAFETY_HARDENING_EXECUTION_BOARD_2026-04-27.md) | 48-hour safety hardening execution board with phase gates |
 | [DOCUMENTATION_INDEX.md](./DOCUMENTATION_INDEX.md) | This file — documentation navigation |
 
 ---

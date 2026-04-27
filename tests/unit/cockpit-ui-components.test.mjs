@@ -465,11 +465,11 @@ describe('buildFirstRunBanner', () => {
     expect(result).toContain('Repeat');
   });
 
-  it('includes dismiss button and script', () => {
+  it('includes dismiss button wiring', () => {
     const result = buildFirstRunBanner('Hello', 'AXEO');
     expect(result).toContain('Got it');
-    expect(result).toContain('dismissFirstRun');
-    expect(result).toContain('firstRunDismissed');
+    expect(result).toContain('data-action="dismissFirstRunBanner"');
+    expect(result).not.toContain('function dismissFirstRun');
   });
 
   it('includes slide-down animation', () => {

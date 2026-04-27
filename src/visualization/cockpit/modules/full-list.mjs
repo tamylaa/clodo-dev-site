@@ -15,7 +15,6 @@ export function getFullListCode() {
   // DEPRECATED: Old expand/collapse pattern - use mission tabs instead
   // Kept for backward compatibility during transition period
   window.toggleFullList = function() {
-    console.warn('[DEPRECATED] toggleFullList is deprecated. Use mission tabs instead.');
     const container = document.getElementById('full-list-container');
     if (!container) return; // No-op if container doesn't exist
     const btn = document.querySelector('.expand-btn');

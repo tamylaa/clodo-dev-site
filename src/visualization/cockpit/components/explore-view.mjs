@@ -25,6 +25,7 @@ import {
 } from '../utils/formatters.mjs';
 import { t } from '../../../i18n/index.mjs';
 import { EXPLORE_FIRST_RUN_DEFERRED_GROUPS } from '../../../config/cockpit-first-run.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 import {
   buildEmptyStateCard,
   buildIntentDistributionCard,
@@ -178,6 +179,23 @@ export function buildExploreView(d) {
   const statsBar = sectionVisible('exploreStatsBar', true)
     ? buildStatsBar(siteStats, d.geoData)
     : '';
+  const indexingCoverageNotice = (() => {
+    const summary = indexingResults?.summary || indexingResults;
+    const indexed = summary?.indexed;
+    const notIndexed = summary?.notIndexed;
+    if (!indexed || !notIndexed) {
+      return '';
+    }
+    const total = indexed + notIndexed;
+    const coverage = indexed / total;
+    if (coverage >= COCKPIT_UX.indexingCoverageWarningThreshold) {
+      return '';
+    }
+    return `<div class="explore-index-coverage-notice" role="note">
+  <span class="explore-icn-text">${t('explore.indexCoverage.notice', { unindexed: notIndexed, total, indexed })}</span>
+  <a class="explore-icn-link" data-tab-target="action">${t('explore.indexCoverage.fix')}</a>
+</div>`;
+  })();
   const trafficTrend = sectionGate(
     'exploreTrafficTrend',
     d,
@@ -432,8 +450,8 @@ export function buildExploreView(d) {
   <div class="view-shell">
 
   <section class="explore-header">
-    <h2>Understand Your Audience</h2>
-    <p class="section-desc">Every chart here is a window into how real people search, what they expect, and where you're meeting — or missing — their needs.</p>
+    <h2>${t('explore.header.title')}</h2>
+    <p class="section-desc">${t('explore.header.subtitle')}</p>
   </section>
 
   <!-- Section Jump-Link Navigation -->
@@ -441,6 +459,7 @@ export function buildExploreView(d) {
 
   <!-- 1. Stats Bar — compact horizontal row -->
   <div id="explore-stats">${statsBar}</div>
+  ${indexingCoverageNotice}
 
   <!-- 2. Traffic Trend Chart — above the fold -->
   <div id="explore-traffic-trend-skeleton" class="skeleton-chart">
@@ -472,8 +491,6 @@ export function buildExploreView(d) {
     ${keywordOpportunityMap}
   </div>
 
-  ${deferredExploreRoadmap}
-
   <!-- 5. Keyword Ranking Trends with Sparklines (open by default — most visual) -->
   <div id="explore-keywords" class="explore-cards">
     ${keywordTrendCards}
@@ -486,6 +503,8 @@ export function buildExploreView(d) {
 
     <!-- 6c. Page-Level Dashboard -->
     ${pageDashboard}
+
+    ${deferredExploreRoadmap}
 
     <!-- 7. Health Score Diagnostic Panel (collapsed by default) -->
     <div id="explore-health">${healthDiag}</div>
@@ -588,6 +607,9 @@ function buildStatsBar(siteStats, geoData) {
     <div class="stats-bar-item">
       <span class="stats-bar-value">${visitors > 0 ? visitors.toLocaleString() : '—'}</span>
       <span class="stats-bar-label">Visitors</span>
+      ${visitors > 0
+      ? ''
+      : `<span class="stats-bar-note">${t('explore.visitorsUnavailable')}</span><button class="btn-secondary stats-bar-action" data-action="triggerRefresh">${t('explore.visitorsAction')}</button>`}
     </div>
   </section>`;
 }
@@ -598,12 +620,34 @@ function buildTrafficTrendSection(kpiTrend, siteStats) {
   }
   const trendArrow = formatTrendArrow(siteStats.trafficTrend);
   const trendWord = formatTrendWord(siteStats.trafficTrend);
+
+  // HTTP health strip — surface error/cache signals in context of the traffic chart
+  const cfStatus = siteStats?.cfStatusCodes;
+  const cacheHit = siteStats?.cfCacheHitRate;
+  const has4xx = cfStatus && cfStatus.errorRate4xx > COCKPIT_UX.httpErrorRateThreshold;
+  const hasCacheLow = typeof cacheHit === 'number' && cacheHit < COCKPIT_UX.cacheLowThreshold;
+  let httpHealthStrip = '';
+  if (has4xx || hasCacheLow) {
+    const errorPct = cfStatus ? Math.round(cfStatus.errorRate4xx * 100) : 0;
+    const error404 = cfStatus?.breakdown?.find?.((b) => b.status === 404)?.count || 0;
+    const cachePct = typeof cacheHit === 'number' ? Math.round(cacheHit * 100) : null;
+    const strips = [];
+    if (has4xx) {
+      strips.push(`<span class="eth-item eth-item-warn">⚠️ ${esc(t('explore.httpHealth.errors', { errorPct, count: error404.toLocaleString() }))}</span>`);
+    }
+    if (hasCacheLow && cachePct !== null) {
+      strips.push(`<span class="eth-item eth-item-warn">⚡ ${esc(t('explore.httpHealth.cache', { cachePct }))}</span>`);
+    }
+    httpHealthStrip = `<div class="explore-http-health-strip">${strips.join('')}<a href="#" class="eth-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-prevent-default="true">${t('explore.httpHealth.fix')}</a></div>`;
+  }
+
   return `
   <section class="explore-traffic-trend">
     <div class="explore-trend-header">
       <h3 class="explore-trend-title">📈 Traffic Trend</h3>
       <span class="explore-trend-period">${kpiTrend.days.length} days · ${trendArrow} ${trendWord}</span>
     </div>
+    ${httpHealthStrip}
     <div class="explore-trend-chart" id="explore-trend-chart"></div>
     <div class="explore-trend-legend">
       <span class="mtl-item"><span class="mtl-dot dot-accent"></span> Clicks</span>
@@ -615,6 +659,7 @@ function buildTrafficTrendSection(kpiTrend, siteStats) {
 function buildGeoReachSection(geoData, geoOpportunities) {
   const rows = geoData?.rows || [];
   const opportunities = geoOpportunities || [];
+  const geoStats = geoData?.stats;
 
   if (!rows.length && opportunities.length === 0) {
     return buildEmptyStateCard({
@@ -628,16 +673,32 @@ function buildGeoReachSection(geoData, geoOpportunities) {
     });
   }
 
+  // Global avg CTR + worst-country signal for the hook line
+  const globalAvgCTR = geoStats?.globalAvgCTR;
+  const globalCTRPct = typeof globalAvgCTR === 'number' ? (globalAvgCTR * 100).toFixed(2) : null;
+  const hookExtra = [];
+  if (globalCTRPct !== null) hookExtra.push(t('explore.geo.globalCTR', { pct: globalCTRPct }));
+  if (opportunities.length > 0) hookExtra.push(`${opportunities.length} markets with untapped potential`);
+
+  // Worst CTR callout — find the country with the biggest impression/click mismatch
+  const worstCountry = rows
+    .filter((r) => r.impressions >= 100 && r.ctr < (globalAvgCTR || 0.001) * 0.3)
+    .sort((a, b) => b.impressions - a.impressions)[0];
+  const worstCountryHtml = worstCountry
+    ? `<div class="geo-worst-ctr-notice"><span class="geo-worst-icon">⚠️</span> <span>${esc(t('explore.geo.lowCTRCountry', { country: worstCountry.country, impressions: worstCountry.impressions.toLocaleString(), clicks: worstCountry.clicks || 0 }))}</span></div>`
+    : '';
+
   return `<details class="explore-card" id="explore-geo">
       <summary class="ec-summary">
         <span class="ec-icon">🌍</span>
         <div class="ec-info">
           <span class="ec-title">${esc(t('explore.geoReach'))}</span>
-          <span class="ec-hook">${rows.length} countries${opportunities.length > 0 ? ' · ' + opportunities.length + ' markets with untapped potential' : ''}</span>
+          <span class="ec-hook">${rows.length} countries${hookExtra.length ? ' · ' + hookExtra.join(' · ') : ''}</span>
         </div>
         <span class="ec-chevron">▸</span>
       </summary>
       <div class="ec-body">
+        ${worstCountryHtml}
         <div class="geo-table-container" id="explore-geo-table"></div>
         ${opportunities.length > 0 ? `<div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">🌍 Geographic Opportunities</h3><p class="section-desc">Countries where your CTR is significantly below average.</p><div class="geo-opp-list">${opportunities.map((g) => '<div class="geo-opp-card"><div class="geo-opp-header"><strong>' + esc(g.country) + '</strong><span class="geo-opp-gap text-sev-high">' + g.gapPercent + '% below avg CTR</span></div><div class="geo-opp-stats"><span>' + g.impressions.toLocaleString() + ' impressions</span><span>' + g.clicks + ' clicks</span><span>' + ((g.ctr || 0) * 100).toFixed(1) + '% CTR (avg: ' + ((g.avgCTR || 0) * 100).toFixed(1) + '%)</span></div><p class="geo-opp-rec">' + esc(g.recommendation) + '</p></div>').join('')}</div></div>` : ''}
         <div class="ec-so-what">
@@ -787,7 +848,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
       <button class="kw-filter-btn" data-filter="declining">↓ Declining (${decl.length})</button>
       <button class="kw-filter-btn" data-filter="improving">↑ Improving (${impr.length})</button>
       <button class="kw-filter-btn kw-critical" data-filter="p1-no-clicks">🚨 Page 1 No Clicks (${p1NoClicks.length})</button>
-      ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-arg2="task-10" data-prevent-default="true" title="Fix page 1 no-click keywords">→ Fix this</a>` : ''}
+      ${p1NoClicks.length > 0 ? `<a href="#" class="kw-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-arg2="task-10" data-prevent-default="true" title="${t('explore.keywordFixActionTitle')}">→ ${t('explore.keywordFixAction')}</a>` : ''}
     </div>`;
 
   // Build keyword ranking table with sorting, pagination, and tooltips
@@ -873,7 +934,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           <td class="kw-col-ctr" title="Click-through rate: (clicks ÷ impressions) — higher is better">${formatCTR(ctr)}</td>
           <td class="kw-col-intent" title="Search intent classification">${kw.intent ? `<span class="kw-intent-badge kw-intent-${kw.intent}">${kw.intent.slice(0, 5)}</span>` : '—'}</td>
           <td class="kw-col-action">
-            <button class="kw-optimize-btn" data-action="callFn" data-fn="switchView" data-arg1="action" title="Jump to Action tab to optimize this keyword">Opt. →</button>
+            <button class="kw-optimize-btn" data-action="callFn" data-fn="switchView" data-arg1="action" title="${t('explore.keywordFixActionTitle')}">${t('explore.keywordFixAction')} →</button>
           </td>
         </tr>`;
       })
@@ -949,107 +1010,6 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           </div>
           ${buildKeywordTable(p1NoClicks, 'p1-no-clicks')}
         </div>
-        
-        <script>
-          (function() {
-            function showPage(table, pageNum) {
-              if (!table) {
-                return;
-              }
-
-              const rows = table.querySelectorAll('tbody tr');
-              const rowsPerPage = parseInt(table.dataset.rowsPerPage, 10) || rows.length || 1;
-              const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
-              const safePage = Math.max(1, Math.min(pageNum, totalPages));
-
-              table.dataset.currentPage = String(safePage);
-              rows.forEach((row) => {
-                const page = parseInt(row.dataset.page, 10) || 1;
-                row.style.display = page === safePage ? '' : 'none';
-              });
-
-              const container = table.closest('.kw-table-container');
-              const pageInfo = container?.querySelector('.kw-current-page');
-              const prevBtn = container?.querySelector('.kw-page-prev');
-              const nextBtn = container?.querySelector('.kw-page-next');
-
-              if (pageInfo) {
-                pageInfo.textContent = String(safePage);
-              }
-              if (prevBtn) {
-                prevBtn.disabled = safePage === 1;
-              }
-              if (nextBtn) {
-                nextBtn.disabled = safePage === totalPages;
-              }
-            }
-
-            function initializeTables(root = document) {
-              root.querySelectorAll('.kw-ranking-table').forEach((table) => {
-                if (!table.dataset.currentPage) {
-                  table.dataset.currentPage = '1';
-                }
-                showPage(table, parseInt(table.dataset.currentPage, 10) || 1);
-              });
-            }
-
-            // Re-initialize table state after each render.
-            initializeTables();
-
-            // Bind listeners only once globally to avoid duplicated handlers.
-            if (window.__cockpitKeywordTableListenersBound) {
-              return;
-            }
-            window.__cockpitKeywordTableListenersBound = true;
-
-            document.addEventListener('click', (event) => {
-              const filterBtn = event.target.closest('.kw-filter-btn');
-              if (filterBtn) {
-                const filterId = filterBtn.dataset.filter;
-                const body = filterBtn.closest('.ec-body') || document;
-
-                body.querySelectorAll('.kw-filter-btn').forEach((tab) => tab.classList.remove('active'));
-                filterBtn.classList.add('active');
-
-                body.querySelectorAll('.kw-table-wrapper').forEach((wrapper) => {
-                  wrapper.style.display = 'none';
-                });
-
-                const target = body.querySelector('#kw-table-' + filterId);
-                if (target) {
-                  target.style.display = 'block';
-                  const table = target.querySelector('.kw-ranking-table');
-                  if (table) {
-                    table.dataset.currentPage = '1';
-                    showPage(table, 1);
-                  }
-                }
-                return;
-              }
-
-              const prevBtn = event.target.closest('.kw-page-prev');
-              if (prevBtn) {
-                const container = prevBtn.closest('.kw-table-container');
-                const table = container?.querySelector('.kw-ranking-table');
-                if (table) {
-                  const currentPage = parseInt(table.dataset.currentPage, 10) || 1;
-                  showPage(table, currentPage - 1);
-                }
-                return;
-              }
-
-              const nextBtn = event.target.closest('.kw-page-next');
-              if (nextBtn) {
-                const container = nextBtn.closest('.kw-table-container');
-                const table = container?.querySelector('.kw-ranking-table');
-                if (table) {
-                  const currentPage = parseInt(table.dataset.currentPage, 10) || 1;
-                  showPage(table, currentPage + 1);
-                }
-              }
-            });
-          })();
-        </script>
         
         <div class="ec-so-what">
           <span class="ec-sw-icon">💡</span>

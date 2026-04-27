@@ -191,6 +191,7 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {ImpactData|null} impactData              - Action impact measurements
  *
  * ── UI context ────────────────────────────────────────────────────
+ * @property {boolean} cockpitLazyViewsEnabled         - Enables lazy SSR placeholders for heavy tabs
  * @property {Branding} branding                       - White-label branding
  * @property {TenantInfo} tenantInfo                   - Tenant identification
  * @property {AuthContext|null} authContext             - Auth state for UI
@@ -343,6 +344,7 @@ export function defaultAnalyticsData() {
     shareMetadata: null,
 
     // UI context
+    cockpitLazyViewsEnabled: false,
     branding: defaultBranding(),
     tenantInfo: defaultTenantInfo(),
     authContext: null,

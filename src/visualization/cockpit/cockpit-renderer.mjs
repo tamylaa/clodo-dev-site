@@ -745,7 +745,10 @@ export function renderCockpit(analyticsData = {}, precomputed = null) {
     precomputed: Boolean(precomputed),
   });
 
-  const computed = precomputed || computeCockpitData(analyticsData);
+  const computed = applyRuntimeRenderOverrides(
+    precomputed || computeCockpitData(analyticsData),
+    analyticsData
+  );
 
   // Reconstruct Map from serialized entries
   const recStatusMap = new Map(computed.recStatusEntries || []);
@@ -801,7 +804,10 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
 
   // Deferred compute — only called AFTER <head> is already on the wire
   const computeFn = () => {
-    const computed = precomputed || computeCockpitData(analyticsData);
+    const computed = applyRuntimeRenderOverrides(
+      precomputed || computeCockpitData(analyticsData),
+      analyticsData
+    );
     const recStatusMap = new Map(computed.recStatusEntries || []);
     return {
       ...computed,
@@ -817,6 +823,25 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
     headers: mergedHeaders,
     cspNonce,
   });
+}
+
+function applyRuntimeRenderOverrides(computed = {}, analyticsData = {}) {
+  if (!computed || typeof computed !== 'object') {
+    return computed;
+  }
+
+  // Keep request-scoped lazy mode authoritative even when using precomputed payloads.
+  if (Object.prototype.hasOwnProperty.call(analyticsData || {}, 'cockpitLazyViewsEnabled')) {
+    return {
+      ...computed,
+      meta: {
+        ...(computed.meta || {}),
+        cockpitLazyViewsEnabled: Boolean(analyticsData.cockpitLazyViewsEnabled),
+      },
+    };
+  }
+
+  return computed;
 }
 
 // ═══════════════════════════════════════════════════════════════════

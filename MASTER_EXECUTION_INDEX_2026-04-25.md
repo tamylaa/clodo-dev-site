@@ -48,6 +48,7 @@ Read **[SESSION_SUMMARY_2026-04-25.md](SESSION_SUMMARY_2026-04-25.md)** to see:
 ### 📊 Strategic Plans (Reference)
 | Document | Purpose | Scope | Status |
 |----------|---------|-------|--------|
+| **[SAFETY_HARDENING_EXECUTION_BOARD_2026-04-27.md](SAFETY_HARDENING_EXECUTION_BOARD_2026-04-27.md)** | Safety hardening board with phase gates and release criteria | 48h stabilization | ✅ Ready |
 | **[INVESTIGATION_TODO_SYSTEMATIC_2026-04-25.md](INVESTIGATION_TODO_SYSTEMATIC_2026-04-25.md)** | Master program board with epics/dependencies | Phases 0-5 | ✅ Complete |
 | **[FAILURE_STAGE_MAP_2026-04-25.md](FAILURE_STAGE_MAP_2026-04-25.md)** | 7-stage pipeline with 28 test cases | End-to-end validation | ✅ Complete |
 | **[PHASE1_VALIDATION_CHECKLIST_2026-04-25.md](PHASE1_VALIDATION_CHECKLIST_2026-04-25.md)** | Phase 1 validation criteria and evidence gaps | Phase 1 validation | ✅ Complete |

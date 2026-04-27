@@ -182,6 +182,36 @@ export function getUICode() {
   }
   window.showToast = showToast;
 
+  window.showAiStatusHelp = function(message) {
+    showToast(message || 'AI is offline right now. You can continue with rule-based recommendations, then retry AI from the AI tab.', 'warning', 5000);
+    if (typeof window.switchView === 'function') {
+      window.switchView('ai');
+    }
+  };
+
+  window.dismissSetupBanner = function() {
+    var banner = document.getElementById('setup-status-banner');
+    if (banner) {
+      banner.style.display = 'none';
+    }
+    try {
+      sessionStorage.setItem('setup-banner-dismissed', '1');
+    } catch (e) {}
+  };
+
+  window.applySetupBannerDismissState = function() {
+    var banner = document.getElementById('setup-status-banner');
+    if (!banner) return;
+    try {
+      if (sessionStorage.getItem('setup-banner-dismissed') === '1') {
+        banner.style.display = 'none';
+      }
+    } catch (e) {}
+  };
+
+  // Apply persisted setup-banner visibility on initial load.
+  window.applySetupBannerDismissState();
+
   function celebrate() {
     var container = document.getElementById('celebration');
     if (!container) return;
@@ -577,6 +607,21 @@ export function getUICode() {
       banner.style.transform = 'translateY(0)';
     });
   })();
+
+  window.dismissFirstRunBanner = function() {
+    var banner = document.getElementById('first-run-banner');
+    if (banner) {
+      banner.style.transition = 'opacity 0.3s, transform 0.3s';
+      banner.style.opacity = '0';
+      banner.style.transform = 'translateY(-20px)';
+      setTimeout(function() { banner.remove(); }, 300);
+    }
+    fetch('/my/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ firstRunDismissed: true }),
+    }).catch(function() {});
+  };
 
   // ── Manual Refresh: trigger data re-fetch from sources ────────
   window.triggerManualRefresh = function() {

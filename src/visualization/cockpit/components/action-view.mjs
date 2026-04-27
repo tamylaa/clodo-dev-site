@@ -9,6 +9,7 @@ import { getRankedSummary } from '../utils/data-helpers.mjs';
 import { renderMissionCard } from '../utils/component-renderers.mjs';
 import { t } from '../../../i18n/index.mjs';
 import { COCKPIT_CACHE } from '../../../config/cockpit-cache-constants.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 
 function renderContentBriefCard(brief) {
   const keyword = brief.targetKeyword || brief.primaryKeyword;
@@ -102,6 +103,72 @@ function renderContentBriefCard(brief) {
 }
 
 import { CTR_BENCHMARKS } from '../../../config/insight-constants.mjs';
+
+/**
+ * Keyword opportunities section — surfaces scored keywordOpportunities from the
+ * opportunities object.  Shows top COCKPIT_UX.kwOppDisplayLimit items grouped by
+ * category with potential click estimate.  Collapsed by default to keep the
+ * Action view scannable.
+ */
+function _buildKeywordOpportunitiesSection(opportunities) {
+  const items = opportunities?.keywordOpportunities;
+  if (!Array.isArray(items) || items.length === 0) return '';
+
+  const displayItems = items
+    .slice(0, COCKPIT_UX.kwOppDisplayLimit * 2)   // over-fetch then filter
+    .filter((k) => k.potentialClicks > 0 || k.impressions > 0)
+    .slice(0, COCKPIT_UX.kwOppDisplayLimit);
+  if (!displayItems.length) return '';
+
+  const totalPotential = displayItems.reduce((s, k) => s + (k.potentialClicks || 0), 0);
+  const hook = t('action.kwOpp.hook', { count: displayItems.length, totalClicks: totalPotential });
+
+  const CATEGORY_LABELS = {
+    striking_distance: t('action.kwOpp.strikeDistance'),
+    page_one_push: t('action.kwOpp.pageOnePush'),
+    content_gap: t('action.kwOpp.contentGap'),
+  };
+
+  const rows = displayItems.map((k) => {
+    const catLabel = CATEGORY_LABELS[k.category] || esc(k.category || '');
+    const posLabel = k.position != null ? t('action.kwOpp.position', { n: Math.round(k.position) }) : '';
+    const impLabel = k.impressions ? t('action.kwOpp.impressions', { n: k.impressions.toLocaleString() }) : '';
+    const clkLabel = k.potentialClicks ? t('action.kwOpp.potentialClicks', { n: k.potentialClicks }) : '';
+    return `<tr class="kwo-row">
+      <td class="kwo-query">${esc(k.query || k.keyword || '')}</td>
+      <td class="kwo-cat"><span class="kwo-cat-pill kwo-cat-${esc(k.category || 'other')}">${catLabel}</span></td>
+      <td class="kwo-pos">${posLabel}</td>
+      <td class="kwo-imp">${impLabel}</td>
+      <td class="kwo-clicks kwo-clicks-highlight">${clkLabel}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <div class="mission-section">
+    <details class="explore-card kwo-card">
+      <summary class="ec-summary">
+        <span class="ec-icon">🎯</span>
+        <div class="ec-info">
+          <span class="ec-title">${t('action.kwOpp.heading')}</span>
+          <span class="ec-hook">${esc(hook)}</span>
+        </div>
+        <span class="ec-chevron">▸</span>
+      </summary>
+      <div class="ec-body">
+        <table class="kwo-table">
+          <thead><tr>
+            <th>Keyword</th><th>Category</th><th>Position</th><th>Impressions</th><th>Potential</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="ec-so-what">
+          <span class="ec-sw-icon">🔗</span>
+          <a href="#" class="kwo-explore-link" data-action="callFn" data-fn="switchView" data-arg1="explore" data-arg2="keyword-opportunity" data-prevent-default="true">${t('action.kwOpp.seeAllExplore')}</a>
+        </div>
+      </div>
+    </details>
+  </div>`;
+}
 
 function calculateTrafficCeiling(impressions, position) {
   const baseCTR =
@@ -469,8 +536,61 @@ function renderNoMissionState() {
   </div>`;
 }
 
+/**
+ * Slim data-lag warning strip — shown when GSC data is stale.
+ */
+function _buildActionDataLagStrip(meta) {
+  const days = meta?.dataLagDays;
+  if (!days || days <= COCKPIT_UX.staleDataWarningDays) {
+    return '';
+  }
+  return `<div class="action-context-strip action-context-strip--lag" role="status">
+    <span class="acs-text">${t('action.dataLag.strip', { days })}</span>
+    <button class="acs-link" data-action="triggerRefresh">${t('action.dataLag.refresh')}</button>
+  </div>`;
+}
+
+/**
+ * One-line diagnosis context strip — surfaces the "why" behind task ranking.
+ */
+function _buildActionDiagContextStrip(diagnosis, ranked) {
+  const headline = diagnosis?.headlineText;
+  if (!headline || !ranked?.length) {
+    return '';
+  }
+  return `<div class="action-context-strip action-context-strip--diag" role="note">
+    <span class="acs-label">${t('action.diagContext.label')}</span>
+    <span class="acs-text">${esc(truncate(headline, 120))}</span>
+  </div>`;
+}
+
+/**
+ * Indexing gap precondition notice — warns when a significant fraction of pages aren't indexed.
+ * Threshold: only show when unindexed pages exceed (1 - indexingCoverageWarningThreshold).
+ */
+function _buildActionIndexingGapNotice(indexingResults) {
+  const summary = indexingResults?.summary || indexingResults;
+  const indexed = summary?.indexed;
+  const notIndexed = summary?.notIndexed;
+  if (!indexed || !notIndexed) {
+    return '';
+  }
+  const total = indexed + notIndexed;
+  const coverage = indexed / total;
+  if (coverage >= COCKPIT_UX.indexingCoverageWarningThreshold) {
+    return '';
+  }
+  return `<div class="action-context-strip action-context-strip--indexing" role="note">
+    <span class="acs-text">${t('action.indexingGap.notice', { unindexed: notIndexed, total })}</span>
+    <a class="acs-link" data-tab-target="explore">${t('action.indexingGap.fix')}</a>
+  </div>`;
+}
+
 export function buildActionView(d) {
   const { ranked = [], impactData, progress, quickWins, opportunities, shareMetadata } = d;
+  const meta = d.meta || null;
+  const diagnosis = d.diagnosis || null;
+  const indexingResults = d.indexingResults || null;
   const agentQueue = d.agentQueue || [];
   const agentIndex = new Map(
     agentQueue.filter((q) => q.status === 'pending_approval').map((q) => [q.id, q])
@@ -485,14 +605,21 @@ export function buildActionView(d) {
   const { activeCount, completedCount, readyCount } = getRankedSummary(ranked);
   const isFirstVisit = Boolean(d.appState?.isFirstVisit);
   const hasRankedTasks = top5.length > 0;
+  const top5MostlyInFlight =
+    top5.length > 0 && top5.every((p) => p.status === 'acted' || p.status === 'in-progress');
+  const defaultMissionTab = top5MostlyInFlight && hiddenCount > 0 ? 'all' : 'top5';
 
   // Check if there are any in-progress tasks
   const inProgressTasks = ranked.filter((p) => p.status === 'acted' || p.status === 'in-progress');
 
+  const dataLagStrip = _buildActionDataLagStrip(meta);
+  const diagContextStrip = _buildActionDiagContextStrip(diagnosis, ranked);
+  const indexingGapNotice = _buildActionIndexingGapNotice(indexingResults);
+
   return `<!-- ═══════════════════════════════════════════════════════════════
      ACTION VIEW — Daily Mission Control
      Flow: Orient → Decide → Act → Track
-     1. Header + Progress Strip (where am I?)
+     1. Header + Context Strips (where am I? why these tasks?)
      2. AI Feedback Hint (what's working?)
      3. In Progress (resume first)
      4. Mission Tabs: Top 5 Priorities | All Recommendations (lazy loaded)
@@ -505,11 +632,14 @@ export function buildActionView(d) {
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">
 
-      <!-- ─── 1. HEADER + PROGRESS STRIP ─── -->
+      <!-- ─── 1. HEADER + CONTEXT STRIPS ─── -->
       <div class="mission-header">
         <h2>${t('action.actionCenter')}</h2>
         <p class="section-desc">${t('action.actionCenterDesc')}</p>
       </div>
+      ${diagContextStrip}
+      ${dataLagStrip}
+      ${indexingGapNotice}
 
       ${isFirstVisit ? renderFirstRunPrimaryAction(top5[0] || null, d.appState, d) : ''}
 
@@ -574,13 +704,14 @@ export function buildActionView(d) {
       <!-- ─── 4. MISSION TABS: TOP 5 PRIORITIES | ALL RECOMMENDATIONS ─── -->
       ${hasRankedTasks
       ? `<div class="mission-section">
+        ${defaultMissionTab === 'all' ? `<p class="section-desc">${t('action.missionTabAutoSwitch')}</p>` : ''}
         <div class="mission-tabs" role="tablist" aria-label="Recommendation views">
-          <button class="mission-tab active" data-tab="top5" data-action="callFn" data-fn="switchMissionTab" data-arg1="top5" role="tab" aria-selected="true" aria-controls="mission-tab-top5">
+          <button class="mission-tab${defaultMissionTab === 'top5' ? ' active' : ''}" data-tab="top5" data-action="callFn" data-fn="switchMissionTab" data-arg1="top5" role="tab" aria-selected="${defaultMissionTab === 'top5' ? 'true' : 'false'}" aria-controls="mission-tab-top5">
             <span class="mission-tab-icon">🎯</span>
             <span class="mission-tab-label">${t('action.topPriorities')}</span>
             <span class="mission-tab-count">${shownCount}</span>
           </button>
-          <button class="mission-tab" data-tab="all" data-action="callFn" data-fn="switchMissionTab" data-arg1="all" role="tab" aria-selected="false" aria-controls="mission-tab-all">
+          <button class="mission-tab${defaultMissionTab === 'all' ? ' active' : ''}" data-tab="all" data-action="callFn" data-fn="switchMissionTab" data-arg1="all" role="tab" aria-selected="${defaultMissionTab === 'all' ? 'true' : 'false'}" aria-controls="mission-tab-all">
             <span class="mission-tab-icon">📋</span>
             <span class="mission-tab-label">${t('action.allRecommendations')}</span>
             <span class="mission-tab-count">${totalCount}</span>
@@ -589,7 +720,7 @@ export function buildActionView(d) {
         </div>
 
         <!-- Top 5 Tab Content -->
-        <div class="mission-tab-content active" data-tab-content="top5" id="mission-tab-top5" role="tabpanel" aria-labelledby="tab-top5">
+        <div class="mission-tab-content${defaultMissionTab === 'top5' ? ' active' : ' is-hidden'}" data-tab-content="top5" id="mission-tab-top5" role="tabpanel" aria-labelledby="tab-top5" aria-hidden="${defaultMissionTab === 'top5' ? 'false' : 'true'}">
           <p class="section-desc">${t('action.topPrioritiesDesc')}</p>
           <div class="mission-cards">
             ${top5.map((p, i) => renderMissionCard(p, i, shareMetadata)).join('')}
@@ -597,8 +728,8 @@ export function buildActionView(d) {
         </div>
 
         <!-- All Recommendations Tab Content (lazy loaded) -->
-        <div class="mission-tab-content is-hidden" data-tab-content="all" id="mission-tab-all" role="tabpanel" aria-labelledby="tab-all" aria-hidden="true">
-          <div id="all-recommendations-loader" class="skeleton-grid is-hidden">
+        <div class="mission-tab-content${defaultMissionTab === 'all' ? ' active' : ' is-hidden'}" data-tab-content="all" id="mission-tab-all" role="tabpanel" aria-labelledby="tab-all" aria-hidden="${defaultMissionTab === 'all' ? 'false' : 'true'}">
+          <div id="all-recommendations-loader" class="skeleton-grid${defaultMissionTab === 'all' ? '' : ' is-hidden'}">
             <div class="skeleton-card"></div>
             <div class="skeleton-card"></div>
             <div class="skeleton-card"></div>
@@ -666,6 +797,8 @@ export function buildActionView(d) {
     })()}
 
       <!-- ─── 5. CONTENT TO CREATE (separate workflow — new content, not fixes) ─── -->
+      ${_buildKeywordOpportunitiesSection(opportunities)}
+
       ${d.contentBriefs?.briefs?.length > 0
       ? `
       <div class="mission-section">

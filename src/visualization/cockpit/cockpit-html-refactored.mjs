@@ -147,7 +147,7 @@ function buildLazyViewPlaceholder(viewName, label) {
   <section class="lazy-view-placeholder" aria-live="polite" aria-busy="true">
     <div class="empty-state-card">
       <h2>${escapedLabel}</h2>
-      <p>Loading this view on demand to reduce initial page weight.</p>
+      <p>Fetching your data&hellip;</p>
     </div>
   </section>
 </main>`;
@@ -279,9 +279,13 @@ export function buildCockpitHTML(d) {
     `
 
   <!-- Full CSS: async-loaded via media swap (non-render-blocking) -->
-  <link rel="stylesheet" href="/cockpit.css?v=` +
+  <!-- onload= attribute is blocked by nonce-CSP; use a nonce'd script for the media swap instead -->
+  <link rel="stylesheet" id="ck-full-css" href="/cockpit.css?v=` +
     cssHash +
-    `" media="print" onload="this.media='all'">
+    `" media="print">
+  <script` +
+    nonceAttr +
+    `>!function(){var l=document.getElementById('ck-full-css');l&&l.addEventListener('load',function(){l.media='all'});}();</script>
   <noscript><link rel="stylesheet" href="/cockpit.css?v=` +
     cssHash +
     `"></noscript>
@@ -471,7 +475,9 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
   <meta property="og:image" content="${esc(ogImageUrl)}">
   <style${nonceAttr}>${criticalCSS}</style>
   ${brandCss ? `<style${nonceAttr}>${brandCss}</style>` : ''}
-  <link rel="stylesheet" href="/cockpit.css?v=${cssHash}" media="print" onload="this.media='all'">
+  <!-- onload= attribute is blocked by nonce-CSP; use a nonce'd script for the media swap instead -->
+  <link rel="stylesheet" id="ck-full-css" href="/cockpit.css?v=${cssHash}" media="print">
+  <script${nonceAttr}>!function(){var l=document.getElementById('ck-full-css');l&&l.addEventListener('load',function(){l.media='all'});}();</script>
   <noscript><link rel="stylesheet" href="/cockpit.css?v=${cssHash}"></noscript>
   <link rel="preload" href="/cockpit.js?v=${jsHash}" as="script">
 </head>
@@ -511,6 +517,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
           ? buildLazyViewPlaceholder('growth', 'Growth view loading')
           : buildGrowthView(d)
       );
+      yield sectionChunk('agent', buildAgentView(d));
 
       // ── Chunk 7: Footer + modals + scripts ─────────────────────────
       yield `

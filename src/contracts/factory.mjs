@@ -117,6 +117,7 @@ export function createAnalyticsData(raw = {}) {
     shareMetadata: r.shareMetadata ?? null,
 
     // UI context
+    cockpitLazyViewsEnabled: Boolean(r.cockpitLazyViewsEnabled),
     branding: { ...defaultBranding(), ...(r.branding || {}) },
     tenantInfo: { ...defaultTenantInfo(), ...(r.tenantInfo || {}) },
     authContext: r.authContext ?? null,

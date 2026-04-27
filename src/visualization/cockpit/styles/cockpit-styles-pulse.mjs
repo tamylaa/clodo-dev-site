@@ -1156,6 +1156,17 @@ export function getPulseCSS() {
   font-size: var(--text-lg);
   color: var(--text-primary);
   margin-bottom: var(--space-md);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-sm);
+  line-height: 1.35;
+}
+.section-heading .help-text {
+  display: inline-block;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
 }
 .count-badge {
   display: inline-flex; align-items: center; justify-content: center;

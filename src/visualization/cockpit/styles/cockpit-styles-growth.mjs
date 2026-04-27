@@ -80,6 +80,31 @@ export function getGrowthCSS() {
   align-items: center;
 }
 
+/* ── Data-lag confidence strip ─────────────────────────────── */
+.gr-data-lag-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: .5rem .9rem;
+  background: rgba(255, 177, 66, .10);
+  border: 1px solid rgba(255, 177, 66, .25);
+  border-radius: 8px;
+  font-size: .82rem;
+  color: #b87a00;
+  margin-bottom: 1rem;
+}
+.gr-dls-text { flex: 1; }
+.gr-dls-link {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: .78rem;
+  color: #b87a00;
+  padding: 0;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 /* ── Baseline card ────────────────────────────────────────── */
 .gr-baseline-card {
   background: var(--bg-card);

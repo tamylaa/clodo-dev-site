@@ -5,6 +5,7 @@
 
 import { esc, rwStr, truncate } from '../utils/escaping.mjs';
 import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 import {
   formatCTR,
   formatHealthExplain,
@@ -161,6 +162,15 @@ export function buildPulseView(d) {
   );
   const hasJourneyData = journeyLensData.totalIntentQueries > 0;
 
+  // ── Keyword trend ratio chip for narrative stack ──────────────────
+  const keywordTrendChip = (() => {
+    const kt = keywordTrends;
+    if (!kt || typeof kt.declining !== 'number' || typeof kt.improving !== 'number') return '';
+    if (kt.declining === 0 && kt.improving === 0) return '';
+    const trendDir = kt.declining > kt.improving ? 'negative' : kt.improving > kt.declining ? 'positive' : 'neutral';
+    return `<span class="ns-keyword-trend-chip ns-keyword-trend-chip-${trendDir}">${t('pulse.keywordTrendChip', { declining: kt.declining, improving: kt.improving })}</span>`;
+  })();
+
   // ─ LAYER 1: The 5-Second Scan ─
   const pulseLayer1 = `
   <!-- ─── LAYER 1: The 5-Second Scan ─── -->
@@ -175,8 +185,9 @@ export function buildPulseView(d) {
   <div class="period-toggle-bar">
     <div class="period-toggle" id="period-toggle">
       <button class="period-btn active" data-period="7d" data-action="callFn" data-fn="switchPeriod" data-arg1="7d">${t('pulse.periodDays', { count: 7 })}</button>
-      <button class="period-btn${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' period-btn-disabled'}" data-period="28d" data-action="callFn" data-fn="switchPeriod" data-arg1="28d"${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= 16) ? '' : ' disabled title="28-day view needs 16+ days of history"'}>${t('pulse.periodDays', { count: 28 })}</button>
+      <button class="period-btn${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= COCKPIT_UX.minDaysFor28dView) ? '' : ' period-btn-disabled'}" data-period="28d" data-action="callFn" data-fn="switchPeriod" data-arg1="28d"${(kpiTrend && kpiTrend.days && kpiTrend.days.length >= COCKPIT_UX.minDaysFor28dView) ? '' : ' disabled title="28-day view needs enough history"'}>${t('pulse.periodDays', { count: 28 })}</button>
     </div>
+    ${_buildPeriodReadinessNote(kpiTrend)}
   </div>
 
   <!-- Explicit period-vs-period comparison strip (D2 UX recovery) -->
@@ -199,16 +210,18 @@ export function buildPulseView(d) {
     },
     nextAction: _buildPulseNextAction({ diagnosis, pk, meta, ranked }),
     freshness: _buildPulseFreshness(meta),
+    extraPills: keywordTrendChip,
   })}
 
   <!-- GSC Delay Note (informational, shown when period includes last 2-3 days) -->
   ${renderGscDelayNote({ timeContext, gscEndDate: meta?.gscEndDate })}
 
   <!-- Stale Data Warning (shown when GSC data is more than 7 days old) -->
-  ${meta?.dataLagDays > 7
+  ${meta?.dataLagDays > COCKPIT_UX.staleDataWarningDays
       ? `<div class="stale-data-chip" role="alert" aria-live="polite">
     <span class="sdc-icon">⚠️</span>
-    <span class="sdc-text">Data is <strong>${meta.dataLagDays} days old</strong> — insights may not reflect recent changes. Check your scheduled analysis cron.</span>
+    <span class="sdc-text">${t('pulse.staleDataWarning', { days: meta.dataLagDays })}</span>
+    <button class="btn-secondary stale-data-action" data-action="triggerRefresh">${t('pulse.staleDataAction')}</button>
   </div>`
       : ''
     }
@@ -270,7 +283,7 @@ export function buildPulseView(d) {
     }
   </div>
 
-  ${siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0
+  ${(pk.clicks > 0 || pk.impressions > 0 || siteStats.cfVisitors > 0 || siteStats.totalVisitors > 0)
       ? `
   <!-- KPI Strip — All Traffic Sources -->
   <div class="kpi-section kpi-section-secondary">
@@ -389,6 +402,7 @@ export function buildPulseView(d) {
     
     <!-- Weekly Mission Card (hidden initially, shown after loading) -->
     <div id="priority-cards-container" class="is-hidden">
+      ${_buildUnscannedPagesNotice(ranked)}
       ${weeklyMissionTasks.length > 0
       ? renderWeeklyMissionCard({
         task: weeklyMissionTasks[weekState.currentIndex] || weeklyMissionTasks[0],
@@ -401,12 +415,13 @@ export function buildPulseView(d) {
       })
       : ranked.length > 0
         ? renderPriorityCard(ranked[0], 0, true)
-        : ''
+        : `<div class="empty-state-card"><span class="empty-icon">🧭</span><p>No mission tasks are available yet. We will suggest your next best action as soon as fresh ranking signals arrive.</p></div>`
     }
     </div>
   </section>
 
   <!-- Impact Check-ins -->
+  ${_buildAiForecastSituation(aiForecasts)}
   ${_buildImpactResultsBanner(sessionState)}
   ${impactData?.checkIns?.length > 0
       ? `
@@ -472,12 +487,21 @@ export function buildPulseView(d) {
       <span class="layer2-label">${t('pulse.digDeeper')}</span>
     </div>
 
+    <!-- Executive Summary: overall verdict + key findings from insight engine -->
+    ${verdict ? buildExecutiveSummary(verdict, findings, meta) : ''}
+
     ${_buildOwnershipTrendlineSummary(ownershipTrendline)}
 
     ${_buildOutboundSummary(outboundStats)}
 
-    <!-- Executive Summary: overall verdict + key findings from insight engine -->
-    ${verdict ? buildExecutiveSummary(verdict, findings) : ''}
+    <!-- Technical Health Triage: HTTP errors + cache hit rate -->
+    ${_buildTechHealthCard(siteStats)}
+
+    <!-- Forecast Callout: AI-computed predictions for next 7 days -->
+    ${_buildForecastCallout(aiForecasts, meta)}
+
+    <!-- Capability Scores: why this site underperforms across dimensions -->
+    ${_buildCapabilityScoresCard(ranked)}
 
     <!-- Journey Lens: intent distribution (informational → commercial → transactional) -->
     ${hasJourneyData ? buildJourneyLens(journeyLensData, journeyNarrative, highValueQueries) : ''}
@@ -652,12 +676,12 @@ function _buildPeriodComparisonStrip(periodKPIs, timeContext) {
   }
 
   const [currentLabelRaw, previousLabelRaw] = String(timeContext?.label || '').split(' vs ');
-  const currentLabel = currentLabelRaw || 'This period';
-  const previousLabel = previousLabelRaw || 'Prior period';
+  const currentLabel = currentLabelRaw || t('pulse.periodCompareThisPeriod');
+  const previousLabel = previousLabelRaw || t('pulse.periodComparePriorPeriod');
 
   return `<section class="period-compare-strip" role="region" aria-label="This period versus prior period comparison">
     <div class="pcs-header">
-      <h3 class="pcs-title">This period vs prior period</h3>
+      <h3 class="pcs-title">${t('pulse.periodCompareTitle')}</h3>
       <span class="pcs-window">${esc(currentLabel)} vs ${esc(previousLabel)}</span>
     </div>
     <div class="pcs-grid">
@@ -728,10 +752,10 @@ function _buildPeriodComparisonMetric({
 
 function _formatPeriodDelta(delta, lowerIsBetter = false) {
   if (!Number.isFinite(delta)) {
-    return { trend: 'neutral', label: 'No prior baseline' };
+    return { trend: 'neutral', label: t('pulse.periodCompareNoBaseline') };
   }
   if (Math.abs(delta) < 0.1) {
-    return { trend: 'neutral', label: 'No material change' };
+    return { trend: 'neutral', label: t('pulse.periodCompareNoChange') };
   }
 
   const trend = lowerIsBetter
@@ -749,6 +773,16 @@ function _formatPeriodDelta(delta, lowerIsBetter = false) {
     trend,
     label: `${arrow} ${sign}${rounded}% vs prior`,
   };
+}
+
+function _buildPeriodReadinessNote(kpiTrend) {
+  const availableDays = Array.isArray(kpiTrend?.days) ? kpiTrend.days.length : 0;
+  if (availableDays >= COCKPIT_UX.minDaysFor28dView) {
+    return '';
+  }
+
+  const remaining = COCKPIT_UX.minDaysFor28dView - availableDays;
+  return `<p class="period-readiness-note" aria-live="polite">${t('pulse.periodReadiness', { remaining })}</p>`;
 }
 
 function _finiteNumber(value) {
@@ -781,10 +815,180 @@ function _buildOutboundSummary(outboundStats) {
   </details>`;
 }
 
-function buildExecutiveSummary(verdict, findings) {
+/**
+ * Situation awareness banner — surfaces aiForecasts.situation in Layer 1
+ * so the "you're visible but not compelling" diagnosis is always shown.
+ */
+function _buildAiForecastSituation(aiForecasts) {
+  const situation = aiForecasts?.situation;
+  if (!situation) return '';
+  return `<div class="ai-situation-banner" role="note">
+    <span class="ai-situation-icon">💡</span>
+    <p class="ai-situation-text">${esc(situation)}</p>
+  </div>`;
+}
+
+/**
+ * Unscanned pages notice — shown in Weekly Mission when top-ranked pages
+ * have currentTitle: null, indicating recommendations are estimates.
+ */
+function _buildUnscannedPagesNotice(ranked) {
+  if (!Array.isArray(ranked) || ranked.length === 0) return '';
+  const topTask = ranked[0];
+  const pages = topTask?.pageDetails || [];
+  const unscannedCount = pages.filter((p) => p.currentTitle === null).length;
+  if (unscannedCount === 0) return '';
+  return `<div class="unscanned-notice" role="alert">
+    <span class="unscanned-icon">🔍</span>
+    <span class="unscanned-text">${t('pulse.unscannedNotice')}</span>
+    <button class="btn-small" data-action="triggerContentCrawl">${t('pulse.unscannedAction')}</button>
+  </div>`;
+}
+
+/**
+ * Technical health triage card — surfaces 404 rate and cache hit rate.
+ * Only shown when error rates are significant (4xx > 5% or cache < 20%).
+ */
+function _buildTechHealthCard(siteStats) {
+  const status = siteStats?.cfStatusCodes;
+  const cacheHit = siteStats?.cfCacheHitRate;
+  const has4xxIssue = status && status.errorRate4xx > 0.05;
+  const has5xxIssue = status && status.errorRate5xx > 0.005;
+  const hasCacheIssue = typeof cacheHit === 'number' && cacheHit < 0.2;
+  if (!has4xxIssue && !has5xxIssue && !hasCacheIssue) return '';
+
+  const errorPct = status ? Math.round(status.errorRate4xx * 100) : 0;
+  const cachePct = typeof cacheHit === 'number' ? Math.round(cacheHit * 100) : null;
+  const error404 = status?.breakdown?.find?.((b) => b.status === 404)?.count || 0;
+
+  const rows = [];
+  if (has4xxIssue) {
+    rows.push(`<div class="th-row th-row-warn">
+      <span class="th-icon">⚠️</span>
+      <span class="th-label">${t('pulse.techHealth.errorRate4xx', { pct: errorPct })}</span>
+      ${error404 > 0 ? `<span class="th-detail">${t('pulse.techHealth.error404', { count: error404.toLocaleString() })}</span>` : ''}
+    </div>`);
+  }
+  if (has5xxIssue) {
+    const svrPct = Math.round(status.errorRate5xx * 100 * 10) / 10;
+    rows.push(`<div class="th-row th-row-error">
+      <span class="th-icon">🚨</span>
+      <span class="th-label">${t('pulse.techHealth.errorRate5xx', { pct: svrPct })}</span>
+    </div>`);
+  }
+  if (hasCacheIssue) {
+    rows.push(`<div class="th-row th-row-warn">
+      <span class="th-icon">⚡</span>
+      <span class="th-label">${t('pulse.techHealth.cacheHit', { pct: cachePct })}</span>
+      <span class="th-detail">${t('pulse.techHealth.cacheLow')}</span>
+    </div>`);
+  }
+
+  const hook = t('pulse.techHealth.hook', { errorPct, cachePct: cachePct ?? '—' });
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">🔧</span><div class="pdc-info"><span class="pdc-title">${t('pulse.techHealth.heading')}</span><span class="pdc-hook">${esc(hook)}</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
+      <div class="th-rows">${rows.join('')}</div>
+      <p class="section-desc">${t('pulse.techHealth.explanation')}</p>
+    </div>
+  </details>`;
+}
+
+/**
+ * Forecast callout — surfaces aiForecasts predictions in Layer 2.
+ * Filters to high-confidence predictions only (>= 0.35).
+ * Fixes stale "Connect more data sources" copy when sources ARE connected.
+ */
+function _buildForecastCallout(aiForecasts, meta) {
+  if (!aiForecasts) return '';
+  const predictions = (aiForecasts.predictions || []).filter(
+    (p) => p.confidence >= 0.35 && Math.abs(p.changePercent) >= 5
+  );
+  const situation = aiForecasts.situation;
+  const overallOutlook = aiForecasts.overallOutlook;
+  // theOneThing guard: suppress "connect more data sources" when data IS connected
+  const sourceCount = meta?.sourceCount ?? (meta?.gscConnected ? 1 : 0);
+  const rawTheOneThing = aiForecasts.theOneThing || '';
+  const isStaleConnectMessage = rawTheOneThing.toLowerCase().includes('connect more data');
+  const theOneThing = isStaleConnectMessage && sourceCount > 0 ? null : rawTheOneThing || null;
+
+  if (!predictions.length && !theOneThing && !overallOutlook) return '';
+
+  const predRows = predictions
+    .map((p) => {
+      const dir = p.changePercent > 0 ? 'up' : 'down';
+      const arrow = p.changePercent > 0 ? '↑' : '↓';
+      const sign = p.changePercent > 0 ? '+' : '';
+      return `<div class="fc-pred fc-pred-${dir}">
+        <span class="fc-metric">${esc(p.metric)}</span>
+        <span class="fc-change">${arrow} ${sign}${Math.round(p.changePercent)}%${p.displaySuffix || ''}</span>
+        <span class="fc-conf">${Math.round(p.confidence * 100)}% confidence</span>
+      </div>`;
+    })
+    .join('');
+
+  const hook = overallOutlook ? truncate(overallOutlook, 80) : (predictions.length > 0 ? `${predictions.length} signal${predictions.length !== 1 ? 's' : ''} computed` : '');
+
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">📈</span><div class="pdc-info"><span class="pdc-title">${t('pulse.forecast.heading')}</span><span class="pdc-hook">${esc(hook)}</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
+      ${predRows ? `<div class="fc-predictions">${predRows}</div>` : ''}
+      ${theOneThing ? `<div class="fc-one-thing"><span class="fc-one-thing-label">${t('pulse.forecast.theOneThing')}: </span>${esc(theOneThing)}</div>` : ''}
+    </div>
+  </details>`;
+}
+
+/**
+ * Capability scores card — translates the computed TR/SC/ANS/TE/OE scores
+ * into plain-language weakness labels for the top-ranked insight.
+ */
+function _buildCapabilityScoresCard(ranked) {
+  const top = ranked?.[0];
+  const cs = top?.capabilityScores;
+  if (!cs) return '';
+
+  const dims = [
+    { key: 'technicalReliability', label: t('pulse.capScores.technicalReliability'), score: cs.technicalReliability },
+    { key: 'semanticClarity', label: t('pulse.capScores.semanticClarity'), score: cs.semanticClarity },
+    { key: 'answerability', label: t('pulse.capScores.answerability'), score: cs.answerability },
+    { key: 'trustEvidence', label: t('pulse.capScores.trustEvidence'), score: cs.trustEvidence },
+    { key: 'opportunityEconomics', label: t('pulse.capScores.opportunityEconomics'), score: cs.opportunityEconomics },
+  ];
+
+  const rows = dims
+    .filter((d) => typeof d.score === 'number')
+    .map((d) => {
+      const pct = Math.min(100, Math.max(0, Math.round(d.score)));
+      const level = pct < 40 ? 'low' : pct < 70 ? 'medium' : 'high';
+      const levelLabel = t(`pulse.capScores.${level}`);
+      return `<div class="cap-row cap-row-${level}">
+        <span class="cap-label">${esc(d.label)}</span>
+        <div class="cap-bar-track"><div class="cap-bar-fill" style="width:${pct}%"></div></div>
+        <span class="cap-score">${pct}</span>
+        <span class="cap-level-label">${esc(levelLabel)}</span>
+      </div>`;
+    })
+    .join('');
+
+  if (!rows) return '';
+
+  const weakDims = dims.filter((d) => typeof d.score === 'number' && d.score < 40).map((d) => d.label);
+  const hook = weakDims.length > 0 ? `${weakDims.join(', ')} ${weakDims.length === 1 ? 'is' : 'are'} weak` : `Score: ${top.modeWeightedCapabilityScore ?? '—'}/100`;
+
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">📊</span><div class="pdc-info"><span class="pdc-title">${t('pulse.capScores.heading')}</span><span class="pdc-hook">${esc(hook)}</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
+      <div class="cap-rows">${rows}</div>
+    </div>
+  </details>`;
+}
+
+function buildExecutiveSummary(verdict, findings, meta) {
+  const windowLabel = meta?.dateRange || meta?.gscMeta?.dateRange || t('pulse.execSummary.timeWindow');
   return `
   <section class="exec-summary-section">
-    <h3 class="subsection-heading">Executive Summary</h3>
+    <h3 class="subsection-heading">${t('pulse.execSummary.heading')}</h3>
+    <p class="exec-time-window">${t('pulse.execSummary.timeWindowLabel', { window: esc(windowLabel) })}</p>
     <div class="exec-verdict">${verdict}</div>
     ${findings?.length
       ? `
@@ -1370,23 +1574,21 @@ function _buildTrafficSourcesDetail(siteStats) {
  * connected platform. This is the "unified view" differentiator — no
  * competitor shows GSC + GA4 + CF + Vercel/Netlify in one glance.
  *
- * Rendered only when 2+ sources have data.
+ * Rendered with at least a Google Search baseline row.
  */
 function _buildMultiSourceComparison(pk, siteStats) {
   const sources = [];
 
   // GSC (organic search)
-  if (pk.clicks > 0 || pk.impressions > 0) {
-    sources.push({
-      name: 'Google Search',
-      icon: '🔍',
-      metric: 'clicks',
-      value: pk.clicks || 0,
-      label: 'organic clicks',
-      secondary: pk.impressions ? `${pk.impressions.toLocaleString()} impressions` : null,
-      color: 'var(--accent)',
-    });
-  }
+  sources.push({
+    name: 'Google Search',
+    icon: '🔍',
+    metric: 'clicks',
+    value: pk.clicks || 0,
+    label: 'organic clicks',
+    secondary: pk.impressions ? `${pk.impressions.toLocaleString()} impressions` : null,
+    color: 'var(--accent)',
+  });
 
   // Cloudflare
   if (siteStats.cfVisitors > 0) {
@@ -1443,11 +1645,6 @@ function _buildMultiSourceComparison(pk, siteStats) {
       secondary: nl.pageviews ? `${nl.pageviews.toLocaleString()} pageviews` : null,
       color: '#00c7b7',
     });
-  }
-
-  // Only show comparison with 2+ sources
-  if (sources.length < 2) {
-    return '';
   }
 
   // Find the largest value for bar widths

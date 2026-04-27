@@ -176,11 +176,8 @@ export function buildSetupStatusBanner(
         \uD83E\uDDE0 ${escapeHtml(secondaryLabel)}
       </a>
     </div>
-    <button onclick="this.closest('#setup-status-banner').style.display='none';try{sessionStorage.setItem('setup-banner-dismissed','1')}catch(e){}"
+    <button data-action="dismissSetupBanner"
       class="setup-banner-dismiss" title="${escapeHtml(dismissLabel)}" aria-label="${escapeHtml(dismissLabel)}">&times;</button>
-  </div>
-</div>
-<script>try{if(sessionStorage.getItem('setup-banner-dismissed')==='1'){var _b=document.getElementById('setup-status-banner');if(_b)_b.style.display='none';}}catch(e){}</script
   </div>
 </div>`;
 }
@@ -417,12 +414,12 @@ export function buildFirstRunBanner(headline, productName, communicationsConfig 
           </span>
         </div>
       </div>
-      <button onclick="dismissFirstRun()" style="
+      <button data-action="dismissFirstRunBanner" style="
         flex-shrink:0; background:rgba(59,130,246,0.15); border:1px solid #3b82f6;
         color:#93c5fd; padding:0.4rem 0.75rem; border-radius:8px;
         font-size:0.8rem; font-weight:600; cursor:pointer;
         transition:all 0.2s; align-self:center;
-      " onmouseover="this.style.background='rgba(59,130,246,0.25)'" onmouseout="this.style.background='rgba(59,130,246,0.15)'">
+      ">
         ${dismissLabel}
       </button>
     </div>
@@ -434,21 +431,5 @@ export function buildFirstRunBanner(headline, productName, communicationsConfig 
     to { transform:translateY(0); opacity:1; }
   }
 </style>
-<script>
-  function dismissFirstRun() {
-    const banner = document.getElementById('first-run-banner');
-    if (banner) {
-      banner.style.transition = 'opacity 0.3s, transform 0.3s';
-      banner.style.opacity = '0';
-      banner.style.transform = 'translateY(-20px)';
-      setTimeout(() => banner.remove(), 300);
-    }
-    // Persist dismissal server-side
-    fetch('/my/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ firstRunDismissed: true }),
-    }).catch(() => {});
-  }
-</script>`;
+`;
 }

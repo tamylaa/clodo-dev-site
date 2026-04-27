@@ -151,7 +151,8 @@ export function getNavigationCode() {
       }
       // Lazy-load AI data (merged into Deep Dive mode)
       if (!window.__aiDataLoaded) {
-        loadForecasts();
+        // Do not auto-fetch forecasts on tab entry: gated accounts can return 402.
+        // Forecast generation remains user-driven via the explicit AI controls.
         window.loadContentRewrites && window.loadContentRewrites();
         window.__aiDataLoaded = true;
       }
@@ -169,7 +170,7 @@ export function getNavigationCode() {
 
     // Legacy: support direct switchView('ai'/'growth'/'agent') calls from cross-tab navigation
     if (view === 'ai' && !window.__aiDataLoaded) {
-      loadForecasts();
+      // Keep first-enter AI bootstrap lightweight and avoid implicit forecast fetches.
       window.loadContentRewrites && window.loadContentRewrites();
       window.__aiDataLoaded = true;
     }
@@ -348,8 +349,18 @@ export function getNavigationCode() {
   // toggleFullList and filterOpportunities are defined in full-list.mjs
 
   window.exitActionView = function() {
-    document.getElementById('action-flow').style.display = 'none';
-    document.getElementById('action-empty').style.display = '';
+    var actionFlow = document.getElementById('action-flow');
+    var actionEmpty = document.getElementById('action-empty');
+    if (actionFlow) {
+      actionFlow.classList.remove('is-block');
+      actionFlow.classList.add('is-hidden');
+      actionFlow.style.display = 'none';
+    }
+    if (actionEmpty) {
+      actionEmpty.classList.remove('is-hidden');
+      actionEmpty.classList.add('is-block');
+      actionEmpty.style.display = 'block';
+    }
     // Stay on Action tab — don't switch to Pulse
   };
 

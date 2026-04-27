@@ -362,6 +362,32 @@ h3 { font-weight: 500; }
 }
 .view.active { display: block; }
 
+/* ── Lazy-view placeholder (shown while on-demand partial loads) ─── */
+.lazy-view-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  padding: var(--space-xl) var(--view-shell-gutter);
+  animation: fadeIn 0.2s ease;
+}
+.lazy-view-placeholder .empty-state-card {
+  max-width: 480px;
+  width: 100%;
+}
+.lazy-view-placeholder h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 var(--space-sm);
+}
+.lazy-view-placeholder p {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
 .view-shell {
   width: 100%;
   max-width: var(--view-shell-max-width);

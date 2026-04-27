@@ -97,7 +97,6 @@ export function getAPICode() {
         try {
           var current = new URL(window.location.href);
           current.searchParams.set('refresh', '1');
-          current.searchParams.set('_loading', '1');
           current.searchParams.set('_r', String(Date.now()));
           window.location.href = current.toString();
         } catch (_) {

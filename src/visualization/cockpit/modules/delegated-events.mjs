@@ -29,10 +29,29 @@ export function getDelegatedEventsCode() {
     window[fnName].apply(window, finalArgs);
   }
 
+  function _emitActionTelemetry(action, el) {
+    var payload = {
+      action: action || 'unknown',
+      fn: el && el.getAttribute ? el.getAttribute('data-fn') : null,
+      section: el && el.getAttribute ? el.getAttribute('data-section') : null,
+      view: el && el.closest ? (el.closest('[id^="view-"]') && el.closest('[id^="view-"]').id) : null,
+    };
+
+    if (typeof window.trackCockpitAction === 'function') {
+      window.trackCockpitAction(payload);
+      return;
+    }
+    if (typeof window._trackUiAction === 'function') {
+      window._trackUiAction(payload);
+    }
+  }
+
   window.runDataAction = function(action, el, event) {
     if (!action) {
       return;
     }
+
+    _emitActionTelemetry(action, el);
 
     switch (action) {
       case 'callFn': {

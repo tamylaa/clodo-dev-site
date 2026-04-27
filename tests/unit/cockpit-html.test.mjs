@@ -611,7 +611,9 @@ describe('Critical CSS inlining', () => {
   it('should async-load full CSS via media swap technique', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('media="print"')
-    expect(html).toContain("onload=\"this.media='all'\"")
+    expect(html).toContain('id="ck-full-css"')
+    expect(html).toContain("addEventListener('load'")
+    expect(html).toContain("l.media='all'")
   })
 
   it('should include noscript fallback for full CSS', () => {

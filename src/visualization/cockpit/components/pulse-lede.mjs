@@ -41,7 +41,10 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
   const diagnosisText = diagnosis?.diagnosisText || '';
 
   // ── Status badge ──────────────────────────────────────────────
-  const badge = _renderBadge(diagnosis);
+  // In the expanded body the full diagnosisText is rendered directly below the
+  // badge as lede-diagnosis, so the badge-summary (which is just the first
+  // clause of that same text) would be an exact prefix duplicate. Suppress it.
+  const badge = _renderBadge(diagnosis, isInExpandedBody);
 
   // ── Secondary signal ("Also notable:") ────────────────────────
   const secondaryHTML = diagnosis?.secondary
@@ -59,11 +62,15 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
   const potential = periodKPIs?.potential || 0;
 
   // ── Week-in-Review narrative paragraph (template-based) ────────
+  // When rendering inside the expanded narrative-stack body, the secondaryHTML
+  // element immediately above already shows diagnosis.secondary in full. Pass the
+  // flag so the generic-fallback template skips its terse restatement of it.
   const narrative = composeFullNarrative({
     pk: periodKPIs || {},
     diagnosis,
     timeContext,
     sessionState,
+    hasExplicitSecondary: isInExpandedBody && !!diagnosis?.secondary,
   });
 
   // ── When rendered in expanded body context (inside narrative-stack detail),
@@ -77,9 +84,6 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
       <p class="lede-diagnosis lede-diagnosis-expanded">${diagnosisText}</p>
       ${secondaryHTML}
       ${narrative}
-      <div class="lede-context">
-        <span class="lede-numbers">${impressions.toLocaleString()} saw you · ${clicks.toLocaleString()} chose you${potential > 0 ? ` · ${potential.toLocaleString()} untapped` : ''}</span>
-      </div>
       <div class="lede-meta">
         <span class="lede-period" title="All numbers on this page are from this window">${esc(periodLabel)}</span>
         ${dataSources}
@@ -112,10 +116,12 @@ export function renderPulseLede({ diagnosis, timeContext, meta, periodKPIs, sess
 /**
  * Render the severity badge.
  * Three states, always derived from diagnosis.severity.
+ * @param {boolean} [suppressSummary=false] When true, omits the badge-summary
+ *   span to avoid repeating text that already appears in the body below.
  */
-function _renderBadge(diagnosis) {
+function _renderBadge(diagnosis, suppressSummary = false) {
   if (!diagnosis) {
-    return `<div class="lede-badge lede-badge-on-track"><span class="badge-label">On Track</span><span class="badge-summary">Gathering data...</span></div>`;
+    return `<div class="lede-badge lede-badge-on-track"><span class="badge-label">On Track</span>${suppressSummary ? '' : '<span class="badge-summary">Gathering data...</span>'}</div>`;
   }
 
   const { severity, diagnosisText, confidence } = diagnosis;
@@ -128,7 +134,7 @@ function _renderBadge(diagnosis) {
     <div class="lede-badge lede-badge-needs-attention">
       <span class="badge-icon">⚠</span>
       <span class="badge-label">Action Needed</span>
-      <span class="badge-summary">${esc(summary)}</span>
+      ${suppressSummary ? '' : `<span class="badge-summary">${esc(summary)}</span>`}
       ${confidence === 'low' ? '<span class="badge-confidence">Lower confidence</span>' : ''}
     </div>`;
   }
@@ -138,7 +144,7 @@ function _renderBadge(diagnosis) {
     <div class="lede-badge lede-badge-watch-this">
       <span class="badge-icon">👁</span>
       <span class="badge-label">Watch This</span>
-      <span class="badge-summary">${esc(summary)}</span>
+      ${suppressSummary ? '' : `<span class="badge-summary">${esc(summary)}</span>`}
     </div>`;
   }
 
@@ -147,7 +153,7 @@ function _renderBadge(diagnosis) {
   <div class="lede-badge lede-badge-on-track">
     <span class="badge-icon">✓</span>
     <span class="badge-label">On Track</span>
-    <span class="badge-summary">${esc(summary)}</span>
+    ${suppressSummary ? '' : `<span class="badge-summary">${esc(summary)}</span>`}
   </div>`;
 }
 

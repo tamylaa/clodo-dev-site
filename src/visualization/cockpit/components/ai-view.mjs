@@ -4,6 +4,8 @@
 
 import { esc } from '../utils/escaping.mjs';
 import { sectionGate } from '../utils/data-helpers.mjs';
+import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 import { COCKPIT_AI_COPY } from '../../../config/cockpit-ai-copy.mjs';
 import {
   isXrayFlagEnabled,
@@ -32,6 +34,9 @@ const GENERIC_ONE_THING_PATTERNS = [
   /continue monitoring/i,
   /emerging opportunities/i,
   /be ready to act/i,
+  /connect more data source/i,         // stale when sources are already connected
+  /unlock.*specific.*actionable/i,     // "unlock specific, actionable recommendations"
+  /connect.*data.*to unlock/i,         // variant phrasing of the same stale message
 ];
 
 function getActionableOneThing(aiForecasts) {
@@ -641,6 +646,75 @@ function buildSchemaGeneratorSection(contentInsights, contentAudit, aiEngineStat
   </section>`;
 }
 
+/**
+ * Slim live-anomaly signal banner — surfaces the most critical detected anomaly
+ * above the AI briefing so users know if live signals contradict the forecast.
+ * Collapsed by default via <details> to avoid overwhelming users.
+ */
+function _buildAILiveSignalBanner(anomalyResults) {
+  if (!anomalyResults?.anomalies?.length) {
+    return '';
+  }
+  const actionable = anomalyResults.anomalies.filter(
+    (a) => a.severity === 'critical' || a.severity === 'warning'
+  );
+  if (!actionable.length) {
+    return '';
+  }
+  const top = actionable[0];
+  const isDrop =
+    top.type === 'position-drop' || top.type === 'ctr-collapse';
+  const metricLabel = top.type === 'ctr-collapse' ? 'CTR' : top.type === 'traffic-surge' ? 'Traffic' : 'Rankings';
+  const pct = top.magnitude != null ? Math.round(Math.abs(top.magnitude)) : null;
+  const days = 7;
+  const bodyKey = isDrop ? 'ai.anomaly.drop' : 'ai.anomaly.spike';
+  const bodyText = pct != null
+    ? t(bodyKey, { metric: metricLabel, pct, days })
+    : esc(top.title || top.description || '');
+  const severityClass = top.severity === 'critical' ? 'ai-live-signal--critical' : 'ai-live-signal--warning';
+  return `<details class="ai-live-signal ${severityClass}">
+  <summary class="ai-live-signal-summary">
+    <span class="ai-live-signal-icon">${top.severity === 'critical' ? '⚠' : '↕'}</span>
+    <span class="ai-live-signal-label">${t('ai.diagOverride.label')}</span>
+    <span class="ai-live-signal-headline">${esc(truncateAIText(top.title || metricLabel, 80))}</span>
+  </summary>
+  <div class="ai-live-signal-body">
+    <p>${bodyText}</p>
+    <a class="ai-live-signal-link" data-tab-target="explore">${t('ai.anomaly.viewExplore')}</a>
+  </div>
+</details>`;
+}
+
+/**
+ * One-liner staleness note below the AI briefing.
+ * Only shown when data lag exceeds the staleDataWarningDays threshold.
+ */
+function _buildAIStalenessNote(meta, aiResultMeta) {
+  const lagDays = meta?.dataLagDays;
+  if (!lagDays || lagDays <= COCKPIT_UX.staleDataWarningDays) {
+    return '';
+  }
+  // If the forecast was generated recently, the lag is less material — suppress
+  const forecastAge = aiResultMeta?.generatedAt
+    ? Math.floor((Date.now() - new Date(aiResultMeta.generatedAt).getTime()) / 86400000)
+    : lagDays;
+  if (forecastAge <= COCKPIT_UX.staleDataWarningDays) {
+    return '';
+  }
+  return `<div class="ai-staleness-note" role="note">
+  <span class="ai-staleness-text">${t('ai.staleness.strip', { days: lagDays })}</span>
+  <button class="ai-staleness-link" data-action="triggerRefresh">${t('ai.staleness.refresh')}</button>
+</div>`;
+}
+
+/** Inline text truncation for AI banner copy — keeps headlines concise. */
+function truncateAIText(str, max) {
+  if (!str || str.length <= max) {
+    return str || '';
+  }
+  return str.slice(0, max - 1) + '\u2026';
+}
+
 export function buildAIView(d) {
   const {
     aiEngineStatus,
@@ -654,6 +728,9 @@ export function buildAIView(d) {
     contentAudit,
     payloadMeta,
   } = d;
+  const anomalyResults = d.anomalyResults || null;
+  const diagnosis = d.diagnosis || null;
+  const meta = d.meta || null;
   const aiProvenance = getAIProvenanceLabel(payloadMeta, aiForecasts, aiResultMeta);
 
   // ── XRAY-019: resolve feature flags and emit rollout metrics ─────────
@@ -917,9 +994,14 @@ export function buildAIView(d) {
       `$1 ${rewriteReviewDisabledAttr}>`
     );
 
+  const liveSignalBanner = _buildAILiveSignalBanner(anomalyResults);
+  const stalenessNote = _buildAIStalenessNote(meta, aiResultMeta);
+
   return `<!-- ═══════ AI VIEW ═══════ -->
 <main class="view view-ai" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" aria-hidden="true">
   <div class="view-shell">
+
+  ${liveSignalBanner}
 
   <!-- AI Briefing (compact, at very top) -->
   <!-- AI Outlook Skeleton (shown initially, replaced by content) -->
@@ -953,6 +1035,7 @@ export function buildAIView(d) {
   <div id="ai-outlook-container">
     ${buildAIOutlookBriefing(aiForecasts, kpis, siteStats, ranked, aiProvenance, showProvenanceUi)}
   </div>
+  ${stalenessNote}
 
   <!-- ── Step 2: Ask — interact with AI chat ──────────────────────── -->
   <div class="ai-workflow-step" role="presentation">

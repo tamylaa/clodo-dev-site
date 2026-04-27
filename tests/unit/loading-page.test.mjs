@@ -50,10 +50,11 @@ describe('loading-page.mjs', () => {
       expect(html).toContain('checkData');
     });
 
-    it('includes _loading=1 in redirect URL to avoid re-showing interstitial', async () => {
+    it('redirects to clean /my URL without _loading query residue', async () => {
       const resp = serveLoadingPage(workerUrl, siteDomain, siteUrl);
       const html = await resp.text();
-      expect(html).toContain('_loading=1');
+      expect(html).toContain("window.location.href = 'https://visibility.clodo.dev/my' + (siteParam ? '?site=' + siteParam : '')");
+      expect(html).not.toContain('_loading=1');
     });
 
     it('shows actionable recovery actions on error', async () => {

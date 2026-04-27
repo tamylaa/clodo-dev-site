@@ -183,7 +183,7 @@ function _getRelativeTime(timestamp) {
     return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
   }
   if (diffDays === 1) {
-    return 'yesterday';
+    return '1 day ago';
   }
   return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
 }

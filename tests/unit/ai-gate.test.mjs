@@ -74,12 +74,13 @@ function createRequest(path, options = {}) {
   });
 }
 
-function createEnv() {
+function createEnv(overrides = {}) {
   return {
     KV_ANALYTICS: {
       get: vi.fn(async () => null),
       put: vi.fn(async () => { }),
     },
+    ...overrides,
   };
 }
 
@@ -118,6 +119,39 @@ describe('handleAIRequest — Subscription Gating', () => {
     expect(resp.status).toBe(402);
     const body = await resp.json();
     expect(body.error).toContain('credit');
+  });
+
+  it('bypasses subscription and credit checks when FF_TEST_BILLING_BYPASS is true', async () => {
+    mockSubStatus = { active: false, remainingDays: 0 };
+    mockCreditResult = { allowed: false, balance: 0, cost: 1 };
+
+    const { consumeCredits } = await import('../../src/api/payment-handler.mjs');
+    const req = createRequest('/api/ai/chat');
+    const resp = await handleAIRequest(
+      req,
+      createEnv({ FF_TEST_BILLING_BYPASS: 'true' }),
+      null
+    );
+
+    expect(resp.status).toBe(200);
+    expect(consumeCredits).not.toHaveBeenCalled();
+  });
+
+  it('supports scoped bypass using FF_TEST_BILLING_BYPASS_USERS allowlist', async () => {
+    mockSubStatus = { active: false, remainingDays: 0 };
+    mockCreditResult = { allowed: false, balance: 0, cost: 1 };
+
+    const req = createRequest('/api/ai/chat');
+    const resp = await handleAIRequest(
+      req,
+      createEnv({
+        FF_TEST_BILLING_BYPASS: 'true',
+        FF_TEST_BILLING_BYPASS_USERS: 'other@example.com,user@test.com',
+      }),
+      null
+    );
+
+    expect(resp.status).toBe(200);
   });
 });
 

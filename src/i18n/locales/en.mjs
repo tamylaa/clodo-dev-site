@@ -125,7 +125,51 @@ const en = {
   'pulse.seeTopRanked': 'See your top-ranked searches →',
   'pulse.viewOpportunities': 'View all {count} opportunities in Action tab →',
   'pulse.digDeeper': 'Dig deeper',
+  'pulse.execSummary.heading': 'Executive Summary',
+  'pulse.execSummary.timeWindow': '90-day view',
+  'pulse.execSummary.timeWindowLabel': 'Based on: {window}',
+  'pulse.mission.topPageLabel': 'Top page:',
+  // HTTP health + cache triage
+  'pulse.techHealth.heading': 'Technical Health',
+  'pulse.techHealth.hook': '{errorPct}% of requests failing · {cachePct}% cache hit',
+  'pulse.techHealth.errorRate4xx': '{pct}% client errors (4xx)',
+  'pulse.techHealth.error404': '{count} 404 Not Found',
+  'pulse.techHealth.errorRate5xx': '{pct}% server errors (5xx)',
+  'pulse.techHealth.cacheHit': 'Cache hit rate: {pct}%',
+  'pulse.techHealth.cacheLow': 'Cache below 20% — every request hits origin, slowing response and wasting crawl budget.',
+  'pulse.techHealth.explanation': 'High error rates waste crawl budget and signal unreliability to search engines. Fix 404s by adding redirects; fix 5xx by reviewing server logs.',
+  // Forecast callout
+  'pulse.forecast.heading': 'What to Expect Next Week',
+  'pulse.forecast.impressionsTrend': 'Impressions trending {direction}',
+  'pulse.forecast.situation': 'Signal',
+  'pulse.forecast.theOneThing': 'One Thing',
+  'pulse.forecast.lowConfidence': '(low confidence)',
+  // Pages not scanned notice
+  'pulse.unscannedNotice': 'Pages not yet scanned — title/description advice is estimated, not verified.',
+  'pulse.unscannedAction': 'Scan My Pages →',
+  // Keyword trend chip
+  'pulse.keywordTrendChip': '{declining} keywords declining · {improving} improving',
+  // Capability score dimensions
+  'pulse.capScores.heading': 'Why You\'re Underperforming',
+  'pulse.capScores.technicalReliability': 'Technical',
+  'pulse.capScores.semanticClarity': 'Content',
+  'pulse.capScores.answerability': 'Answer-Readiness',
+  'pulse.capScores.trustEvidence': 'Trust',
+  'pulse.capScores.opportunityEconomics': 'Opportunity',
+  'pulse.capScores.low': 'weak',
+  'pulse.capScores.medium': 'moderate',
+  'pulse.capScores.high': 'strong',
   'pulse.periodDays': '{count} days',
+  'pulse.periodReadiness':
+    '{remaining, plural, one {Need # more day to unlock 28-day view} other {Need # more days to unlock 28-day view}}',
+  'pulse.staleDataWarning':
+    'Data is {days} days old — insights may not reflect recent changes.',
+  'pulse.staleDataAction': 'Run refresh now',
+  'pulse.periodCompareTitle': 'This period vs prior period',
+  'pulse.periodCompareThisPeriod': 'This period',
+  'pulse.periodComparePriorPeriod': 'Prior period',
+  'pulse.periodCompareNoBaseline': 'No prior baseline',
+  'pulse.periodCompareNoChange': 'No material change',
 
   // ── Action Center ─────────────────────────────────────────────────
   'action.todaysMission': "Today's Mission",
@@ -155,6 +199,26 @@ const en = {
   'action.back': '← Back',
   'action.quickWins': "⚡ While You're At It",
   'action.quickWinsSubtitle': 'Quick wins you can knock out in under 15 minutes each.',
+  // Keyword opportunity section
+  'action.kwOpp.heading': '🎯 Keyword Opportunities',
+  'action.kwOpp.hook': '{count} keywords with {totalClicks} potential clicks/month you are not capturing yet',
+  'action.kwOpp.seeAllExplore': 'See all in Explore →',
+  'action.kwOpp.potentialClicks': '~{n} clicks/mo',
+  'action.kwOpp.strikeDistance': 'Striking distance',
+  'action.kwOpp.pageOnePush': 'Page 1 push',
+  'action.kwOpp.contentGap': 'Content gap',
+  'action.kwOpp.position': 'pos {n}',
+  'action.kwOpp.impressions': '{n} imp',
+  'action.kwOpp.noData': 'No keyword opportunity data yet — refresh to compute.',
+  // Action view — why-tasks diagnosis context
+  'action.diagContext.label': 'Why these tasks:',
+  // Action view — data staleness strip
+  'action.dataLag.strip': 'Based on data from {days} {days, plural, one {day} other {days}} ago',
+  'action.dataLag.refresh': 'Refresh →',
+  // Action view — indexing gap precondition notice
+  'action.indexingGap.notice': '{unindexed} of your {total} pages aren\'t indexed yet — task improvements on these pages may not register until indexing is fixed',
+  'action.indexingGap.fix': 'See indexing status →',
+  'action.resume': 'Resume →',
   'action.startHereTitle': 'Start here',
   'action.startHereDesc':
     "Take the highest-leverage fix first. Once this is done, the rest of today's queue will make more sense.",
@@ -187,6 +251,8 @@ const en = {
     '{count, plural, one {# task} other {# tasks}} completed this week. Estimated impact: +{low}–{high} clicks over 2–4 weeks.',
   'action.contentBrief': 'Content Brief',
   'action.contentRewrite': 'AI content rewrite',
+  'action.missionTabAutoSwitch': 'Showing full queue because your top priorities are already in progress.',
+  'action.searchTasksPlaceholder': 'Search tasks by title or page…',
 
   // ── Insight Titles & Descriptions ─────────────────────────────────
   // Used by insight builders — keep {placeholders} for interpolation
@@ -319,6 +385,23 @@ const en = {
   'insightCard.linkProspects.why':
     'External links remain one of the strongest ranking signals. These prospects are pages that link to similar content or competitors but not to you — making outreach more likely to succeed.',
 
+  // ── Explore UX refinement ───────────────────────────────────────
+  'explore.header.title': 'Understand Your Audience',
+  'explore.header.subtitle':
+    'Start with trend and keyword intent, then drill into diagnostics when you need to decide what to do next.',
+  'explore.visitorsUnavailable': 'No visitor source connected',
+  'explore.visitorsAction': 'Refresh traffic sources',
+  'explore.keywordFixAction': 'Open action plan',
+  'explore.keywordFixActionTitle': 'Open Action plan for page-1 no-click terms',
+
+  // ── Header status helpers ───────────────────────────────────────
+  'header.aiOfflineHelp':
+    'AI is offline right now. You can continue with rule-based recommendations, then retry AI from the AI tab.',
+  'header.aiOfflineAction': 'Why offline?',
+  'header.nav.overviewHint': 'See current performance and what changed',
+  'header.nav.workHint': 'Execute the highest-impact tasks',
+  'header.nav.deepDiveHint': 'Diagnose trends and root causes',
+
   // ── Insight Severity Labels ───────────────────────────────────────
   'insightCard.severity.critical': 'Critical',
   'insightCard.severity.high': 'High',
@@ -445,6 +528,13 @@ const en = {
   'component.dataDriven': '📊 Data-driven',
   'component.aiAnalysis': '🤖 AI analysis',
   'component.revenueCritical': '💎 Revenue-critical',
+  // Mission card contextual signals
+  'component.mc.unscannedNotice': 'Page not yet scanned — title suggestion is estimated from keywords, not the live page content.',
+  'component.mc.unscannedAction': 'Scan now to verify →',
+  'component.mc.capScores.heading': 'Why this is underperforming',
+  'component.mc.capScores.weakDims': '{dims} {count, plural, one {is} other {are}} weak — this explains the gap.',
+  'component.mc.capScores.allModerate': 'Foundation scores are moderate — refinement will lift results.',
+  'component.mc.capScores.strong': 'Foundation scores are strong — competitive factors are the main barrier.',
 
   // ── Explore Row Extras ────────────────────────────────────────────
   'explore.impactBadge': '~+{clicks} clicks',
@@ -452,6 +542,19 @@ const en = {
 
   // ── Explore Tab ───────────────────────────────────────────────────
   'explore.trafficTrend': 'Traffic Trend',
+  // HTTP health strip inside Traffic Trend
+  'explore.httpHealth.strip': '{errorPct}% of requests are errors — some of your visitors hit dead ends',
+  'explore.httpHealth.errors': '{errorPct}% error rate · {count} 404s draining crawl budget',
+  'explore.httpHealth.cache': 'Cache hit rate: {cachePct}% — all requests hitting origin, slowing load time',
+  'explore.httpHealth.fix': 'Fix in Action →',
+  // Explore: indexing coverage notice (near stats bar)
+  'explore.indexCoverage.notice': '{unindexed} of {total} pages not yet indexed — traffic data only covers the {indexed} indexed pages',
+  'explore.indexCoverage.fix': 'Fix indexing →',
+  // Explore: site health summary strip
+  'explore.siteHealth.strip': 'Site health {score}/100 — {statusLine}',
+  // Geographic reach stats
+  'explore.geo.globalCTR': 'avg. CTR {pct}% across all countries',
+  'explore.geo.lowCTRCountry': '{country}: {impressions} impressions, {clicks} {clicks, plural, one {click} other {clicks}} — CTR far below average',
   'explore.topQueries': 'Top Keywords',
   'explore.topPages': 'Top Pages',
   'explore.geoReach': 'Geographic Reach',
@@ -536,6 +639,15 @@ const en = {
   'ai.poweredBy': 'Powered by AI',
   'ai.generating': 'Generating…',
   'ai.fallbackMode': 'Limited mode — using rule-based analysis',
+  // AI: live anomaly signal banner
+  'ai.anomaly.drop': '{metric} dropped {pct}% in {days, plural, one {# day} other {# days}} — this may override the forecast below',
+  'ai.anomaly.spike': '{metric} spiked {pct}% in {days, plural, one {# day} other {# days}}',
+  'ai.anomaly.viewExplore': 'See trend in Explore →',
+  // AI: stale analysis strip
+  'ai.staleness.strip': 'Forecast uses {days, plural, one {#-day} other {#-day}}-old data — live signals may differ',
+  'ai.staleness.refresh': 'Refresh →',
+  // AI: live diagnosis override inline label
+  'ai.diagOverride.label': 'Live signal:',
 
   // ── Billing ───────────────────────────────────────────────────────
   'billing.currentPlan': 'Current Plan',
@@ -553,6 +665,15 @@ const en = {
   'billing.postpaid': 'Postpaid (usage-based)',
   'billing.topUp': 'Top Up',
   'billing.addOn': 'Add-on',
+
+  // ── Growth Tab ─────────────────────────────────────────────────────
+  'growth.capContext.heading': 'Foundation Scores',
+  'growth.capContext.weakDims': '{dims} {count, plural, one {is} other {are}} weak — paths that depend on these carry lower confidence until fixed',
+  'growth.capContext.allStrong': 'Foundation scores are solid — growth plan paths should be high confidence',
+  'growth.capContext.fixAction': 'Fix weak dimensions in Action →',
+  // Growth: data-lag confidence strip
+  'growth.dataLag.strip': 'Projections use data from {days} {days, plural, one {day} other {days}} ago — confidence may be reduced',
+  'growth.dataLag.refresh': 'Refresh →',
 
   // ── Plan Labels ───────────────────────────────────────────────────
   'billing.plan.trial': 'Trial',
@@ -751,7 +872,6 @@ const en = {
   'action.nextPriorityReady': '💡 Next priority ready: "{title}"',
   'action.noSimilarPages': 'No similar pages found',
   'action.startingSimilar': 'Starting next similar task…',
-  'action.resume': 'Resume →',
 
   // ── Auth Gate Page — Landing Copy ─────────────────────────────────
   'auth.gate.heroLabel': 'For site owners who do their own SEO',

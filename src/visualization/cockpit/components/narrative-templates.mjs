@@ -250,8 +250,9 @@ const NARRATIVE_TEMPLATES = [
         sentences.push('Things are moving in the right direction.');
       }
 
-      // Secondary signal
-      if (diagnosis?.secondary?.causeLabel) {
+      // Secondary signal — skip when the caller already renders diagnosis.secondary
+      // explicitly (e.g. pulse-lede expanded body shows secondaryHTML above the narrative).
+      if (!ctx.hasExplicitSecondary && diagnosis?.secondary?.causeLabel) {
         const sec = diagnosis.secondary;
         const firstClause = sec.diagnosisText?.split('.')[0] || '';
         sentences.push(`Also worth noting: ${sec.causeLabel} — ${_lowerFirst(firstClause)}.`);

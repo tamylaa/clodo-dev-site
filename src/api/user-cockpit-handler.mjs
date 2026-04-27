@@ -67,6 +67,10 @@ import { extractRecommendations, hasListLikeRecommendations } from '../materiali
 import { COCKPIT_AI_COPY } from '../config/cockpit-ai-copy.mjs';
 import { interpolate } from '../i18n/i18n.mjs';
 import { PAYLOAD_SCHEMA_VERSION } from '../visualization/cockpit/utils/payload-contracts.mjs';
+import {
+  isBillingBypassEnabledForUser,
+  buildBypassSubscriptionStatus,
+} from '../config/testing-flags.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
@@ -1715,7 +1719,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       cockpitCommunications
     );
 
-    const subStatus = await checkSubscriptionStatus(env, userEmail);
+    const billingBypassEnabled = isBillingBypassEnabledForUser(env, userEmail);
+    const rawSubStatus = await checkSubscriptionStatus(env, userEmail);
+    const subStatus = billingBypassEnabled
+      ? buildBypassSubscriptionStatus(rawSubStatus)
+      : rawSubStatus;
     const creditBadge = buildCreditBadge(workerUrl, siteUrl, subStatus);
     const supportFooter = buildSupportFooter(workerUrl, siteUrl, brand);
     const upgradeNudge = buildUpgradeNudge(workerUrl, siteUrl, subStatus);
@@ -1777,9 +1785,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         connectionMethod: env.AI_ENGINE ? 'service-binding' : 'http',
         capabilities: productCapabilities, // Show full product capabilities
         providers: capabilities?.providers || {},
-        userHasAccess: isAvailable, // Actual access based on credits/subscription
+        userHasAccess: billingBypassEnabled ? true : isAvailable, // Actual access based on credits/subscription
         analysisCompleted: aiAnalysisCompleted, // Track onboarding state
-        showUpgradePrompt: aiAnalysisCompleted && !isAvailable, // Show upgrade after completion
+        showUpgradePrompt: billingBypassEnabled
+          ? false
+          : aiAnalysisCompleted && !isAvailable, // Show upgrade after completion
       };
     } catch {
       // Fallback: show capabilities even if AI engine check fails

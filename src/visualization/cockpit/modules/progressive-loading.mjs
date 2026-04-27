@@ -9,6 +9,20 @@ export function getProgressiveLoadingCode() {
   // PROGRESSIVE LOADING — Prioritized content loading
   // ══════════════════════════════════════════════════════════════
 
+  function showElement(el) {
+    if (!el) return;
+    el.classList.remove('is-hidden');
+    el.classList.add('is-block');
+    el.style.removeProperty('display');
+  }
+
+  function hideElement(el) {
+    if (!el) return;
+    el.classList.remove('is-block');
+    el.classList.add('is-hidden');
+    el.style.removeProperty('display');
+  }
+
   // Priority 2: Load within 1 second (show skeleton while loading)
   function loadPriority2Content() {
     // Load priority card content
@@ -16,8 +30,8 @@ export function getProgressiveLoadingCode() {
       const skeleton = document.getElementById('priority-card-skeleton');
       const content = document.getElementById('priority-cards-container');
       if (skeleton && content) {
-        skeleton.style.display = 'none';
-        content.style.display = 'block';
+        hideElement(skeleton);
+        showElement(content);
       }
     }, 100);
 
@@ -26,8 +40,8 @@ export function getProgressiveLoadingCode() {
       const skeleton = document.getElementById('ai-outlook-skeleton');
       const content = document.getElementById('ai-outlook-container');
       if (skeleton && content) {
-        skeleton.style.display = 'none';
-        content.style.display = 'block';
+        hideElement(skeleton);
+        showElement(content);
       }
     }, 200);
   }
@@ -41,12 +55,24 @@ export function getProgressiveLoadingCode() {
       var skeleton = document.getElementById('mini-trend-skeleton');
       var content = document.getElementById('mini-trend-container');
       if (skeleton && content) {
-        skeleton.style.display = 'none';
-        content.style.display = 'block';
+        hideElement(skeleton);
+        showElement(content);
         // Render SVG after container is visible
         requestAnimationFrame(function() {
-          if (window.renderMiniTrendChart) {
-            window.renderMiniTrendChart();
+          try {
+            if (window.renderMiniTrendChart) {
+              window.renderMiniTrendChart();
+              return;
+            }
+            var chartEl = document.getElementById('mini-trend-chart');
+            if (chartEl && !chartEl.innerHTML.trim()) {
+              chartEl.innerHTML = '<div class="chart-empty-state"><div><div class="chart-empty-icon">📊</div><div>Traffic trend is still preparing.<br><span class="chart-empty-hint">Try refresh in a moment.</span></div></div></div>';
+            }
+          } catch (_err) {
+            var fallbackChartEl = document.getElementById('mini-trend-chart');
+            if (fallbackChartEl && !fallbackChartEl.innerHTML.trim()) {
+              fallbackChartEl.innerHTML = '<div class="chart-empty-state"><div><div class="chart-empty-icon">📊</div><div>Traffic trend is still preparing.<br><span class="chart-empty-hint">Try refresh in a moment.</span></div></div></div>';
+            }
           }
         });
       }
@@ -74,16 +100,16 @@ export function getProgressiveLoadingCode() {
             const trafficSkeleton = document.getElementById('explore-traffic-trend-skeleton');
             const trafficContent = document.getElementById('explore-traffic-trend-content');
             if (trafficSkeleton && trafficContent) {
-              trafficSkeleton.style.display = 'none';
-              trafficContent.style.display = 'block';
+              hideElement(trafficSkeleton);
+              showElement(trafficContent);
             }
 
             // Load keyword opportunity map
             const keywordSkeleton = document.getElementById('keyword-opportunity-skeleton');
             const keywordContent = document.getElementById('keyword-opportunity-content');
             if (keywordSkeleton && keywordContent) {
-              keywordSkeleton.style.display = 'none';
-              keywordContent.style.display = 'block';
+              hideElement(keywordSkeleton);
+              showElement(keywordContent);
             }
 
             // Trigger chart rendering if explore charts are enabled
@@ -123,8 +149,8 @@ export function getProgressiveLoadingCode() {
                 const placeholder = document.getElementById('content-briefs-placeholder');
                 const content = document.getElementById('content-briefs-content');
                 if (placeholder && content) {
-                  placeholder.style.display = 'none';
-                  content.style.display = 'block';
+                  hideElement(placeholder);
+                  showElement(content);
                 }
               }, 100);
               observer.unobserve(target);
@@ -145,8 +171,8 @@ export function getProgressiveLoadingCode() {
             const placeholder = document.getElementById('content-briefs-placeholder');
             const content = document.getElementById('content-briefs-content');
             if (placeholder && content) {
-              placeholder.style.display = 'none';
-              content.style.display = 'block';
+              hideElement(placeholder);
+              showElement(content);
             }
           }
         });

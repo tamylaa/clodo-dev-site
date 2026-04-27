@@ -41,10 +41,10 @@ describe('renderFreshnessIndicator', () => {
     expect(html).not.toContain('freshness-stale')
   })
 
-  it('renders "yesterday" for 1-day-old timestamp', () => {
+  test('renders "1 day ago" for 1-day-old timestamp', () => {
     const oneDayAgo = new Date(Date.now() - 25 * 3600000).toISOString()
     const html = renderFreshnessIndicator({ timestamp: oneDayAgo })
-    expect(html).toContain('yesterday')
+    expect(html).toContain('1 day ago')
   })
 
   it('renders N days ago for multi-day timestamps', () => {

@@ -1041,7 +1041,10 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         const { createActionContractEngine } = await import('../ai/action-contract.mjs');
         const contractEngine = createActionContractEngine(tenant.env);
         const scope = tenant.siteId || 'default-site';
-        const kv = tenant.env?.KV_ANALYTICS || env.KV_ANALYTICS;
+        const kv = tenant.env?.KV_ANALYTICS;
+        if (!kv) {
+          throw new Error('KV_ANALYTICS binding unavailable for agent queue measurement');
+        }
         const inFlight = await listInFlight(kv, scope);
         let measured = 0;
 

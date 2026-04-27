@@ -164,7 +164,35 @@ test.describe('White-label surfaces', () => {
             supportPortalUrl: 'https://support.clientbrand.com',
         });
 
-        await page.setContent(`<!DOCTYPE html><html><body>${banner}${firstRun}${footer}</body></html>`, {
+        const runtimeHarness = `<script>
+window.dismissSetupBanner = function() {
+    var banner = document.getElementById('setup-status-banner');
+    if (banner) {
+        banner.style.display = 'none';
+    }
+    try { sessionStorage.setItem('setup-banner-dismissed', '1'); } catch (e) {}
+};
+window.dismissFirstRunBanner = function() {
+    var banner = document.getElementById('first-run-banner');
+    if (banner) {
+        banner.style.display = 'none';
+    }
+};
+document.addEventListener('click', function(event) {
+    var el = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+    if (!el) return;
+    var action = el.getAttribute('data-action');
+    if (action === 'dismissSetupBanner' && typeof window.dismissSetupBanner === 'function') {
+        window.dismissSetupBanner();
+        return;
+    }
+    if (action === 'dismissFirstRunBanner' && typeof window.dismissFirstRunBanner === 'function') {
+        window.dismissFirstRunBanner();
+    }
+});
+</script>`;
+
+        await page.setContent(`<!DOCTYPE html><html><body>${runtimeHarness}${banner}${firstRun}${footer}</body></html>`, {
             waitUntil: 'domcontentloaded',
         });
 

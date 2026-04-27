@@ -3,6 +3,7 @@
  */
 
 import { esc } from '../utils/escaping.mjs';
+import { t } from '../../../i18n/index.mjs';
 import { NAV_ITEMS } from '../../../config/page-nav.mjs';
 
 export function buildHeader(meta, aiEngineStatus, authContext) {
@@ -85,6 +86,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   return `<!-- ═══════ TOP BAR ═══════ -->
 <header class="topbar" role="banner">
+  <h1 class="sr-only">${esc(meta.productName || 'Visibility Engine')} dashboard for ${esc(meta.siteDomain || 'your site')}</h1>
   <div class="topbar-inner">
     <div class="topbar-left">
       <span class="logo" aria-hidden="true">◉</span>
@@ -92,16 +94,16 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
     </div>
     <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
-      <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse">
+      <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse" title="${esc(t('header.nav.overviewHint'))}" aria-label="Overview · ${esc(t('header.nav.overviewHint'))}">
         <span class="nav-icon" aria-hidden="true">◎</span> 
         <span class="nav-label">Overview</span>
       </button>
-      <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action">
+      <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action" title="${esc(t('header.nav.workHint'))}" aria-label="Work · ${esc(t('header.nav.workHint'))}">
         <span class="nav-icon" aria-hidden="true">▶</span> 
         <span class="nav-label">Work</span>
         <span class="nav-notification-dot is-hidden" id="action-notification-dot"></span>
       </button>
-      <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore">
+      <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore" title="${esc(t('header.nav.deepDiveHint'))}" aria-label="Deep Dive · ${esc(t('header.nav.deepDiveHint'))}">
         <span class="nav-icon" aria-hidden="true">◈</span> 
         <span class="nav-label">Deep Dive</span>
       </button>
@@ -114,7 +116,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       ? '<span class="ai-status-dot ai-online" title="AI Engine connected via ' +
       esc(aiEngineStatus.connectionMethod || 'http') +
       '" role="status">⬡ AI</span>'
-      : '<span class="ai-status-dot ai-offline" title="AI Engine offline" role="status">⬡ AI</span>'
+      : '<button class="ai-status-dot ai-offline ai-status-btn" data-action="callFn" data-fn="showAiStatusHelp" data-arg1="' + esc(t('header.aiOfflineHelp')) + '" title="' + esc(t('header.aiOfflineAction')) + '" aria-label="' + esc(t('header.aiOfflineAction')) + '">⬡ AI</button>'
     }
       ${ownerButtons}
       <button class="icon-btn" data-action="toggleCockpitTheme" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>

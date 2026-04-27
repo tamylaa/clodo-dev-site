@@ -127,7 +127,112 @@ export function getExploreChartsCode() {
     });
   }
 
+  function showKeywordTablePage(table, pageNum) {
+    if (!table) {
+      return;
+    }
+
+    var rows = table.querySelectorAll('tbody tr');
+    var rowsPerPage = parseInt(table.dataset.rowsPerPage, 10) || rows.length || 1;
+    var totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+    var safePage = Math.max(1, Math.min(pageNum, totalPages));
+
+    table.dataset.currentPage = String(safePage);
+    rows.forEach(function(row) {
+      var page = parseInt(row.dataset.page, 10) || 1;
+      row.style.display = page === safePage ? '' : 'none';
+    });
+
+    var container = table.closest('.kw-table-container');
+    var pageInfo = container ? container.querySelector('.kw-current-page') : null;
+    var prevBtn = container ? container.querySelector('.kw-page-prev') : null;
+    var nextBtn = container ? container.querySelector('.kw-page-next') : null;
+
+    if (pageInfo) {
+      pageInfo.textContent = String(safePage);
+    }
+    if (prevBtn) {
+      prevBtn.disabled = safePage === 1;
+    }
+    if (nextBtn) {
+      nextBtn.disabled = safePage === totalPages;
+    }
+  }
+
+  window.initializeKeywordTrendTables = function(root) {
+    var targetRoot = root || document;
+    targetRoot.querySelectorAll('.kw-ranking-table').forEach(function(table) {
+      if (!table.dataset.currentPage) {
+        table.dataset.currentPage = '1';
+      }
+      showKeywordTablePage(table, parseInt(table.dataset.currentPage, 10) || 1);
+    });
+  };
+
+  function bindKeywordTrendListeners() {
+    if (window.__cockpitKeywordTableListenersBound) {
+      return;
+    }
+    window.__cockpitKeywordTableListenersBound = true;
+
+    document.addEventListener('click', function(event) {
+      var filterBtn = event.target.closest('.kw-filter-btn');
+      if (filterBtn) {
+        var filterId = filterBtn.dataset.filter;
+        var body = filterBtn.closest('.ec-body') || document;
+
+        body.querySelectorAll('.kw-filter-btn').forEach(function(tab) {
+          tab.classList.remove('active');
+        });
+        filterBtn.classList.add('active');
+
+        body.querySelectorAll('.kw-table-wrapper').forEach(function(wrapper) {
+          wrapper.classList.remove('is-block');
+          wrapper.classList.add('is-hidden');
+          wrapper.style.display = 'none';
+        });
+
+        var target = body.querySelector('#kw-table-' + filterId);
+        if (target) {
+          target.classList.remove('is-hidden');
+          target.classList.add('is-block');
+          target.style.display = 'block';
+          var table = target.querySelector('.kw-ranking-table');
+          if (table) {
+            table.dataset.currentPage = '1';
+            showKeywordTablePage(table, 1);
+          }
+        }
+        return;
+      }
+
+      var prevBtn = event.target.closest('.kw-page-prev');
+      if (prevBtn) {
+        var prevContainer = prevBtn.closest('.kw-table-container');
+        var prevTable = prevContainer ? prevContainer.querySelector('.kw-ranking-table') : null;
+        if (prevTable) {
+          var prevPage = parseInt(prevTable.dataset.currentPage, 10) || 1;
+          showKeywordTablePage(prevTable, prevPage - 1);
+        }
+        return;
+      }
+
+      var nextBtn = event.target.closest('.kw-page-next');
+      if (nextBtn) {
+        var nextContainer = nextBtn.closest('.kw-table-container');
+        var nextTable = nextContainer ? nextContainer.querySelector('.kw-ranking-table') : null;
+        if (nextTable) {
+          var nextPage = parseInt(nextTable.dataset.currentPage, 10) || 1;
+          showKeywordTablePage(nextTable, nextPage + 1);
+        }
+      }
+    });
+  }
+
   function renderExploreCharts() {
+    bindKeywordTrendListeners();
+    window.initializeKeywordTrendTables(document);
+
     // Hide skeletons and show content containers for explore charts
     var exploreTrendSkeleton = document.getElementById('explore-traffic-trend-skeleton');
     var exploreTrendContent = document.getElementById('explore-traffic-trend-content');

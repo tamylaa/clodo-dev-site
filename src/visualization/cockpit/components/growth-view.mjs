@@ -14,6 +14,8 @@
  */
 
 import { esc } from '../utils/escaping.mjs';
+import { t } from '../../../i18n/index.mjs';
+import { COCKPIT_UX } from '../../../config/cockpit-ux-constants.mjs';
 
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
@@ -224,9 +226,66 @@ function buildDataWarning(warning) {
 // ── Main view builder ─────────────────────────────────────────────────────────
 
 /**
+ * Capability context banner — shows the site's foundation score dimensions
+ * so users understand why some growth paths carry lower confidence.
+ * Rendered from ranked[0].capabilityScores which is always present if the
+ * analysis engine has run.  Gracefully absent if no ranked data.
+ */
+function _buildCapContextBanner(ranked) {
+  const cs = ranked?.[0]?.capabilityScores;
+  if (!cs) return '';
+
+  const dims = [
+    { key: 'technicalReliability', label: t('pulse.capScores.technicalReliability'), score: cs.technicalReliability },
+    { key: 'semanticClarity', label: t('pulse.capScores.semanticClarity'), score: cs.semanticClarity },
+    { key: 'answerability', label: t('pulse.capScores.answerability'), score: cs.answerability },
+    { key: 'trustEvidence', label: t('pulse.capScores.trustEvidence'), score: cs.trustEvidence },
+    { key: 'opportunityEconomics', label: t('pulse.capScores.opportunityEconomics'), score: cs.opportunityEconomics },
+  ].filter((d) => typeof d.score === 'number');
+  if (!dims.length) return '';
+
+  const weakDims = dims.filter((d) => d.score < COCKPIT_UX.capScoreWeakThreshold);
+  const allStrong = dims.every((d) => d.score >= COCKPIT_UX.capScoreStrongThreshold);
+
+  const summary = allStrong
+    ? t('growth.capContext.allStrong')
+    : weakDims.length > 0
+      ? t('growth.capContext.weakDims', { dims: weakDims.map((d) => d.label).join(', '), count: weakDims.length })
+      : t('pulse.capScores.medium');
+
+  const pills = dims.map((d) => {
+    const pct = Math.min(100, Math.max(0, Math.round(d.score)));
+    const level = pct < COCKPIT_UX.capScoreWeakThreshold ? 'low' : pct < COCKPIT_UX.capScoreStrongThreshold ? 'medium' : 'high';
+    return `<span class="gr-cap-pill gr-cap-pill-${level}" title="${esc(d.label)}: ${pct}/100">${esc(d.label)} <span class="gr-cap-pill-val">${pct}</span></span>`;
+  }).join('');
+
+  return `<div class="gr-cap-context">
+    <div class="gr-cap-context-header">
+      <span class="gr-cap-icon">📊</span>
+      <strong>${t('growth.capContext.heading')}</strong>
+    </div>
+    <div class="gr-cap-pills">${pills}</div>
+    <p class="gr-cap-summary">${esc(summary)}</p>
+    ${weakDims.length > 0 ? `<a href="#" class="gr-cap-fix-link" data-action="callFn" data-fn="switchView" data-arg1="action" data-prevent-default="true">${t('growth.capContext.fixAction')}</a>` : ''}
+  </div>`;
+}
+
+/**
  * @param {object} d — cockpit data object (same shape as other view builders)
  */
 export function buildGrowthView(d) {
+  const capContextBanner = _buildCapContextBanner(d.ranked);
+  const meta = d.meta || null;
+  const dataLagWarning = (() => {
+    const days = meta?.dataLagDays;
+    if (!days || days <= COCKPIT_UX.staleDataWarningDays) {
+      return '';
+    }
+    return `<div class="gr-data-lag-strip" role="status">
+  <span class="gr-dls-text">${t('growth.dataLag.strip', { days })}</span>
+  <button class="gr-dls-link" data-action="triggerRefresh">${t('growth.dataLag.refresh')}</button>
+</div>`;
+  })();
   // growthPlan is fetched client-side on tab activation; initial SSR renders the shell with a loading state
   return `<!-- ═══════ GROWTH VIEW ═══════ -->
 <main class="view view-growth" id="view-growth" role="tabpanel" aria-labelledby="tab-growth" aria-hidden="true">
@@ -246,6 +305,8 @@ export function buildGrowthView(d) {
   </div>
 
   <div id="gr-plan-container">
+    ${capContextBanner}
+    ${dataLagWarning}
     <div class="gr-loading-state" id="gr-loading">
       <div class="gr-spinner"></div>
       <p>Loading growth plan…</p>

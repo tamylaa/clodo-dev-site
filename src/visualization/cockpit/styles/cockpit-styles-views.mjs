@@ -1136,6 +1136,152 @@ export function getViewsCSS() {
 }
 .action-context-box strong { color: var(--text-primary); }
 
+/* ── Action context strips ─────────────────────────────────── */
+.action-context-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  font-size: var(--text-sm);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-sm);
+  line-height: 1.4;
+}
+.action-context-strip--diag {
+  background: var(--accent-bg);
+  border-left: 3px solid var(--accent);
+  color: var(--text-secondary);
+}
+.action-context-strip--lag {
+  background: rgba(255, 177, 66, .10);
+  border-left: 3px solid rgba(255, 177, 66, .5);
+  color: #b87a00;
+}
+.action-context-strip--indexing {
+  background: rgba(239, 68, 68, .08);
+  border-left: 3px solid rgba(239, 68, 68, .4);
+  color: var(--sev-critical, #ef4444);
+}
+.acs-label {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.acs-text { flex: 1; color: inherit; }
+.acs-link {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.acs-link:hover { text-decoration: underline; }
+
+/* ── Explore indexing coverage notice ───────────────────────── */
+.explore-index-coverage-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  background: rgba(239, 68, 68, .07);
+  border-left: 3px solid rgba(239, 68, 68, .35);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-md);
+  line-height: 1.4;
+}
+.explore-icn-text { flex: 1; }
+.explore-icn-link {
+  font-size: var(--text-xs);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.explore-icn-link:hover { text-decoration: underline; }
+
+/* ── AI live signal banner ──────────────────────────────────── */
+.ai-live-signal {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  margin-bottom: var(--space-md);
+  font-size: var(--text-sm);
+  overflow: hidden;
+}
+.ai-live-signal--critical {
+  border-color: rgba(239, 68, 68, .4);
+  background: rgba(239, 68, 68, .06);
+}
+.ai-live-signal--warning {
+  border-color: rgba(255, 177, 66, .4);
+  background: rgba(255, 177, 66, .07);
+}
+.ai-live-signal-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.ai-live-signal-summary::-webkit-details-marker { display: none; }
+.ai-live-signal-icon { font-size: 0.85rem; flex-shrink: 0; }
+.ai-live-signal-label {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ai-live-signal-headline {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-live-signal-body {
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--border);
+}
+.ai-live-signal-body p { margin: 0 0 var(--space-xs); color: var(--text-secondary); }
+.ai-live-signal-link {
+  font-size: var(--text-xs);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.ai-live-signal-link:hover { text-decoration: underline; }
+
+/* ── AI staleness note ──────────────────────────────────────── */
+.ai-staleness-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin-top: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.ai-staleness-text { flex: 1; }
+.ai-staleness-link {
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  padding: 0;
+  white-space: nowrap;
+}
+.ai-staleness-link:hover { text-decoration: underline; }
+
 /* Sparklines */
 .sparkline-grid {
   display: grid;

@@ -211,6 +211,7 @@ export function renderNarrativeStack({
     weekState = {},
     nextAction = null,
     freshness = null,
+    extraPills = '',
     defaultExpanded = DEFAULT_EXPANDED,
 } = {}) {
     const severity = diagnosis?.severity || 'on_track';
@@ -259,6 +260,7 @@ export function renderNarrativeStack({
           ${streakPill}
           ${freshnessChip}
           ${nextActionPill}
+          ${extraPills}
         </div>
       </div>
       <button
