@@ -723,7 +723,7 @@ export function getActionsModule() {
       '</div>' +
       '<div class="completion-actions">' +
         '<button class="btn btn-primary completion-continue-btn" data-action="callFnWithEl" data-fn="closeCompletionModal">' + ACTION_STRINGS.continueBtn + '</button>' +
-        '<button class="btn btn-secondary completion-share-btn" data-action="callFn" data-fn="shareTask" data-arg1="' + window.escH(currentPriority ? currentPriority.id : '') + '" data-arg2="json">📤 ' + SHARE_STRINGS.shareOutcome + '</button>' +
+        '<button class="btn btn-secondary completion-share-btn" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="' + window.escH(currentPriority ? currentPriority.id : '') + '" data-arg2="json">📤 ' + SHARE_STRINGS.shareOutcome + '</button>' +
       '</div>' +
     '</div>';
     document.body.appendChild(modal);

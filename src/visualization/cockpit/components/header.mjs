@@ -15,8 +15,8 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
 
   // Auth-aware button: "Log Out" for authenticated users, "Sign Up" for visitors
   const authButton = isAuthenticated
-    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn mysite-btn-primary" title="Log out" aria-label="Log Out"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
-    : `<a href="/my" class="icon-btn mysite-btn mysite-btn-primary" title="Connect your Google Search Console" aria-label="Sign Up"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
+    ? `<a href="${esc(authContext.logoutUrl || '/my/logout')}" class="icon-btn mysite-btn mysite-btn-primary" title="Log out" aria-label="Log Out" data-crawl-safe="false"><span class="btn-icon">↪</span><span class="btn-label">Log Out</span></a>`
+    : `<a href="/my" class="icon-btn mysite-btn mysite-btn-primary" title="Connect your Google Search Console" aria-label="Sign Up" data-crawl-safe="false"><span class="btn-icon">⊕</span><span class="btn-label">Sign Up</span></a>`;
 
   const settingsPath = isAuthenticated ? NAV_ITEMS.settings.path : '/my';
   const sharesPath = isAuthenticated ? NAV_ITEMS.shares.path : '/my';
@@ -71,16 +71,16 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
   const ownerButtons = isShared
     ? ''
     : `
-    <button class="icon-btn" id="refresh-btn" data-action="triggerRefresh" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
+    <button class="icon-btn" id="refresh-btn" data-action="triggerRefresh" data-crawl-safe="false" title="Pull fresh data & re-analyze" aria-label="Refresh data"><span class="btn-icon">⟳</span><span class="btn-label">Refresh</span></button>
     <div class="topbar-overflow">
-      <button class="icon-btn" data-action="toggleOverflowMenu" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
+      <button class="icon-btn" data-action="toggleOverflowMenu" data-crawl-safe="false" title="More actions" aria-label="More actions" aria-haspopup="true"><span class="btn-icon">\u22EF</span></button>
       <div class="overflow-menu is-hidden" id="overflow-menu">
-        <a href="${settingsPath}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${settingsPath}">${settingsLabel}</a>
-        <a href="${sharesPath}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${sharesPath}">${sharesLabel}</a>
-        <a href="${NAV_ITEMS.refer.path}" class="overflow-item" data-nav-target="refer" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.refer.path}">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
-        <a href="${billingPath}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${billingPath}">${billingLabel}</a>
-        <button class="overflow-item" data-action="triggerContentCrawl" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl">🔍 Scan Pages</button>
-        <button class="overflow-item" data-action="openExportMenu" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu">↗ Export / Share</button>
+        <a href="${settingsPath}" class="overflow-item" data-nav-target="settings" data-nav-source="overflow" data-nav-destination="${settingsPath}" data-crawl-safe="false">${settingsLabel}</a>
+        <a href="${sharesPath}" class="overflow-item" data-nav-target="shares" data-nav-source="overflow" data-nav-destination="${sharesPath}" data-crawl-safe="false">${sharesLabel}</a>
+        <a href="${NAV_ITEMS.refer.path}" class="overflow-item" data-nav-target="refer" data-nav-source="overflow" data-nav-destination="${NAV_ITEMS.refer.path}" data-crawl-safe="false">${NAV_ITEMS.refer.icon} Refer &amp; Earn</a>
+        <a href="${billingPath}" class="overflow-item" data-nav-target="billing" data-nav-source="overflow" data-nav-destination="${billingPath}" data-crawl-safe="false">${billingLabel}</a>
+        <button class="overflow-item" data-action="triggerContentCrawl" data-nav-target="scan-pages" data-nav-source="overflow" data-nav-destination="triggerContentCrawl" data-crawl-safe="false">🔍 Scan Pages</button>
+        <button class="overflow-item" data-action="openExportMenu" data-nav-target="export-share" data-nav-source="overflow" data-nav-destination="openExportMenu" data-crawl-safe="false">↗ Export / Share</button>
       </div>
     </div>`;
 
@@ -119,7 +119,7 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       : '<button class="ai-status-dot ai-offline ai-status-btn" data-action="callFn" data-fn="showAiStatusHelp" data-arg1="' + esc(t('header.aiOfflineHelp')) + '" title="' + esc(t('header.aiOfflineAction')) + '" aria-label="' + esc(t('header.aiOfflineAction')) + '">⬡ AI</button>'
     }
       ${ownerButtons}
-      <button class="icon-btn" data-action="toggleCockpitTheme" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
+      <button class="icon-btn" data-action="toggleCockpitTheme" data-crawl-safe="false" title="Toggle appearance" aria-label="Toggle appearance"><span class="btn-icon">◐</span><span class="btn-label">Theme</span></button>
       ${authButton}
     </div>
   </div>

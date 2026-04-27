@@ -383,7 +383,7 @@ export function renderWeeklyMissionCard(opts) {
           <div class="wm-actions">
             <button class="wm-complete-btn" data-action="callFn" data-fn="completeWeeklyMission" data-arg1="${esc(task.id)}">${t('component.markComplete')}</button>
             <div class="wm-secondary-actions">
-              <button class="wm-share-btn" data-action="callFn" data-fn="shareTask" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤 ${t('share.button.share')}</button>
+              <button class="wm-share-btn" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤 ${t('share.button.share')}</button>
             </div>
           </div>
         </div>
@@ -444,7 +444,7 @@ export function renderPriorityCard(p, index, compressed = false) {
       <div class="pc-title">${esc(truncate(p.title, 50))}</div>
       <div class="pc-compressed-actions">
         <span class="pc-arrow">${t('component.startNow')}</span>
-        <button class="pc-share-mini" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+        <button class="pc-share-mini" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
       </div>
     </div>`;
   }
@@ -504,7 +504,7 @@ export function renderPriorityCard(p, index, compressed = false) {
       <div class="pc-actions">
         <button class="pc-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">Start \u2192</button>
         <div class="pc-secondary-actions">
-          <button class="pc-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4</button>
+          <button class="pc-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4</button>
         </div>
       </div>
     </div>`;
@@ -622,7 +622,7 @@ export function renderMissionCard(p, index, shareMetadata = null) {
         <button class="mc-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">Start \u2192</button>
         ${p.agentQueueItem ? `<button class="mc-auto-fix" data-action="callFn" data-fn="agentApprove" data-arg1="${esc(p.agentQueueItem.id)}" data-stop-prop="true" title="AI can auto-fix this — click to approve">\ud83e\udd16 Auto-fix</button>` : ''}
         <div class="mc-secondary-actions">
-          <button class="mc-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
+          <button class="mc-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">\ud83d\udcE4 ${t('share.button.share')}</button>
         </div>
       </div>
     </div>`;

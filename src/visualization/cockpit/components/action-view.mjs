@@ -395,7 +395,7 @@ function renderMobileMoreOpportunities(remaining) {
             <span>${esc(categoryLabel)}</span>
           </div>
           <div class="mobile-more-opportunity-actions">
-            <button class="mobile-more-opportunity-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
+            <button class="mobile-more-opportunity-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(task.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤 Share</button>
             <button class="mobile-more-opportunity-start" data-action="callFn" data-fn="startPriority" data-arg1="${esc(task.id)}">${isActed ? t('action.resume') : t('action.start')}</button>
           </div>
         </article>`;
@@ -478,8 +478,8 @@ function renderFirstRunPrimaryAction(topPriority, appState, analyticsData = {}) 
         <p>Search data is connected, but we do not have enough structured opportunity output yet. You are not blocked.</p>
         <p class="section-desc"><strong>Recommended next step:</strong> refresh once, then run a content scan to generate more actionable tasks.</p>
         <div class="action-first-run-actions">
-          <button class="btn-primary" data-action="triggerRefresh">Refresh data</button>
-          <button class="btn-secondary" data-action="triggerContentCrawl">Scan pages</button>
+          <button class="btn-primary" data-action="triggerRefresh" data-crawl-safe="false">Refresh data</button>
+          <button class="btn-secondary" data-action="triggerContentCrawl" data-crawl-safe="false">Scan pages</button>
         </div>
       </div>
     </div>`;
@@ -531,7 +531,7 @@ function renderNoMissionState() {
       <span class="empty-icon">✅</span>
       <h3>${t('action.noTasksTitle')}</h3>
       <p>${t('action.noTasksDesc')}</p>
-      <button class="btn-primary" data-action="triggerRefresh">${t('action.noTasksRefresh')}</button>
+      <button class="btn-primary" data-action="triggerRefresh" data-crawl-safe="false">${t('action.noTasksRefresh')}</button>
     </div>
   </div>`;
 }
@@ -546,7 +546,7 @@ function _buildActionDataLagStrip(meta) {
   }
   return `<div class="action-context-strip action-context-strip--lag" role="status">
     <span class="acs-text">${t('action.dataLag.strip', { days })}</span>
-    <button class="acs-link" data-action="triggerRefresh">${t('action.dataLag.refresh')}</button>
+    <button class="acs-link" data-action="triggerRefresh" data-crawl-safe="false">${t('action.dataLag.refresh')}</button>
   </div>`;
 }
 
@@ -687,7 +687,7 @@ export function buildActionView(d) {
               ${hypothesisBadge}
             </div>
             <div class="mi-actions">
-              <button class="mi-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+              <button class="mi-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(p.id)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
               <button class="mi-resume" data-action="callFn" data-fn="startPriority" data-arg1="${esc(p.id)}">${t('action.resume')}</button>
             </div>
           </div>`;
@@ -782,7 +782,7 @@ export function buildActionView(d) {
                 <span class="qw-task">${esc(qw.task)}</span>
                 <div class="qw-task-actions">
                   <span class="qw-time">⚡ ${esc(qw.time)}</span>
-                  <button class="qw-share" data-action="callFn" data-fn="shareTask" data-arg1="${esc(qw.insightId)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+                  <button class="qw-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(qw.insightId)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
                   <button class="qw-go" data-action="callFn" data-fn="startQuickWin" data-arg1="${esc(qw.insightId)}" data-arg2="${esc(qw.url)}">Do it →</button>
                 </div>
               </div>`
@@ -848,7 +848,7 @@ export function buildActionView(d) {
         <span class="action-meta" id="action-meta"></span>
       </div>
       <div class="action-header-actions">
-        <button class="action-share-btn" data-action="shareCurrentPriority" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤</button>
+        <button class="action-share-btn" data-action="shareCurrentPriority" data-crawl-safe="false" title="${t('share.button.shareTask')}" aria-label="${t('share.button.shareTask')}">📤</button>
       </div>
     </div>
     

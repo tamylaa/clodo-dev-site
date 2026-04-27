@@ -45,6 +45,7 @@
     "test:white-label": "vitest run tests/integration/white-label*.test.mjs tests/unit/auth-gate-page.test.mjs tests/unit/billing-page-template.test.mjs tests/unit/cockpit-ui-components.test.mjs tests/unit/brand.test.mjs tests/unit/tenant-api.test.mjs tests/unit/user-settings.test.mjs",
     "test:e2e:white-label": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/white-label-surfaces.spec.mjs",
     "test:e2e:white-label:live": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/white-label-live-smoke.spec.mjs",
+    "test:e2e:guarded-crawl": "npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/cockpit-deferred-closure.spec.mjs --grep \"guarded recursive traversal\"",
     "test:visual": "node scripts/run-visual-tests.mjs",
     "test:visual:update": "node scripts/run-visual-tests.mjs --update-snapshots",
     "test:visual:report": "npx playwright show-report tests/visual/output/report",

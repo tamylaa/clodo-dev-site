@@ -617,4 +617,193 @@ test.describe('Cockpit deferred closure coverage', () => {
             });
         }
     });
+
+    test('guarded recursive traversal keeps insight-to-resolution paths usable', async ({ page }) => {
+        const errors = trackErrors(page);
+
+        await loadFixtureCockpit(page);
+
+        const report = await page.evaluate(async () => {
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const tabIds = ['tab-pulse', 'tab-action', 'tab-explore'];
+
+            const unsafePattern = /(refresh|share|download|email|whatsapp|slack|log out|theme|more actions|manage billing|settings)/i;
+            const resolutionPattern = /(start|fix|done|next page|complete|save|apply|scan my pages|add note|review)/i;
+            const insightPattern = /(why this matters|watch this|opportunit|insight|understand your audience|mission)/i;
+
+            function isExplicitlyUnsafe(el) {
+                if (!el) {
+                    return false;
+                }
+                const selfFlag = el.getAttribute('data-crawl-safe');
+                if (selfFlag === 'false') {
+                    return true;
+                }
+                const parentUnsafe = el.closest('[data-crawl-safe="false"]');
+                return Boolean(parentUnsafe);
+            }
+
+            function normalizeText(el) {
+                return (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
+            }
+
+            function isVisible(el) {
+                if (!el) return false;
+                const style = getComputedStyle(el);
+                if (style.display === 'none' || style.visibility === 'hidden') return false;
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }
+
+            function nodeDepth(el, panel) {
+                let depth = 0;
+                let current = el;
+                while (current && current !== panel) {
+                    current = current.parentElement;
+                    depth += 1;
+                }
+                return depth;
+            }
+
+            function candidates(panel) {
+                const nodes = Array.from(panel.querySelectorAll('button, [role="button"], summary, [aria-expanded], a[href^="#"]'));
+                return nodes.filter((el) => isVisible(el) && normalizeText(el).length > 0);
+            }
+
+            const summary = {
+                tabsAccessible: 0,
+                totalVisitedNodes: 0,
+                totalUnsafeBlocked: 0,
+                explicitUnsafeBlocked: 0,
+                fallbackUnsafeBlocked: 0,
+                totalFailedClicks: 0,
+                maxDepthObserved: 0,
+                unlabeledInteractiveCount: 0,
+                tabs: [],
+            };
+
+            for (const tabId of tabIds) {
+                const tab = document.getElementById(tabId);
+                if (!tab) {
+                    summary.tabs.push({ tabId, accessible: false, reason: 'tab-not-found' });
+                    continue;
+                }
+
+                tab.click();
+                await sleep(220);
+
+                const panelId = tab.getAttribute('aria-controls');
+                const panel = panelId ? document.getElementById(panelId) : null;
+                if (!panel || getComputedStyle(panel).display === 'none') {
+                    summary.tabs.push({ tabId, panelId, accessible: false, reason: 'panel-not-visible' });
+                    continue;
+                }
+
+                summary.tabsAccessible += 1;
+                const panelText = (panel.textContent || '').toLowerCase();
+                const hasInsightSignals = insightPattern.test(panelText);
+
+                const seen = new Set();
+                let blockedUnsafe = 0;
+                let blockedUnsafeExplicit = 0;
+                let blockedUnsafeFallback = 0;
+                let failedClicks = 0;
+                let resolutionClicks = 0;
+                let minResolutionDepth = null;
+                let panelMaxDepth = 0;
+
+                let pass = 0;
+                let discoveredNew = true;
+                while (discoveredNew && pass < 4) {
+                    discoveredNew = false;
+                    pass += 1;
+                    const list = candidates(panel);
+
+                    for (const node of list) {
+                        const label = normalizeText(node).slice(0, 140);
+                        const depth = nodeDepth(node, panel);
+                        panelMaxDepth = Math.max(panelMaxDepth, depth);
+                        const key = `${node.tagName}|${label}|${depth}`;
+
+                        if (seen.has(key)) {
+                            continue;
+                        }
+                        seen.add(key);
+                        discoveredNew = true;
+
+                        if (isExplicitlyUnsafe(node)) {
+                            blockedUnsafe += 1;
+                            blockedUnsafeExplicit += 1;
+                            continue;
+                        }
+
+                        if (unsafePattern.test(label)) {
+                            blockedUnsafe += 1;
+                            blockedUnsafeFallback += 1;
+                            continue;
+                        }
+
+                        try {
+                            node.scrollIntoView({ block: 'center' });
+                            node.click();
+                            await sleep(90);
+
+                            if (resolutionPattern.test(label)) {
+                                resolutionClicks += 1;
+                                if (minResolutionDepth === null || depth < minResolutionDepth) {
+                                    minResolutionDepth = depth;
+                                }
+                            }
+                        } catch {
+                            failedClicks += 1;
+                        }
+                    }
+                }
+
+                const unlabeledNow = candidates(panel).filter((el) => normalizeText(el).length === 0).length;
+                summary.unlabeledInteractiveCount += unlabeledNow;
+                summary.totalVisitedNodes += seen.size;
+                summary.totalUnsafeBlocked += blockedUnsafe;
+                summary.explicitUnsafeBlocked += blockedUnsafeExplicit;
+                summary.fallbackUnsafeBlocked += blockedUnsafeFallback;
+                summary.totalFailedClicks += failedClicks;
+                summary.maxDepthObserved = Math.max(summary.maxDepthObserved, panelMaxDepth);
+
+                summary.tabs.push({
+                    tabId,
+                    panelId,
+                    accessible: true,
+                    hasInsightSignals,
+                    visitedNodes: seen.size,
+                    blockedUnsafe,
+                    blockedUnsafeExplicit,
+                    blockedUnsafeFallback,
+                    failedClicks,
+                    panelMaxDepth,
+                    resolutionClicks,
+                    minResolutionDepth,
+                });
+            }
+
+            return summary;
+        });
+
+        expect(report.tabsAccessible).toBe(3);
+        expect(report.totalFailedClicks).toBe(0);
+        expect(report.unlabeledInteractiveCount).toBe(0);
+        expect(report.explicitUnsafeBlocked).toBeGreaterThan(0);
+
+        const actionTab = report.tabs.find((entry) => entry.tabId === 'tab-action');
+        expect(actionTab).toBeTruthy();
+        expect(actionTab.hasInsightSignals).toBe(true);
+        expect(actionTab.resolutionClicks).toBeGreaterThan(0);
+
+        // Keep the tree reasonably shallow so users can resolve insights without excessive drilling.
+        expect(report.maxDepthObserved).toBeLessThanOrEqual(12);
+        expect(actionTab.minResolutionDepth).not.toBeNull();
+        expect(actionTab.minResolutionDepth).toBeLessThanOrEqual(10);
+
+        const nonBenign = criticalErrors(errors);
+        expect(nonBenign, nonBenign.join('\n')).toHaveLength(0);
+    });
 });

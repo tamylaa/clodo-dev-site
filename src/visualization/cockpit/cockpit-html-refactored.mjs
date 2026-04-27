@@ -377,9 +377,9 @@ export function buildCockpitHTML(d) {
 
 <!-- Export menu -->
 <div class="export-menu is-hidden" id="export-menu" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
-  <button data-action="exportPrint">🖨️ Print / PDF</button>
-  <button data-action="exportJSON">📋 Export JSON</button>
-  <button data-action="shareURL">🔗 Copy Share Link</button>
+  <button data-action="exportPrint" data-crawl-safe="false">🖨️ Print / PDF</button>
+  <button data-action="exportJSON" data-crawl-safe="false">📋 Export JSON</button>
+  <button data-action="shareURL" data-crawl-safe="false">🔗 Copy Share Link</button>
   <button data-action="closeExportMenu">Cancel</button>
 </div>
 
@@ -541,9 +541,9 @@ ${buildPageDetailPanel()}
 
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="export-menu is-hidden" id="export-menu" role="dialog" aria-modal="true" aria-label="Export and share" aria-hidden="true">
-  <button data-action="exportPrint">🖨️ Print / PDF</button>
-  <button data-action="exportJSON">📋 Export JSON</button>
-  <button data-action="shareURL">🔗 Copy Share Link</button>
+  <button data-action="exportPrint" data-crawl-safe="false">🖨️ Print / PDF</button>
+  <button data-action="exportJSON" data-crawl-safe="false">📋 Export JSON</button>
+  <button data-action="shareURL" data-crawl-safe="false">🔗 Copy Share Link</button>
   <button data-action="closeExportMenu">Cancel</button>
 </div>
 <div id="celebration" class="celebration"></div>

@@ -464,7 +464,7 @@ export function buildPulseView(d) {
         <div class="checkin-actions">
           <button class="btn btn-secondary" data-action="callFn" data-fn="dismissCheckIn" data-arg1="${esc(checkIn.id)}">${t('pulse.gotIt')}</button>
           ${checkIn.applyToSimilar ? `<button class="btn btn-primary" data-action="callFn" data-fn="applyToSimilar" data-arg1="${esc(checkIn.id)}" data-arg2="${esc(checkIn.recommendation || '')}">${t('pulse.applyToSimilar')}</button>` : ''}
-          <button class="btn btn-share-outcome" data-action="callFn" data-fn="shareTask" data-arg1="${esc(checkIn.id)}" data-arg2="json" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
+          <button class="btn btn-share-outcome" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(checkIn.id)}" data-arg2="json" title="${t('share.button.copyOutcomeContext')}" aria-label="${t('share.button.shareResult')}">📤 ${t('share.button.shareResult')}</button>
         </div>
       </div>
     `
