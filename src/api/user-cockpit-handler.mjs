@@ -71,6 +71,8 @@ import {
   isBillingBypassEnabledForUser,
   buildBypassSubscriptionStatus,
 } from '../config/testing-flags.mjs';
+import { probeDiscoveryArtifacts } from '../insights/discovery-artifact-probe.mjs';
+import { AEO_DISCOVERY } from '../config/aeo-constants.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
@@ -108,13 +110,18 @@ function _hasRenderableSeriesData(payload) {
     Array.isArray(payload.gsc?.queryDateSeries) && payload.gsc.queryDateSeries.length > 0;
   const hasMultiSourceTrends =
     Array.isArray(payload.dailyTrends) && payload.dailyTrends.length > 0;
-  return hasGscDailyTotals || hasGscQuerySeries || hasMultiSourceTrends;
+  const summarySnapshot = payload.summary || payload.gscSummary || null;
+  const hasSummarySnapshot =
+    summarySnapshot &&
+    typeof summarySnapshot === 'object' &&
+    Object.keys(summarySnapshot).length > 0;
+  return hasGscDailyTotals || hasGscQuerySeries || hasMultiSourceTrends || hasSummarySnapshot;
 }
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
 
 /** Check if cached AI result is stale (>6 hours old). */
-function _isCacheStale(cachedResult) {
+function _isCacheStale(cachedResult, consolidatedData = null) {
   if (!cachedResult?.timestamp) {
     return true;
   }
@@ -129,8 +136,54 @@ function _isCacheStale(cachedResult) {
     return true;
   }
 
+  // Semantic staleness: reject setup/zero-data guidance when live diagnostics
+  // confirm GSC is connected and returning non-empty dimensions.
+  if (
+    _hasHealthyGscDiagnostics(consolidatedData) &&
+    Array.isArray(cachedResult?.recommendations) &&
+    cachedResult.recommendations.some(_isContradictoryGscRecommendation)
+  ) {
+    return true;
+  }
+
   const age = Date.now() - new Date(cachedResult.timestamp).getTime();
   return age > AI_RESULT_STALE_POLICY.maxAgeMs;
+}
+
+function _hasHealthyGscDiagnostics(consolidatedData) {
+  const gscMeta = consolidatedData?.metadata?.gscMeta || {};
+  const successCount = Number(gscMeta.successCount || 0);
+  const allDimensionsFailed = gscMeta.allDimensionsFailed === true;
+  const totalImpressions = Number(consolidatedData?.summary?.totalImpressions || 0);
+  const queryCount = Number(consolidatedData?.metadata?.dimensions?.queries || 0);
+  return (successCount > 0 && !allDimensionsFailed) || totalImpressions > 0 || queryCount > 0;
+}
+
+function _isContradictoryGscRecommendation(rec) {
+  if (!rec || typeof rec !== 'object') {
+    return false;
+  }
+  const text = [rec.title, rec.why, rec.description, rec.suggestedAction]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  const setupSignals =
+    /(verify|connect|configure|setup|set up|reconnect).{0,40}(google search console|gsc)/.test(text) ||
+    /(google search console|gsc).{0,40}(not configured|not connected|setup|set up|verify)/.test(text);
+  const zeroSignals =
+    /(zero|no)\s+(metrics?|data|queries|impressions|clicks)/.test(text) ||
+    /(missing|insufficient)\s+search\s+data/.test(text);
+  return setupSignals || zeroSignals;
+}
+
+function _sanitizeAiRecommendations(recommendations, consolidatedData) {
+  if (!Array.isArray(recommendations) || recommendations.length === 0) {
+    return [];
+  }
+  if (!_hasHealthyGscDiagnostics(consolidatedData)) {
+    return recommendations;
+  }
+  return recommendations.filter((rec) => !_isContradictoryGscRecommendation(rec));
 }
 
 /** Build a compact analytics context for the AI prompt. */
@@ -279,7 +332,7 @@ function _buildDeterministicAiFallback(analysisContext = {}, reason = 'ai-unavai
 }
 
 /** Normalize persisted AI enrichment into a stable read shape. */
-function _normalizeAiResultRecord(record) {
+function _normalizeAiResultRecord(record, consolidatedData = null) {
   if (!record || typeof record !== 'object') {
     return null;
   }
@@ -300,9 +353,10 @@ function _normalizeAiResultRecord(record) {
         source: record.source || 'platform',
         freshness: stale ? 'stale' : 'cached',
       };
-  const recommendations = Array.isArray(record.recommendations)
+  const rawRecommendations = Array.isArray(record.recommendations)
     ? record.recommendations
     : extractRecommendations(responseText);
+  const recommendations = _sanitizeAiRecommendations(rawRecommendations, consolidatedData);
   return {
     ...record,
     timestamp: ts,
@@ -310,7 +364,10 @@ function _normalizeAiResultRecord(record) {
     rawResponse: String(record.rawResponse || responseText || ''),
     normalized:
       record.normalized && typeof record.normalized === 'object'
-        ? record.normalized
+        ? {
+          ...record.normalized,
+          recommendations,
+        }
         : {
           summary: record.summary || _extractHeadline(responseText),
           recommendations,
@@ -1328,7 +1385,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         env.KV_ANALYTICS.get(`${userKvPrefix}:ai-analysis-status`, 'json'),
       ]);
       const v = (r) => (r.status === 'fulfilled' ? r.value : null);
-      aiResult = _normalizeAiResultRecord(v(cachedAi));
+      aiResult = _normalizeAiResultRecord(v(cachedAi), consolidatedData);
       pageSpeed = v(cachedPageSpeed);
       const aiStatus = v(cachedAiStatus);
       aiAnalysisCompleted = aiStatus?.completed === true;
@@ -1356,6 +1413,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let contentBriefs = null,
       weeklyMissionState = null;
     let ownershipTrendline = null;
+    let discoverySignals = null;
     let outboundStats = null;
     let agentQueue = [];
     let agentLedger = [];
@@ -1379,6 +1437,11 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         : siteMatches
           ? (k, t) => env.KV_ANALYTICS.get(k, t)
           : () => Promise.resolve(null);
+      const _tkvPut = analyticsTenant.kvPut
+        ? (k, v, o) => analyticsTenant.kvPut(k, v, o)
+        : siteMatches
+          ? (k, v, o) => env.KV_ANALYTICS.put(k, typeof v === 'string' ? v : JSON.stringify(v), o)
+          : () => Promise.resolve();
       const _tHistGet = analyticsTenant.historyGet
         ? (k, t) => analyticsTenant.historyGet(k, t)
         : siteMatches
@@ -1394,6 +1457,36 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         logger.warn(
           `[UserCockpit] Site mismatch - user site "${siteDomain}" != admin site "${adminSite}". Skipping platform fallback.`
         );
+      }
+
+      // Live per-tenant discovery probe (robots/sitemap/llms artifacts), fail-open.
+      // Read/write is tenant-scoped so no cross-tenant leakage can occur.
+      try {
+        if (siteMatches) {
+          const discoveryCacheKey = `aeo:discovery:${siteDomain || 'default'}`;
+          const cachedDiscovery = await _tkvGet(discoveryCacheKey, 'json');
+          const maxAgeMs = Number(AEO_DISCOVERY.cacheTtlSeconds) * 1000;
+          const cacheAgeMs = cachedDiscovery?.fetchedAt
+            ? Date.now() - new Date(cachedDiscovery.fetchedAt).getTime()
+            : Infinity;
+
+          if (cachedDiscovery && Number.isFinite(cacheAgeMs) && cacheAgeMs <= maxAgeMs) {
+            discoverySignals = cachedDiscovery;
+          } else {
+            const discoverySiteUrl =
+              siteUrl || (siteDomain ? `https://${siteDomain}` : env.SITE_URL || null);
+            discoverySignals = await probeDiscoveryArtifacts({
+              siteUrl: discoverySiteUrl,
+              fetchImpl: fetch,
+              timeoutMs: AEO_DISCOVERY.requestTimeoutMs,
+            });
+            await _tkvPut(discoveryCacheKey, discoverySignals, {
+              expirationTtl: AEO_DISCOVERY.cacheTtlSeconds,
+            });
+          }
+        }
+      } catch (probeErr) {
+        logger.warn('[UserCockpit] Discovery probe failed (non-fatal):', probeErr?.message || probeErr);
       }
 
       if (siteMatches) {
@@ -1591,7 +1684,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     // platform fallback batch above — no separate fallback needed.
 
     // ── 5c. Background AI enrichment using PLATFORM key (free) ───────
-    if (ctx && ctx.waitUntil && (!aiResult || _isCacheStale(aiResult))) {
+    if (ctx && ctx.waitUntil && (!aiResult || _isCacheStale(aiResult, consolidatedData))) {
       ctx.waitUntil(
         (async () => {
           try {
@@ -1612,7 +1705,10 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
               { role: 'seo-analyst' }
             );
             if (aiResponse?.response) {
-              const normalizedRecommendations = extractRecommendations(aiResponse.response);
+              const normalizedRecommendations = _sanitizeAiRecommendations(
+                extractRecommendations(aiResponse.response),
+                consolidatedData
+              );
               const normalizedSummary = _extractHeadline(aiResponse.response);
               const enrichedResult = {
                 timestamp: new Date().toISOString(),
@@ -1918,6 +2014,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       insightsEngine,
       linkProspects,
       ownershipTrendline,
+      discoverySignals,
       outboundStats,
       outcomeScores,
       agentQueue,
@@ -1997,7 +2094,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     // the analytics envelope, runs contracts + telemetry, and returns
     // an HTML Response plus the telemetry collector so this handler can
     // persist it to KV out-of-band (below).
-    const { response, telemetry } = renderUserCockpit({
+    const { response, telemetry, contractData } = renderUserCockpit({
       analyticsData,
       authContext: {
         role: 'user',
@@ -2028,6 +2125,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // In Stage 1, replace with resolved KV-backed flags from AnalyticsFeatureFlags.
       xrayFlags: resolveXrayFlags({}),
     });
+
+    const notVerifiableDimensionKeys = Array.isArray(
+      contractData?.aeoReadiness?.coverage?.notVerifiableDimensionKeys
+    )
+      ? contractData.aeoReadiness.coverage.notVerifiableDimensionKeys
+      : [];
+    for (const dimensionKey of notVerifiableDimensionKeys.slice(0, 10)) {
+      logJourneyEvent(env, sessionUser.email, JOURNEY_EVENTS.AEO_NOT_VERIFIABLE_DIMENSION, {
+        page: '/my',
+        detail: dimensionKey,
+      }).catch(() => { }); /* silent: telemetry */
+    }
 
     // ── 7b. Persist render telemetry to KV for admin post-mortems ─────
     // Non-blocking — only writes when at least one pipeline issue was

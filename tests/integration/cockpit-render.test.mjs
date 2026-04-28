@@ -154,6 +154,40 @@ describe('Cockpit render — contract ↔ compute', () => {
     expect(computed1.kpis).toEqual(computed2.kpis);
     expect(computed1.ranked).toEqual(computed2.ranked);
   });
+
+  it('aligns AI briefing one-thing with top ranked recommendation', () => {
+    const { analyticsData } = buildContracts(
+      {
+        consolidatedData: SAMPLE_CONSOLIDATED,
+        aiResult: {
+          recommendations: [
+            {
+              id: 'ai-top-1',
+              title: 'Improve title tags on top pages',
+              why: 'CTR is below expected for high-impression queries',
+              severity: 'high',
+              effort: 'low',
+            },
+          ],
+        },
+        predictions: {
+          aiForecasts: {
+            theOneThing: 'Connect more data sources first',
+          },
+        },
+      },
+      { role: 'admin', isAuthenticated: true }
+    );
+
+    const computed = computeCockpitData(analyticsData);
+    expect(computed.ranked.length).toBeGreaterThan(0);
+    expect(computed.aiForecasts.theOneThing).toBe(
+      computed.ranked[0].suggestedAction ||
+      computed.ranked[0].description ||
+      computed.ranked[0].title
+    );
+    expect(computed.aiForecasts.taskLink.priorityId).toBe(computed.ranked[0].id);
+  });
 });
 
 // ── XSS safety ───────────────────────────────────────────────────────────────
@@ -321,6 +355,80 @@ describe('Cockpit render — new insight cards', () => {
     expect(html).toContain('Ownership Root Cause');
     expect(html).toContain('Surface-level diagnosis');
     expect(html).toContain('Top decline driver');
+  });
+
+  it('renders AEO readiness and ownership volatility cards through the real contract and render pipeline', () => {
+    const { analyticsData } = buildContracts(
+      {
+        consolidatedData: SAMPLE_CONSOLIDATED,
+        contentAudit: {
+          pages: [
+            {
+              url: 'https://example.com/faq',
+              elements: {
+                h2s: ['What is AEO?', 'How does it work?'],
+                schemas: [{ type: 'FAQPage', summary: 'FAQPage: AEO FAQ' }],
+                lastModifiedBest: new Date().toISOString(),
+              },
+            },
+          ],
+        },
+        discoverySignals: {
+          fetchedAt: new Date().toISOString(),
+          robots: { ok: true },
+          sitemap: { ok: true },
+          llms: { ok: true },
+        },
+        siteStats: {
+          cfReferrers: [
+            { referrer: 'https://www.linkedin.com/feed/' },
+            { referrer: 'https://www.reddit.com/r/seo/' },
+            { referrer: 'https://www.youtube.com/watch?v=abc' },
+          ],
+        },
+        ownershipTrendline: {
+          periods: { daily: '2026-03-23', weekly: '2026-W13', monthly: '2026-03' },
+          rollups: {
+            daily: {
+              periodKey: '2026-03-23',
+              groups: {
+                geo: { share: 0.42, delta: -0.03, samples: 140, confidenceHint: 'high' },
+                aeo: { share: 0.36, delta: -0.08, samples: 120, confidenceHint: 'medium' },
+                aio: { share: 0.22, delta: 0.01, samples: 90, confidenceHint: 'medium' },
+                pz: { share: 0.11, delta: -0.02, samples: 60, confidenceHint: 'medium' },
+              },
+            },
+            weekly: {
+              periodKey: '2026-W13',
+              groups: {
+                geo: { share: 0.43, delta: -0.02, samples: 500, confidenceHint: 'high' },
+                aeo: { share: 0.35, delta: -0.07, samples: 420, confidenceHint: 'medium' },
+                aio: { share: 0.22, delta: 0.0, samples: 300, confidenceHint: 'medium' },
+                pz: { share: 0.1, delta: -0.03, samples: 180, confidenceHint: 'medium' },
+              },
+            },
+            monthly: {
+              periodKey: '2026-03',
+              groups: {
+                geo: { share: 0.44, delta: -0.01, samples: 1000, confidenceHint: 'high' },
+                aeo: { share: 0.33, delta: -0.06, samples: 900, confidenceHint: 'medium' },
+                aio: { share: 0.23, delta: 0.01, samples: 700, confidenceHint: 'medium' },
+                pz: { share: 0.09, delta: -0.02, samples: 260, confidenceHint: 'medium' },
+              },
+            },
+          },
+        },
+      },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'enterprise' },
+    );
+
+    const computed = computeCockpitData(analyticsData);
+    const html = renderCockpit(analyticsData, computed);
+
+    expect(analyticsData.discoverySignals).toBeTruthy();
+    expect(html).toContain('AEO Readiness');
+    expect(html).toContain('Ownership volatility panel');
+    expect(html).toContain('Top AEO Findings');
   });
 
   it('renders ownership root-cause warmup state when trendline is missing', () => {

@@ -42,6 +42,8 @@ import {
 import { computeGeoOpportunities } from './utils/geo-analyzer.mjs';
 import { buildTimeContext, computePeriodKPIs } from './utils/time-context.mjs';
 import { diagnose, extractDiagnosticSignals } from '../../analysis/diagnostic-engine.mjs';
+import { evaluateAeoReadiness } from '../../analysis/aeo-readiness.mjs';
+import { buildMentionCitationTelemetry } from '../../insights/mention-citation-telemetry.mjs';
 import { assignTier, computeWeeklyAggregates } from './utils/milestone-tiers.mjs';
 import { buildSessionState } from './utils/session-state.mjs';
 import { resolveOperatingModeContext } from '../../config/visibility-modes.mjs';
@@ -296,6 +298,60 @@ function _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodK
   };
 }
 
+function _deriveBriefingFromTopRecommendation(ranked) {
+  const top = Array.isArray(ranked) && ranked.length > 0 ? ranked[0] : null;
+  if (!top) {
+    return null;
+  }
+  const theOneThing = top.suggestedAction || top.description || top.title || '';
+  if (!theOneThing) {
+    return null;
+  }
+  return {
+    theOneThing,
+    taskLink: {
+      text: 'Start top priority',
+      priorityId: top.id || null,
+    },
+  };
+}
+
+function _rendererHasHealthyGscDiagnostics(consolidatedData) {
+  const gscMeta = consolidatedData?.metadata?.gscMeta || {};
+  const successCount = Number(gscMeta.successCount || 0);
+  const allDimensionsFailed = gscMeta.allDimensionsFailed === true;
+  const totalImpressions = Number(consolidatedData?.summary?.totalImpressions || 0);
+  const queryCount = Number(consolidatedData?.metadata?.dimensions?.queries || 0);
+  return (successCount > 0 && !allDimensionsFailed) || totalImpressions > 0 || queryCount > 0;
+}
+
+function _rendererIsContradictoryGscRecommendation(rec) {
+  if (!rec || typeof rec !== 'object') {
+    return false;
+  }
+  const text = [rec.title, rec.why, rec.description, rec.suggestedAction]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  const setupSignals =
+    /(verify|connect|configure|setup|set up|reconnect).{0,40}(google search console|gsc)/.test(text) ||
+    /(google search console|gsc).{0,40}(not configured|not connected|setup|set up|verify)/.test(text);
+  const zeroSignals =
+    /(zero|no)\s+(metrics?|data|queries|impressions|clicks)/.test(text) ||
+    /(missing|insufficient)\s+search\s+data/.test(text);
+  return setupSignals || zeroSignals;
+}
+
+function _sanitizeRendererAiRecommendations(recommendations, consolidatedData) {
+  if (!Array.isArray(recommendations) || recommendations.length === 0) {
+    return [];
+  }
+  if (!_rendererHasHealthyGscDiagnostics(consolidatedData)) {
+    return recommendations;
+  }
+  return recommendations.filter((rec) => !_rendererIsContradictoryGscRecommendation(rec));
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // MAIN RENDER
 // ═══════════════════════════════════════════════════════════════════
@@ -393,7 +449,10 @@ export function computeCockpitData(analyticsData = {}) {
 
   // ── Rank priorities ─────────────────────────────────────────────────
   const allInsights = computedResult?.insights || [];
-  const aiRecs = aiResult?.recommendations || [];
+  const aiRecs = _sanitizeRendererAiRecommendations(
+    aiResult?.recommendations || [],
+    consolidatedData
+  );
   const operatingMode = resolveOperatingModeContext({ appState: analyticsData?.appState || null });
   const ranked = rankPriorities(
     allInsights,
@@ -573,12 +632,52 @@ export function computeCockpitData(analyticsData = {}) {
   });
   const diagnosis = diagnose(diagnosticSignals);
 
+  const mentionCitationTelemetry = buildMentionCitationTelemetry({
+    consolidatedData,
+    ownershipTrendline,
+    siteDomain,
+    productName,
+  });
+
+  // ── AEO readiness scorecard (10 weighted dimensions) ─────────────
+  const aeoReadiness = evaluateAeoReadiness({
+    consolidatedData,
+    diagnosis,
+    intentAnalysis,
+    ownershipTrendline,
+    siteStats,
+    meta,
+    kpiTrend,
+    contentAudit,
+    pageSpeed,
+    discoverySignals: analyticsData?.discoverySignals || null,
+    mentionCitationTelemetry,
+    payloadMeta: analyticsData?.payloadMeta || null,
+    aiResultMeta: aiResult
+      ? {
+        source: aiResult.source || null,
+        model: aiResult.model || null,
+      }
+      : null,
+    allInsights,
+    ranked,
+  });
+
   // ── Synthesize AI Briefing from insights + diagnosis when AI narrative isn't available ──
   if (!aiForecasts?.situation && !aiForecasts?.theOneThing) {
     const briefing = _synthesizeBriefingFromInsights(ranked, diagnosis, allInsights, periodKPIs);
     if (briefing) {
       aiForecasts = { ...(aiForecasts || {}), ...briefing };
     }
+  }
+
+  // Keep AI briefing actions aligned with the same ranked payload that powers Site Health.
+  const rankedBriefing = _deriveBriefingFromTopRecommendation(ranked);
+  if (rankedBriefing) {
+    aiForecasts = {
+      ...(aiForecasts || {}),
+      ...rankedBriefing,
+    };
   }
 
   // ── Action event markers (for sparkline overlays) ───────────────
@@ -706,6 +805,9 @@ export function computeCockpitData(analyticsData = {}) {
     timeContext: timeContext || null,
     periodKPIs: periodKPIs || null,
     diagnosis: diagnosis || null,
+    aeoReadiness: aeoReadiness || null,
+    discoverySignals: analyticsData?.discoverySignals || null,
+    mentionCitationTelemetry: mentionCitationTelemetry || null,
     anomalyResults: anomalyResults || null,
     siteHealth: siteHealth || null,
     page1ZeroClickCount,

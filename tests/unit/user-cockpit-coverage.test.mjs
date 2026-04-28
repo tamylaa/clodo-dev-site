@@ -172,6 +172,7 @@ beforeEach(async () => {
       KV_RETRY_FAILED: 'kv_retry_failed',
       AI_RESULT_VIEWED: 'ai_result_viewed',
       LOADING_PAGE_SHOWN: 'loading_page_shown',
+      AEO_NOT_VERIFIABLE_DIMENSION: 'aeo_not_verifiable_dimension',
     },
   }));
 
@@ -392,6 +393,45 @@ describe('_isCacheStale (tested indirectly via background AI enrichment)', () =>
     expect(ctx.waitUntil).toHaveBeenCalled();
   });
 
+  it('triggers enrichment when recommendation contradicts healthy GSC diagnostics', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'u@t.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
+    const env = makeEnv();
+    const cachedEntry = {
+      data: makeRenderableCachedData({
+        summary: { totalClicks: 100, totalImpressions: 2000 },
+        metadata: {
+          extractedAt: new Date().toISOString(),
+          gscMeta: { successCount: 5, allDimensionsFailed: false },
+          dimensions: { queries: 120 },
+        },
+      }),
+      _schemaVersion: 'v2',
+      cachedAt: Date.now(),
+      siteUrl: 'https://test.example.com',
+      days: 90,
+    };
+    env.KV_ANALYTICS.get.mockImplementation(async (key, type) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('latest-ai-result')) {
+        return {
+          response: 'Verify Google Search Console setup and no metrics available.',
+          timestamp: new Date().toISOString(),
+          recommendations: [
+            { title: 'Verify Google Search Console setup and no metrics available' },
+          ],
+        };
+      }
+      if (key.includes('latest-pagespeed')) return null;
+      if (key.includes('ai-analysis-status')) return null;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+    const ctx = makeCtx();
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), ctx);
+    expect(ctx.waitUntil).toHaveBeenCalled();
+  });
+
   it('skips enrichment when aiResult has recent timestamp (not stale)', async () => {
     mockGetSessionUser.mockResolvedValue({ email: 'u@t.com' });
     mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
@@ -417,6 +457,54 @@ describe('_isCacheStale (tested indirectly via background AI enrichment)', () =>
     // We verify it indirectly by checking the AI engine wasn't created in the enrichment path
     // The test verifying behavior is that no error occurs - the code path is exercised
     expect(mockStreamRenderCockpit).toHaveBeenCalled();
+  });
+});
+
+describe('ai recommendation coherence normalization', () => {
+  it('filters contradictory GSC setup recommendations before contract build', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'u@t.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
+
+    const env = makeEnv();
+    const cachedEntry = {
+      data: makeRenderableCachedData({
+        summary: { totalClicks: 88, totalImpressions: 1400 },
+        metadata: {
+          extractedAt: new Date().toISOString(),
+          gscMeta: { successCount: 4, allDimensionsFailed: false },
+          dimensions: { queries: 90 },
+        },
+      }),
+      _schemaVersion: 'v2',
+      cachedAt: Date.now(),
+      siteUrl: 'https://test.example.com',
+      days: 90,
+    };
+
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('latest-ai-result')) {
+        return {
+          response: 'Mixed recommendations',
+          timestamp: new Date().toISOString(),
+          recommendations: [
+            { title: 'Verify Google Search Console setup', why: 'No metrics available' },
+            { title: 'Improve title tags for top pages', why: 'CTR is below benchmark' },
+          ],
+        };
+      }
+      if (key.includes('latest-pagespeed')) return null;
+      if (key.includes('ai-analysis-status')) return null;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+
+    expect(mockBuildContracts).toHaveBeenCalled();
+    const firstArgs = mockBuildContracts.mock.calls[0][0];
+    expect(firstArgs.aiResult.recommendations).toHaveLength(1);
+    expect(firstArgs.aiResult.recommendations[0].title).toContain('Improve title tags');
   });
 });
 
@@ -655,6 +743,45 @@ describe('handleUserCockpit — cache fast-path', () => {
     // The data should have had metadata added
     const calledData = mockBuildContracts.mock.calls[0][0];
     expect(calledData.consolidatedData.metadata).toBeDefined();
+  });
+
+  it('treats summary-only cached payload as renderable and skips auth/setup loop', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue(null); // no live GSC token
+
+    const env = makeEnv();
+    const cachedEntry = {
+      data: {
+        summary: {
+          totalClicks: 12,
+          totalImpressions: 320,
+          avgCtr: 0.0375,
+        },
+        gsc: {
+          dailyTotals: [],
+          queryDateSeries: [],
+        },
+        dailyTrends: [],
+      },
+      _schemaVersion: 'v2',
+      cachedAt: Date.now() - 60000,
+      siteUrl: 'sc-domain:test.com',
+      days: 90,
+    };
+
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+
+    const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+
+    expect(resp.status).toBe(200);
+    expect(mockServeAuthGatePage).not.toHaveBeenCalled();
+    expect(mockServeLoadingPage).not.toHaveBeenCalled();
+    expect(mockStreamRenderCockpit).toHaveBeenCalled();
+    expect(mockFetchGSCData).not.toHaveBeenCalled();
   });
 });
 
@@ -2360,6 +2487,59 @@ describe('handleUserCockpit — cockpit loaded event', () => {
     await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
     expect(mockLogJourneyEvent).toHaveBeenCalledWith(
       expect.anything(), 'user@test.com', 'cockpit_loaded', expect.objectContaining({ detail: 'cache_hit' }),
+    );
+  });
+
+  it('logs AEO not-verifiable dimensions when coverage is blocked', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
+
+    const env = makeEnv();
+    const cachedEntry = {
+      data: makeRenderableCachedData(),
+      _schemaVersion: 'v2',
+      cachedAt: Date.now() - 60000,
+      siteUrl: 'https://test.example.com',
+      days: 90,
+    };
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+
+    mockBuildContracts.mockImplementationOnce((data) => ({
+      analyticsData: {
+        ...data,
+        appState: {},
+        aeoReadiness: {
+          coverage: {
+            notVerifiableDimensionKeys: ['citationProvenance', 'externalConsensus'],
+          },
+        },
+      },
+      appState: { sections: {} },
+    }));
+
+    await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+
+    expect(mockLogJourneyEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      'user@test.com',
+      'aeo_not_verifiable_dimension',
+      expect.objectContaining({
+        page: '/my',
+        detail: 'citationProvenance',
+      }),
+    );
+    expect(mockLogJourneyEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      'user@test.com',
+      'aeo_not_verifiable_dimension',
+      expect.objectContaining({
+        page: '/my',
+        detail: 'externalConsensus',
+      }),
     );
   });
 });
