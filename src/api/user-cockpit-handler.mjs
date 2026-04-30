@@ -1796,24 +1796,17 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       tenant?.config?.branding || {}
     );
 
-    const setupBanner = buildSetupStatusBanner(
-      workerUrl,
-      siteUrl,
-      userEmail,
-      {
-        gsc: hasGsc,
-        bing: Boolean(userSettings.bingApiKey),
-        cloudflare: hasCloudflare,
-        firebase: hasFirebase,
-        vercel: hasVercel,
-        netlify: hasNetlify,
-        ai: Boolean(userSettings.aiApiKey),
-        pageSpeed: Boolean(userSettings.pageSpeedApiKey),
-        contentAudit: false,
-      },
-      brand,
-      cockpitCommunications
-    );
+    const sourceReadiness = {
+      gsc: hasGsc,
+      bing: Boolean(userSettings.bingApiKey),
+      cloudflare: hasCloudflare,
+      firebase: hasFirebase,
+      vercel: hasVercel,
+      netlify: hasNetlify,
+      ai: Boolean(userSettings.aiApiKey),
+      pageSpeed: Boolean(userSettings.pageSpeedApiKey),
+      contentAudit: false,
+    };
 
     const billingBypassEnabled = isBillingBypassEnabledForUser(env, userEmail);
     const rawSubStatus = await checkSubscriptionStatus(env, userEmail);
@@ -1915,6 +1908,25 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         showUpgradePrompt: aiAnalysisCompleted,
       };
     }
+
+    const setupBanner = buildSetupStatusBanner(
+      workerUrl,
+      siteUrl,
+      userEmail,
+      sourceReadiness,
+      brand,
+      {
+        ...cockpitCommunications,
+        readiness: {
+          dataLagDays: consolidatedData?.metadata?.dataLagDays,
+          aiUserHasAccess: aiEngineStatus?.userHasAccess,
+          analysisCompleted: aiEngineStatus?.analysisCompleted,
+          credits: subStatus?.credits,
+          plan: subStatus?.plan,
+          subscriptionActive: subStatus?.active,
+        },
+      }
+    );
 
     // ── 6b. Load share metadata for status indicators ─────────────────
     // Build a Map of taskId → { shareCount, totalViews } for UI badges.

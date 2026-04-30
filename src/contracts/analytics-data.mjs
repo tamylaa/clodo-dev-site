@@ -190,6 +190,11 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {WeeklyMissionState|null} weeklyMissionState - Weekly mission progress
  * @property {ImpactData|null} impactData              - Action impact measurements
  *
+ * ── AEO / ownership overlays ──────────────────────────────────────
+ * @property {Object|null} aeoReadiness                - AEO readiness scorecard and evidence
+ * @property {Object|null} discoverySignals            - robots/sitemap/llms discovery probe state
+ * @property {Object|null} mentionCitationTelemetry    - Mention vs citation split telemetry
+ *
  * ── UI context ────────────────────────────────────────────────────
  * @property {boolean} cockpitLazyViewsEnabled         - Enables lazy SSR placeholders for heavy tabs
  * @property {Branding} branding                       - White-label branding
@@ -197,7 +202,6 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {AuthContext|null} authContext             - Auth state for UI
  * @property {Injections} injections                   - HTML injections (banners, etc.)
  */
-
 // ═══════════════════════════════════════════════════════════════════
 // DEFAULT VALUES — Safe defaults for every field
 // ═══════════════════════════════════════════════════════════════════
@@ -342,6 +346,11 @@ export function defaultAnalyticsData() {
     ownershipTrendline: null,
     outboundStats: null,
     shareMetadata: null,
+
+    // AEO / ownership overlays
+    aeoReadiness: null,
+    discoverySignals: null,
+    mentionCitationTelemetry: null,
 
     // UI context
     cockpitLazyViewsEnabled: false,

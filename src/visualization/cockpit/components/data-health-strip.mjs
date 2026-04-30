@@ -22,6 +22,7 @@
 
 import { esc } from '../utils/escaping.mjs';
 import { getRenderTelemetry, ISSUE_KIND } from '../utils/render-telemetry.mjs';
+import { t } from '../../../i18n/index.mjs';
 
 /**
  * User-visible copy. Centralized for i18n/white-label overrides.
@@ -37,10 +38,26 @@ const COPY = Object.freeze({
     extractorFailed: (sources) =>
         `${sources} returned an error on the last run. We kept the last known values for now.`,
     detectorIssue: 'Some insight detectors timed out. A few advanced recommendations may be missing.',
+    sourceUnlock: (sourceLabel, blockedMetricCount) =>
+        `Connect ${sourceLabel} to unlock ${blockedMetricCount} blocked metrics.`,
     dismissLabel: 'Dismiss',
 });
 
 const STALE_DATA_DAY_THRESHOLD = 3;
+
+const SOURCE_LABEL_FALLBACKS = Object.freeze({
+    'source.label.externalConsensus': 'External Consensus Signals',
+    'source.label.unknown': 'this source',
+});
+
+function resolveSourceLabel(i18nKey) {
+    const key = i18nKey || 'source.label.unknown';
+    const translated = t(key);
+    if (translated && translated !== key) {
+        return translated;
+    }
+    return SOURCE_LABEL_FALLBACKS[key] || SOURCE_LABEL_FALLBACKS['source.label.unknown'];
+}
 
 function classify(issues) {
     const skipped = new Set();
@@ -104,6 +121,19 @@ export function buildDataHealthStrip(d) {
         }
         if (detectorTrouble) {
             messages.push({ severity: 'info', text: COPY.detectorIssue });
+        }
+    }
+
+    const prioritizedActions = d?.aeoReadiness?.sourceReadiness?.prioritizedActions;
+    if (Array.isArray(prioritizedActions) && prioritizedActions.length > 0) {
+        const topAction = prioritizedActions[0];
+        const sourceLabel = resolveSourceLabel(topAction?.sourceI18nKey);
+        const blockedMetricCount = Number(topAction?.blockedMetricCount || 0);
+        if (blockedMetricCount > 0) {
+            messages.push({
+                severity: 'info',
+                text: COPY.sourceUnlock(sourceLabel, blockedMetricCount),
+            });
         }
     }
 

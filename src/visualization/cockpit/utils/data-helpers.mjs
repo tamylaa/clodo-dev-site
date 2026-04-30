@@ -438,6 +438,9 @@ export function buildClientDataJSON(d, options = {}) {
     kpiTrend: d.kpiTrend || null, // explore-charts, period-toggle
     actionEvents: d.actionEvents || [], // explore-charts
     diagnosis: d.diagnosis || null, // period-toggle
+    aeoReadiness: d.aeoReadiness || null, // pulse/explore AEO cards
+    discoverySignals: d.discoverySignals || null, // pulse/explore discovery status
+    mentionCitationTelemetry: d.mentionCitationTelemetry || null, // pulse/explore ownership split
     // ── Fields consumed by export.mjs, ai.mjs, actions.mjs ──
     // P0-2: Slim consolidatedData — keep summary + metadata only (used by
     // actions.mjs, data-health-strip). Bulky `rows`/`pages`/`gsc` are

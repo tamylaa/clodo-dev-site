@@ -33,6 +33,12 @@ import { renderNarrativeStack } from './narrative-stack.mjs';
 import { getNextMilestone, renderSparklineSVG } from '../utils/milestone-tiers.mjs';
 import { generateTooltip } from '../utils/contextual-tooltips.mjs';
 import { renderFirstVisitBanner, renderGscDelayNote } from './trust-signals.mjs';
+import {
+  buildAeoDiscoveryChecks,
+  buildAeoLocalizedSourceActions,
+  buildAeoMentionCitationSummary,
+  buildAeoReadinessViewModel,
+} from '../utils/aeo-view-model.mjs';
 
 export function buildPulseView(d) {
   const {
@@ -79,6 +85,10 @@ export function buildPulseView(d) {
     outboundStats = null,
     // Ownership trendline rollups (geo/aeo/aio)
     ownershipTrendline = null,
+    // AEO readiness scorecard
+    aeoReadiness = null,
+    discoverySignals = null,
+    mentionCitationTelemetry = null,
   } = d;
 
   // Top 3 priorities for display
@@ -492,6 +502,8 @@ export function buildPulseView(d) {
 
     ${_buildOwnershipTrendlineSummary(ownershipTrendline)}
 
+    ${_buildAeoReadinessSummary(aeoReadiness, discoverySignals, mentionCitationTelemetry)}
+
     ${_buildOutboundSummary(outboundStats)}
 
     <!-- Technical Health Triage: HTTP errors + cache hit rate -->
@@ -571,6 +583,137 @@ function _buildOwnershipTrendlineSummary(ownershipTrendline) {
       <p class="section-desc">Delta values compare the current period against the prior available baseline. Confidence is sample-based and directional.</p>
       ${weekly?.groups ? `<p class="section-desc">Weekly rollup ready: ${esc(weekly.periodKey || '')}</p>` : ''}
       ${monthly?.groups ? `<p class="section-desc">Monthly rollup ready: ${esc(monthly.periodKey || '')}</p>` : ''}
+    </div>
+  </details>`;
+}
+
+function _buildAeoReadinessSummary(aeoReadiness, discoverySignals, mentionCitationTelemetry) {
+  const viewModel = buildAeoReadinessViewModel(aeoReadiness, {
+    overallDigits: 0,
+    sourceActionLimit: 4,
+    riskLimit: 3,
+    weakDimensionLimit: 3,
+  });
+  if (!viewModel) {
+    return '';
+  }
+
+  const overall = viewModel.overall;
+  const overallRaw = viewModel.overallRaw;
+  const readiness = viewModel.readiness;
+  const risks = viewModel.risks;
+  const measurementState = viewModel.availability.measurementState;
+  const confidenceCap = viewModel.availability.confidenceCap;
+  const sourceActions = buildAeoLocalizedSourceActions(viewModel.sourceActions, t, {
+    metricLimit: 2,
+    pillarFallbackKey: 'pulse.aeo.sourceActionFallbackPillar',
+    metricFallbackKey: 'pulse.aeo.sourceActionFallbackMetric',
+  });
+  const weakDims = viewModel.weakDimensions;
+
+  const riskRows = risks.length
+    ? `<ul class="pdc-list">${risks.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
+    : `<p class="section-desc">${esc(t('pulse.aeo.noCriticalRisks'))}</p>`;
+
+  const weakRows = weakDims.length
+    ? `<div class="ob-funnel">${weakDims
+      .map((d) => {
+        const pct = Math.round((_finiteNumber(d.score) / 5) * 100);
+        return `<div class="ob-stage ownership-stage">
+      <span class="ob-label">${esc(d.name)}</span>
+      <div class="ob-bar-track"><div class="ob-bar-fill" style="width:${Math.max(
+          0,
+          Math.min(100, pct)
+        )}%"></div></div>
+      <span class="ob-count">${_finiteNumber(d.score).toFixed(1)}/5</span>
+      <span class="ip-badge">${esc(d.confidence || 'Low')}</span>
+    </div>`;
+      })
+      .join('')}</div>`
+    : '';
+
+  const hardGates = viewModel.hardGates || {};
+  const gateRows = [
+    {
+      label: t('pulse.aeo.gateSchemaParity'),
+      pass: Boolean(hardGates?.schemaParity?.pass),
+      summary: hardGates?.schemaParity?.summary || t('pulse.aeo.notVerifiable'),
+    },
+    {
+      label: t('pulse.aeo.gateFreshnessP90'),
+      pass: Boolean(hardGates?.freshnessP90?.pass),
+      summary: hardGates?.freshnessP90?.summary || t('pulse.aeo.notVerifiable'),
+    },
+  ]
+    .map(
+      (g) => `<div class="ob-stage ownership-stage">
+      <span class="ob-label">${esc(g.label)}</span>
+      <span class="ob-count">${g.pass ? t('pulse.aeo.gatePass') : t('pulse.aeo.gateFail')}</span>
+      <span class="ip-badge">${esc(g.summary)}</span>
+    </div>`
+    )
+    .join('');
+
+  const discoveryChecks = buildAeoDiscoveryChecks(discoverySignals, 'pulse.aeo');
+  const discoveryRows = discoveryChecks.length
+    ? `<div class="ob-funnel">
+      ${discoveryChecks
+      .map(
+        (check) => `<div class="ob-stage ownership-stage">
+          <span class="ob-label">${esc(t(String(check.labelKey)))}</span>
+          <span class="ob-count">${check.ok ? t('pulse.aeo.discoveryOnline') : t('pulse.aeo.discoveryMissing')}</span>
+        </div>`
+      )
+      .join('')}
+    </div>`
+    : '';
+
+  const mentionCitationSummary = buildAeoMentionCitationSummary(mentionCitationTelemetry);
+  const mentionCitationRow = mentionCitationSummary.available
+    ? `<p class="section-desc">${t('pulse.aeo.mentionCitation', {
+      mentionPct: mentionCitationSummary.mentionPct,
+      citationPct: mentionCitationSummary.citationPct,
+    })}</p>`
+    : `<p class="section-desc">${t('pulse.aeo.notVerifiable')}</p>`;
+
+  const sourceActionRows = sourceActions.length
+    ? `<div class="ob-funnel">${sourceActions
+      .map((action) => {
+        return `<div class="ob-stage ownership-stage">
+          <span class="ob-label">${esc(action.sourceLabel)}</span>
+          <span class="ob-count">${t('pulse.aeo.unlockMetricCount', { count: action.blockedMetricCount })}</span>
+          <span class="ip-badge">${esc(action.pillars)}</span>
+          <a class="btn-secondary" href="${esc(action.setupUrl)}">${esc(t('pulse.aeo.connectSourceCta'))}</a>
+          <span class="section-desc">${esc(action.metrics)}</span>
+        </div>`;
+      })
+      .join('')}</div>`
+    : `<p class="section-desc">${t('pulse.aeo.noSourceActions')}</p>`;
+
+  const confidenceRow = `<p class="section-desc">${t('pulse.aeo.confidenceLine', {
+    state: t(`pulse.aeo.measurementState.${measurementState}`),
+    cap: confidenceCap,
+    rawScore: overallRaw,
+    score: overall,
+  })}</p>`;
+
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">🧠</span><div class="pdc-info"><span class="pdc-title">${esc(t('pulse.aeo.title'))}</span><span class="pdc-hook">${overall}/100 · ${esc(
+    readiness
+  )}</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
+      <p class="section-desc">${esc(t('pulse.aeo.summaryBody'))}</p>
+      ${confidenceRow}
+      ${weakRows}
+      <p class="section-desc">${t('pulse.aeo.hardGatesHeading')}</p>
+      <div class="ob-funnel">${gateRows}</div>
+      <p class="section-desc">${t('pulse.aeo.discoveryHeading')}</p>
+      ${discoveryRows}
+      ${mentionCitationRow}
+      <p class="section-desc">${t('pulse.aeo.whyNotVerifiableHeading')}</p>
+      ${sourceActionRows}
+      <p class="section-desc">${esc(t('pulse.aeo.topRisksHeading'))}</p>
+      ${riskRows}
     </div>
   </details>`;
 }

@@ -6,6 +6,8 @@ export const PAYLOAD_SCHEMA_VERSION = '2026-04-slim-consolidated-v2';
 
 export const CRITICAL_CANONICAL_FIELDS = Object.freeze({
     diagnosis: ['diagnosis'],
+    aeoReadiness: ['aeoReadiness'],
+    aeoTelemetry: ['discoverySignals', 'mentionCitationTelemetry'],
     aiForecasts: ['aiForecasts'],
     ranked: ['ranked'],
     sessionState: ['sessionState'],
@@ -27,6 +29,9 @@ export const CRITICAL_CLIENT_FIELDS = Object.freeze([
     'kpiTrend',
     'actionEvents',
     'diagnosis',
+    'aeoReadiness',
+    'discoverySignals',
+    'mentionCitationTelemetry',
     'consolidatedData',
     'opportunities',
     'authContext',
@@ -34,6 +39,9 @@ export const CRITICAL_CLIENT_FIELDS = Object.freeze([
 
 const DEFAULTS = Object.freeze({
     diagnosis: null,
+    aeoReadiness: null,
+    discoverySignals: null,
+    mentionCitationTelemetry: null,
     aiForecasts: null,
     ranked: [],
     sessionState: null,
@@ -96,6 +104,8 @@ export function buildPayloadMeta(payload = {}, missingByFamily = {}) {
         missingByFamily,
         families: {
             diagnosis: { source: 'deterministic' },
+            aeoReadiness: { source: 'deterministic' },
+            aeoTelemetry: { source: 'deterministic' },
             ranked: { source: 'deterministic' },
             sessionState: { source: 'deterministic' },
             siteHealth: { source: 'deterministic' },

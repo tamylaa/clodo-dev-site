@@ -112,4 +112,22 @@ describe('buildDataHealthStrip', () => {
         expect(html).toContain('5 days behind');
         expect(html).toContain('bing');
     });
+
+    it('renders human-readable source label for source unlock actions', () => {
+        const d = {
+            aeoReadiness: {
+                sourceReadiness: {
+                    prioritizedActions: [
+                        {
+                            sourceI18nKey: 'source.label.externalConsensus',
+                            blockedMetricCount: 2,
+                        },
+                    ],
+                },
+            },
+        };
+
+        const html = buildDataHealthStrip(d);
+        expect(html).toContain('Connect External Consensus Signals to unlock 2 blocked metrics.');
+    });
 });

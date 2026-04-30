@@ -381,28 +381,64 @@ export function serveLoadingPage(workerUrl, siteDomain, siteUrl, opts = {}) {
         }
         fetch('${workerUrl}/api/my/cockpit-data?site=' + siteParam, { credentials: 'same-origin' })
           .then(function(r) {
-            if (r.ok) {
-              advanceStep(3);
-              setTimeout(function() {
-                progress.style.width = '100%';
-                for (var j = 0; j < steps.length; j++) {
-                  steps[j].className = 'step done';
-                  steps[j].querySelector('.step-icon').textContent = '\\u2713';
+            var status = r.status;
+            return r
+              .json()
+              .catch(function() {
+                return null;
+              })
+              .then(function(payload) {
+                var consolidated = payload && payload.consolidatedData ? payload.consolidatedData : {};
+                var gsc = consolidated && consolidated.gsc ? consolidated.gsc : {};
+                var hasRenderableSeries =
+                  (Array.isArray(gsc.dailyTotals) && gsc.dailyTotals.length > 0) ||
+                  (Array.isArray(gsc.queryDateSeries) && gsc.queryDateSeries.length > 0) ||
+                  (Array.isArray(consolidated.dailyTrends) && consolidated.dailyTrends.length > 0);
+                var summarySnapshot = consolidated && (consolidated.summary || consolidated.gscSummary)
+                  ? (consolidated.summary || consolidated.gscSummary)
+                  : null;
+                var hasSummarySnapshot =
+                  summarySnapshot &&
+                  typeof summarySnapshot === 'object' &&
+                  Object.keys(summarySnapshot).length > 0;
+                var isCockpitRenderable = hasRenderableSeries || hasSummarySnapshot;
+
+                if (r.ok && isCockpitRenderable) {
+                  advanceStep(3);
+                  setTimeout(function() {
+                    progress.style.width = '100%';
+                    for (var j = 0; j < steps.length; j++) {
+                      steps[j].className = 'step done';
+                      steps[j].querySelector('.step-icon').textContent = '\\u2713';
+                    }
+                    setTimeout(function() {
+                      window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam : '');
+                    }, 400);
+                  }, 600);
+                  return;
                 }
-                setTimeout(function() {
-                  window.location.href = '${workerUrl}/my' + (siteParam ? '?site=' + siteParam : '');
-                }, 400);
-              }, 600);
-            } else if (r.status === 202 || r.status === 404) {
-              if (currentStep < 2) advanceStep(Math.min(currentStep + 1, 2));
-              setTimeout(checkData, 3000);
-            } else if (r.status === 401 || r.status === 403) {
-              showLoadingError('auth');
-            } else if (r.status >= 500) {
-              showLoadingError('server');
-            } else {
-              showLoadingError('fallback');
-            }
+
+                if (r.ok && !isCockpitRenderable) {
+                  if (payload && payload.meta && payload.meta.gscMeta && payload.meta.gscMeta.allDimensionsFailed) {
+                    document.getElementById('status-note').textContent =
+                      'Google data fetch is temporarily unstable. We will keep retrying automatically.';
+                  }
+                  if (currentStep < 2) advanceStep(Math.min(currentStep + 1, 2));
+                  setTimeout(checkData, 3000);
+                  return;
+                }
+
+                if (status === 202 || status === 404) {
+                  if (currentStep < 2) advanceStep(Math.min(currentStep + 1, 2));
+                  setTimeout(checkData, 3000);
+                } else if (status === 401 || status === 403) {
+                  showLoadingError('auth');
+                } else if (status >= 500) {
+                  showLoadingError('server');
+                } else {
+                  showLoadingError('fallback');
+                }
+              });
           })
           .catch(function() {
             setTimeout(checkData, 3000);

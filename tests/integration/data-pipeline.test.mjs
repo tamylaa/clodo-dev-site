@@ -140,6 +140,27 @@ describe('Data pipeline — GSC data', () => {
     expect(typeof appState.sections.pulseKPIs).toBe('string');
   });
 
+  it('buildContracts preserves AEO overlay fields through the contract boundary', async () => {
+    consolidated = consolidated || await consolidateData(MINIMAL_GSC, {});
+    const { analyticsData } = buildContracts(
+      {
+        consolidatedData: consolidated,
+        aeoReadiness: { overallScore: 77, dimensions: [] },
+        discoverySignals: { fetchedAt: '2026-04-28T00:00:00.000Z' },
+        mentionCitationTelemetry: { available: true, mention: { share: 0.3 }, citation: { share: 0.2 } },
+      },
+      { role: 'admin', isAuthenticated: true, subscriptionTier: 'pro' }
+    );
+
+    expect(analyticsData.aeoReadiness).toEqual(expect.objectContaining({ overallScore: 77 }));
+    expect(analyticsData.discoverySignals).toEqual(
+      expect.objectContaining({ fetchedAt: '2026-04-28T00:00:00.000Z' })
+    );
+    expect(analyticsData.mentionCitationTelemetry).toEqual(
+      expect.objectContaining({ available: true })
+    );
+  });
+
   it('computeCockpitData produces KPIs from GSC metrics', async () => {
     consolidated = consolidated || await consolidateData(MINIMAL_GSC, {});
     const { analyticsData } = buildContracts(

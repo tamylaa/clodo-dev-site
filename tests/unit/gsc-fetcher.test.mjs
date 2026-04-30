@@ -13,11 +13,13 @@ vi.mock('../../src/consolidation/consolidator.mjs', () => ({
 }));
 
 // Mock circuit breaker to pass through (tests isolate gsc-fetcher, not breaker)
+const mockGetCircuitBreaker = vi.fn(() => ({
+  execute: (fn) => fn(),
+  state: 'CLOSED',
+}));
+
 vi.mock('../../src/utils/circuit-breaker.mjs', () => ({
-  getCircuitBreaker: () => ({
-    execute: (fn) => fn(),
-    state: 'CLOSED',
-  }),
+  getCircuitBreaker: mockGetCircuitBreaker,
 }));
 
 // Mock SLI collector to no-op
@@ -154,6 +156,19 @@ describe('gsc-fetcher.mjs', () => {
         expect(call[2].label).toMatch(/^GSC:/);
       }
     });
+
+    it('scopes circuit breakers by site and dimension to avoid cross-query blast radius', async () => {
+      resilientFetch.mockResolvedValue(okResp([]));
+
+      await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
+
+      expect(mockGetCircuitBreaker).toHaveBeenCalledTimes(9);
+      const names = mockGetCircuitBreaker.mock.calls.map((call) => call[0]);
+      expect(names.every((name) => name.startsWith('gsc-api:sc-domain-test-com:'))).toBe(true);
+      expect(new Set(names).size).toBe(9);
+      expect(names).toContain('gsc-api:sc-domain-test-com:queryxpage');
+      expect(names).toContain('gsc-api:sc-domain-test-com:date');
+    });
   });
 
   describe('fetchGSCData() — error handling', () => {
@@ -173,6 +188,31 @@ describe('gsc-fetcher.mjs', () => {
       const result = await fetchGSCData('sc-domain:partial.com', 'tok', 90, {});
       expect(result.queryPageMap.length).toBeGreaterThan(0);
       expect(result._meta.complete).toBe(false);
+    });
+
+    it('uses a direct probe when circuit is open and recovers data', async () => {
+      const resetSpy = vi.fn();
+      mockGetCircuitBreaker.mockImplementation(() => ({
+        execute: async () => {
+          const err = new Error('Circuit "gsc-api" is OPEN — fast-failing');
+          err.name = 'CircuitOpenError';
+          throw err;
+        },
+        reset: resetSpy,
+        state: 'OPEN',
+      }));
+
+      resilientFetch.mockResolvedValue(okResp([]));
+
+      const result = await fetchGSCData('sc-domain:test.com', 'tok', 90, {});
+
+      expect(result._meta.complete).toBe(true);
+      expect(resetSpy).toHaveBeenCalled();
+      // One probe attempt per query dimension when breaker fast-fails.
+      expect(resilientFetch).toHaveBeenCalledTimes(9);
+      expect(
+        resilientFetch.mock.calls.every((call) => String(call?.[2]?.label || '').startsWith('GSC:probe:'))
+      ).toBe(true);
     });
   });
 });

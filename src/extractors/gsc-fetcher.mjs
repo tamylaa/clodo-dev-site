@@ -21,6 +21,11 @@ import { SERVICE_NAMES } from '../config/service-names.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'gsc-fetcher' });
 
+function buildGscBreakerScope(siteUrl) {
+  const raw = String(siteUrl || '').trim().toLowerCase();
+  return raw.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'unknown-site';
+}
+
 // ── Row Parsers ──────────────────────────────────────────────────────────
 
 function parseQueryRows(rows) {
@@ -114,7 +119,8 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
     safetyMarginMs: 1000,
   });
   const signal = budget.createSignal();
-  const breaker = getCircuitBreaker('gsc-api', {
+  const breakerScope = buildGscBreakerScope(siteUrl);
+  const breakerOptions = {
     failureThreshold: CIRCUIT_BREAKER_DEFAULTS.FAILURE_THRESHOLD,
     resetTimeout: CIRCUIT_BREAKER_DEFAULTS.RESET_TIMEOUT_MS,
     halfOpenMax: CIRCUIT_BREAKER_DEFAULTS.HALF_OPEN_MAX,
@@ -125,7 +131,7 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
       }
       return true;
     },
-  });
+  };
 
   const endDate = new Date();
   endDate.setDate(endDate.getDate() - 3);
@@ -140,19 +146,23 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
 
   const gscQuery = async (dimensions, rowLimit = 5000) => {
     const start = performance.now();
+    const dimensionKey = dimensions.join('x');
+    const breaker = getCircuitBreaker(`gsc-api:${breakerScope}:${dimensionKey}`, breakerOptions);
+    const endpoint = `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
+    const requestOptions = {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
+      signal,
+    };
     try {
       const resp = await breaker.execute(async () => {
         const r = await resilientFetch(
-          `${GSC_API.BASE_URL}/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ startDate: startStr, endDate: endStr, dimensions, rowLimit }),
-            signal,
-          },
+          endpoint,
+          requestOptions,
           {
             maxAttempts: RETRY_DEFAULTS.GSC_FETCH.maxAttempts,
             baseDelayMs: RETRY_DEFAULTS.GSC_FETCH.baseDelayMs,
@@ -168,6 +178,31 @@ export async function fetchGSCData(siteUrl, accessToken, days = 90, env = {}, op
       sli.recordServiceLatency('gsc-api', performance.now() - start);
       return (await resp.json()).rows || [];
     } catch (err) {
+      if (err.name === 'CircuitOpenError' && budget.remainingMs > 1500) {
+        try {
+          // Probe once outside the breaker. If upstream recovered, reset stale OPEN state.
+          const probeResp = await resilientFetch(
+            endpoint,
+            requestOptions,
+            {
+              maxAttempts: 1,
+              baseDelayMs: 250,
+              label: `GSC:probe:${dimensions.join('×')}`,
+              quiet: true,
+            }
+          );
+          if (probeResp.ok) {
+            if (typeof breaker.reset === 'function') {
+              breaker.reset();
+            }
+            sli.recordServiceLatency('gsc-api', performance.now() - start);
+            return (await probeResp.json()).rows || [];
+          }
+        } catch {
+          // Fall through to the standard failure path below.
+        }
+      }
+
       sli.recordServiceLatency('gsc-api', performance.now() - start);
       if (err.name === 'CircuitOpenError') {
         sli.recordCircuitTrip();

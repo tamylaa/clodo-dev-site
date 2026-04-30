@@ -1,20 +1,23 @@
 {
-  "generatedAt": "2026-04-26T11:17:30.146Z",
+  "generatedAt": "2026-04-27T15:50:10.798Z",
   "shape": {
     "type": "object",
     "keys": [
       "actionEvents",
+      "aeoReadiness",
       "aiForecasts",
       "authContext",
       "consolidatedData",
       "contentRewrites",
       "diagnosis",
+      "discoverySignals",
       "entities",
       "geo",
       "health",
       "keywordTrends",
       "kpiTrend",
       "kpis",
+      "mentionCitationTelemetry",
       "meta",
       "opportunities",
       "payloadMeta",
@@ -40,6 +43,9 @@
             }
           }
         }
+      },
+      "aeoReadiness": {
+        "type": "null"
       },
       "aiForecasts": {
         "type": "object",
@@ -123,6 +129,9 @@
             "type": "string"
           }
         }
+      },
+      "discoverySignals": {
+        "type": "null"
       },
       "entities": {
         "type": "object",
@@ -333,6 +342,9 @@
             "type": "number"
           }
         }
+      },
+      "mentionCitationTelemetry": {
+        "type": "null"
       },
       "meta": {
         "type": "object",

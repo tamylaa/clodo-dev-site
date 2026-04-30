@@ -56,6 +56,12 @@ import {
   buildOwnershipRootCauseCard,
   buildDetectorHealthPanel,
 } from './insights-cards.mjs';
+import {
+  buildAeoDiscoveryChecks,
+  buildAeoLocalizedSourceActions,
+  buildAeoMentionCitationSummary,
+  buildAeoReadinessViewModel,
+} from '../utils/aeo-view-model.mjs';
 import { sectionGate } from '../utils/data-helpers.mjs';
 
 function buildDeferredExploreRoadmapCard(groups) {
@@ -124,6 +130,9 @@ export function buildExploreView(d) {
     sparklineData,
     consolidatedData,
     ownershipTrendline,
+    aeoReadiness,
+    discoverySignals,
+    mentionCitationTelemetry,
   } = d;
 
   const isFirstVisit = Boolean(d.appState?.isFirstVisit);
@@ -397,6 +406,12 @@ export function buildExploreView(d) {
   const semanticCannibalizationCard = buildSemanticCannibalizationCard(insightsList);
   const linkGraphCard = buildLinkGraphCard(insightsList);
   const ownershipRootCauseCard = buildOwnershipRootCauseCard(ownershipTrendline);
+  const ownershipVolatilityCard = buildOwnershipVolatilityCard(ownershipTrendline);
+  const aeoReadinessCard = buildAeoReadinessCard(
+    aeoReadiness,
+    discoverySignals,
+    mentionCitationTelemetry
+  );
   const detectorHealthPanel = buildDetectorHealthPanel(
     insightsOutput.summary,
     insightsOutput.confidenceSummary
@@ -419,6 +434,10 @@ export function buildExploreView(d) {
     ...(ownershipRootCauseCard
       ? [{ id: 'explore-ownership-root-cause', icon: '🧭', label: 'Ownership' }]
       : []),
+    ...(ownershipVolatilityCard
+      ? [{ id: 'explore-ownership-volatility', icon: '📉', label: 'Volatility' }]
+      : []),
+    ...(aeoReadinessCard ? [{ id: 'explore-aeo-readiness', icon: '🧠', label: 'AEO' }] : []),
     ...(vitals ? [{ id: 'explore-vitals', icon: '⚡', label: 'Vitals' }] : []),
     ...(insightsList.length > 0
       ? [
@@ -526,6 +545,12 @@ export function buildExploreView(d) {
 
     <!-- 12b. Ownership Root-Cause Breakdown -->
     <div id="explore-ownership-root-cause">${ownershipRootCauseCard}</div>
+
+    <!-- 12bb. Ownership Volatility/Retention Panel -->
+    <div id="explore-ownership-volatility">${ownershipVolatilityCard}</div>
+
+    <!-- 12c. AEO Readiness Scorecard -->
+    <div id="explore-aeo-readiness">${aeoReadinessCard}</div>
 
     <!-- 13. Intent Mismatches -->
     ${mismatched}
@@ -771,6 +796,252 @@ function buildHealthDiagnostic(health) {
         </div>
       </div>
     </details>`;
+}
+
+function buildOwnershipVolatilityCard(ownershipTrendline) {
+  const dailyGroups = ownershipTrendline?.rollups?.daily?.groups || null;
+  const weeklyGroups = ownershipTrendline?.rollups?.weekly?.groups || null;
+  const monthlyGroups = ownershipTrendline?.rollups?.monthly?.groups || null;
+
+  const channelDefs = [
+    { id: 'geo', label: t('explore.volatility.channel.geo') },
+    { id: 'aeo', label: t('explore.volatility.channel.aeo') },
+    { id: 'aio', label: t('explore.volatility.channel.aio') },
+    { id: 'pz', label: t('explore.volatility.channel.pz') },
+  ];
+
+  const rows = channelDefs
+    .map((channel) => {
+      const daily = dailyGroups?.[channel.id] || {};
+      const weekly = weeklyGroups?.[channel.id] || {};
+      const monthly = monthlyGroups?.[channel.id] || {};
+
+      const deltas = [daily.delta, weekly.delta, monthly.delta]
+        .map((value) => Number(value))
+        .filter((value) => Number.isFinite(value));
+      const sampleCount = [daily.samples, weekly.samples, monthly.samples]
+        .map((value) => Number(value))
+        .filter((value) => Number.isFinite(value))
+        .reduce((sum, value) => sum + value, 0);
+      if (deltas.length === 0 && sampleCount === 0) {
+        return null;
+      }
+
+      const avgAbsDelta =
+        deltas.length > 0
+          ? deltas.reduce((sum, value) => sum + Math.abs(value), 0) / deltas.length
+          : 0;
+      const volatilityPct = Math.min(100, Math.round(avgAbsDelta * 1000) / 10);
+      const retentionPct = Math.max(0, Math.round((1 - Math.min(avgAbsDelta * 4, 1)) * 100));
+      const churnPct = Math.max(0, 100 - retentionPct);
+
+      return {
+        ...channel,
+        sampleCount,
+        volatilityPct,
+        retentionPct,
+        churnPct,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.volatilityPct - a.volatilityPct);
+
+  if (rows.length === 0) {
+    return '';
+  }
+
+  const topRisk = rows[0];
+
+  return `<details class="explore-card" id="explore-ownership-volatility-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">📉</span>
+      <div class="ec-info">
+        <span class="ec-title">${esc(t('explore.volatility.title'))}</span>
+        <span class="ec-hook">${esc(
+    t('explore.volatility.hook', {
+      channel: topRisk.label,
+      volatility: topRisk.volatilityPct,
+    })
+  )}</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <p class="section-desc">${esc(t('explore.volatility.subtitle'))}</p>
+      <div class="health-breakdown-detailed">
+        ${rows
+      .map(
+        (row) => `<div class="hb-detailed-item">
+            <div class="hb-header">
+              <span class="hb-label">${esc(row.label)}</span>
+              <span class="hb-score">${esc(
+          t('explore.volatility.row', {
+            retention: row.retentionPct,
+            churn: row.churnPct,
+            volatility: row.volatilityPct,
+          })
+        )}</span>
+            </div>
+            <div class="hb-meaning">${esc(
+          t('explore.volatility.samples', { count: row.sampleCount })
+        )}</div>
+          </div>`
+      )
+      .join('')}
+      </div>
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">🧪</span>
+        <span>${esc(t('explore.volatility.note'))}</span>
+      </div>
+    </div>
+  </details>`;
+}
+
+function buildAeoReadinessCard(aeoReadiness, discoverySignals, mentionCitationTelemetry) {
+  const viewModel = buildAeoReadinessViewModel(aeoReadiness, {
+    overallDigits: 1,
+    sourceActionLimit: 5,
+    findingLimit: 5,
+  });
+  if (!viewModel) {
+    return '';
+  }
+
+  const overall = Number(viewModel.overall).toFixed(1);
+  const overallRaw = Number(viewModel.overallRaw).toFixed(1);
+  const readiness = viewModel.readiness;
+  const dimensions = viewModel.dimensions;
+  const measurementState = viewModel.availability.measurementState;
+  const confidenceCap = viewModel.availability.confidenceCap;
+  const sourceActions = buildAeoLocalizedSourceActions(viewModel.sourceActions, t, {
+    metricLimit: 2,
+    pillarFallbackKey: 'explore.aeo.sourceActionFallbackPillar',
+    metricFallbackKey: 'explore.aeo.sourceActionFallbackMetric',
+  });
+  const findings = viewModel.findings;
+
+  const rows = dimensions
+    .map((d) => {
+      const score = Number(d.score || 0);
+      const width = Math.max(0, Math.min(100, Math.round((score / 5) * 100)));
+      const confidence = d.confidence || 'Low';
+      const note = d.notVerifiable ? ' · Not verifiable' : '';
+      return `<div class="hb-detailed-item">
+        <div class="hb-header">
+          <span class="hb-label">${esc(d.name)}</span>
+          <span class="hb-score">${score.toFixed(1)}/5</span>
+        </div>
+        <div class="hb-bar-track"><div class="hb-bar-fill" style="width:${width}%"></div></div>
+        <div class="hb-meaning">Weight ${Number(d.weight || 0)} · ${esc(confidence)}${note}</div>
+      </div>`;
+    })
+    .join('');
+
+  const findingRows = findings.length
+    ? `<div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">${esc(t('explore.aeo.topFindingsHeading'))}</h3><div class="geo-opp-list">${findings
+      .map(
+        (f) => `<div class="geo-opp-card">
+            <div class="geo-opp-header"><strong>${esc(f.id || 'AEO')}</strong><span class="geo-opp-gap text-sev-high">${esc(f.severity || 'Medium')}</span></div>
+            <div class="geo-opp-stats"><span>${esc(f.dimension || '')}</span></div>
+            <p class="geo-opp-rec">${esc(f.issue || '')}</p>
+          </div>`
+      )
+      .join('')}</div></div>`
+    : '';
+
+  const hardGates = viewModel.hardGates || {};
+  const gateRows = [
+    {
+      label: t('explore.aeo.gateSchemaParity'),
+      pass: Boolean(hardGates?.schemaParity?.pass),
+      summary: hardGates?.schemaParity?.summary || t('explore.aeo.notVerifiable'),
+    },
+    {
+      label: t('explore.aeo.gateFreshnessP90'),
+      pass: Boolean(hardGates?.freshnessP90?.pass),
+      summary: hardGates?.freshnessP90?.summary || t('explore.aeo.notVerifiable'),
+    },
+  ]
+    .map(
+      (g) => `<div class="hb-detailed-item">
+      <div class="hb-header">
+        <span class="hb-label">${esc(g.label)}</span>
+        <span class="hb-score">${g.pass ? t('explore.aeo.gatePass') : t('explore.aeo.gateFail')}</span>
+      </div>
+      <div class="hb-meaning">${esc(g.summary)}</div>
+    </div>`
+    )
+    .join('');
+
+  const discoveryChecks = buildAeoDiscoveryChecks(discoverySignals, 'explore.aeo');
+  const discoveryRows = discoveryChecks.length
+    ? `<div class="health-breakdown-detailed">
+      ${discoveryChecks
+      .map(
+        (check) => `<div class="hb-detailed-item">
+          <div class="hb-header"><span class="hb-label">${esc(t(String(check.labelKey)))}</span><span class="hb-score">${check.ok ? t('explore.aeo.discoveryOnline') : t('explore.aeo.discoveryMissing')}</span></div>
+        </div>`
+      )
+      .join('')}
+    </div>`
+    : '';
+
+  const mentionCitationData = buildAeoMentionCitationSummary(mentionCitationTelemetry);
+  const mentionCitationSummary = mentionCitationData.available
+    ? t('explore.aeo.mentionCitation', {
+      mentionPct: mentionCitationData.mentionPct,
+      citationPct: mentionCitationData.citationPct,
+    })
+    : t('explore.aeo.notVerifiable');
+
+  const sourceActionRows = sourceActions.length
+    ? `<div class="health-breakdown-detailed">${sourceActions
+      .map((action) => {
+        return `<div class="hb-detailed-item">
+          <div class="hb-header">
+            <span class="hb-label">${esc(action.sourceLabel)}</span>
+            <span class="hb-score">${esc(
+          t('explore.aeo.unlockMetricCount', { count: action.blockedMetricCount })
+        )}</span>
+          </div>
+          <div class="hb-meaning">${esc(action.pillars)}</div>
+          <div class="hb-action">${esc(action.metrics)}</div>
+          <div class="hb-action"><a href="${esc(action.setupUrl)}">${esc(t('explore.aeo.connectSourceCta'))}</a></div>
+        </div>`;
+      })
+      .join('')}</div>`
+    : `<p class="geo-opp-rec">${esc(t('explore.aeo.noSourceActions'))}</p>`;
+
+  const confidenceSummary = t('explore.aeo.confidenceLine', {
+    state: t(`explore.aeo.measurementState.${measurementState}`),
+    cap: confidenceCap,
+    rawScore: overallRaw,
+    score: overall,
+  });
+
+  return `<details class="explore-card" id="explore-aeo-readiness-card">
+    <summary class="ec-summary">
+      <span class="ec-icon">🧠</span>
+      <div class="ec-info">
+        <span class="ec-title">${esc(t('explore.aeo.title'))}</span>
+        <span class="ec-hook">${esc(overall)}/100 · ${esc(readiness)} · ${dimensions.length} dimensions</span>
+      </div>
+      <span class="ec-chevron">▸</span>
+    </summary>
+    <div class="ec-body">
+      <div class="ec-so-what"><span class="ec-sw-icon">🧪</span><span>${esc(confidenceSummary)}</span></div>
+      <div class="health-breakdown-detailed">${rows}</div>
+      <div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">${esc(t('explore.aeo.hardGatesHeading'))}</h3><div class="health-breakdown-detailed">${gateRows}</div></div>
+      <div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">${esc(t('explore.aeo.discoveryHeading'))}</h3>${discoveryRows || `<p class="geo-opp-rec">${esc(t('explore.aeo.notVerifiable'))}</p>`}</div>
+      <div class="ec-so-what"><span class="ec-sw-icon">🧭</span><span>${esc(mentionCitationSummary)}</span></div>
+      <div class="geo-opportunities"><h3 class="subsection-heading subsection-top-gap">${esc(t('explore.aeo.whyNotVerifiableHeading'))}</h3>${sourceActionRows}</div>
+      ${findingRows}
+      <div class="ec-so-what">
+        <span class="ec-sw-icon">💡</span>
+        <span>${esc(t('explore.aeo.focusNote'))}</span>
+      </div>
+    </div>
+  </details>`;
 }
 
 function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentAnalysis) {

@@ -116,6 +116,11 @@ export function createAnalyticsData(raw = {}) {
     outboundStats: r.outboundStats ?? null,
     shareMetadata: r.shareMetadata ?? null,
 
+    // AEO / ownership overlays
+    aeoReadiness: r.aeoReadiness ?? null,
+    discoverySignals: r.discoverySignals ?? null,
+    mentionCitationTelemetry: r.mentionCitationTelemetry ?? null,
+
     // UI context
     cockpitLazyViewsEnabled: Boolean(r.cockpitLazyViewsEnabled),
     branding: { ...defaultBranding(), ...(r.branding || {}) },

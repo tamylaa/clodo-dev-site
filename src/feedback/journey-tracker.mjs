@@ -143,6 +143,7 @@ export const JOURNEY_EVENTS = {
   SITE_PICKER_SHOWN: 'site_picker_shown', // user has multiple GSC sites; shown picker
   GSC_DATA_READY: 'gsc_data_ready', // background fetch wrote data to KV successfully
   COCKPIT_ERROR: 'cockpit_error', // unhandled error in cockpit render path
+  AEO_NOT_VERIFIABLE_DIMENSION: 'aeo_not_verifiable_dimension',
   // Post-OAuth KV propagation observability
   KV_RETRY_SUCCESS: 'kv_retry_success',
   KV_RETRY_FAILED: 'kv_retry_failed',

@@ -21,23 +21,41 @@ import { t } from '../i18n/index.mjs';
 const COMPONENT_STYLES = `
 <style id="cockpit-ui-component-styles">
   /* ── Setup Status Banner ── */
-  .setup-banner { background:linear-gradient(135deg, var(--bg-card,#1e293b) 0%, var(--bg-body,#0f172a) 100%); border-bottom:1px solid var(--border,#334155); padding:0.75rem 1.5rem; font-family:var(--font,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif); position:relative; z-index:90; }
-  .setup-banner-inner { max-width:920px; margin:0 auto; display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
-  .setup-banner-ring { flex-shrink:0; position:relative; width:40px; height:40px; }
+  .setup-banner { background:linear-gradient(135deg, var(--bg-card,#1e293b) 0%, var(--bg-body,#0f172a) 100%); border-bottom:1px solid var(--border,#334155); padding:0.45rem 1.5rem; font-family:var(--font,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif); position:relative; z-index:90; }
+  .setup-banner-inner { max-width:920px; margin:0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:0.75rem; }
+  .setup-banner-ring { display:none; }
   .setup-banner-ring-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.65rem; font-weight:700; color:var(--text-primary,#e2e8f0); }
   .setup-banner-content { flex:1; min-width:180px; }
-  .setup-banner-title { font-size:0.85rem; font-weight:600; color:var(--text-primary,#f8fafc); margin-bottom:0.25rem; }
+  .setup-banner-title { font-size:0.8rem; font-weight:600; color:var(--text-primary,#f8fafc); margin-bottom:0.15rem; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; }
+  .setup-banner-status-pill { display:inline-flex; align-items:center; padding:0.06rem 0.4rem; border-radius:99px; font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:0.02em; }
+  .setup-banner-status-pill.ready { background:rgba(16,185,129,0.16); color:var(--success,#6ee7b7); }
+  .setup-banner-status-pill.partial { background:rgba(245,158,11,0.16); color:var(--warning,#fbbf24); }
+  .setup-banner-status-pill.blocked { background:rgba(239,68,68,0.16); color:var(--danger,#f87171); }
+  .setup-banner-summary { font-size:0.72rem; color:var(--text-secondary,#94a3b8); margin-bottom:0.2rem; }
+  .setup-banner-readiness-list { display:flex; flex-direction:column; gap:0.3rem; margin-top:0.15rem; }
+  .setup-banner-readiness-item { display:flex; align-items:flex-start; gap:0.4rem; font-size:0.72rem; color:var(--text-secondary,#cbd5e1); }
+  .setup-banner-readiness-level { display:inline-flex; align-items:center; justify-content:center; min-width:60px; border-radius:99px; padding:0.03rem 0.35rem; font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.02em; }
+  .setup-banner-readiness-level.blocked { background:rgba(239,68,68,0.16); color:var(--danger,#f87171); }
+  .setup-banner-readiness-level.degraded { background:rgba(245,158,11,0.16); color:var(--warning,#fbbf24); }
+  .setup-banner-readiness-level.info { background:rgba(56,189,248,0.16); color:var(--info,#7dd3fc); }
+  .setup-banner-source-title { font-size:0.68rem; color:var(--text-tertiary,#64748b); margin:0.55rem 0 0.25rem; text-transform:uppercase; letter-spacing:0.04em; }
+  .setup-banner-details { margin:0; }
+  .setup-banner-details > summary { list-style:none; cursor:pointer; font-size:0.75rem; color:var(--text-secondary,#94a3b8); user-select:none; display:inline-flex; align-items:center; gap:0.35rem; }
+  .setup-banner-details > summary::-webkit-details-marker { display:none; }
+  .setup-banner-details > summary::before { content:'▸'; color:var(--text-tertiary,#64748b); transition:transform 0.15s ease; }
+  .setup-banner-details[open] > summary::before { transform:rotate(90deg); }
+  .setup-banner-detail-body { margin-top:0.4rem; }
   .setup-banner-pills { display:flex; flex-wrap:wrap; gap:0.35rem; }
   .setup-pill { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.5rem; border-radius:99px; font-size:0.7rem; font-weight:500; white-space:nowrap; }
   .setup-pill.connected { background:rgba(16,185,129,0.15); color:var(--success,#6ee7b7); }
   .setup-pill.missing { background:rgba(245,158,11,0.1); color:var(--warning,#fbbf24); }
-  .setup-banner-actions { display:flex; gap:0.5rem; flex-shrink:0; flex-wrap:wrap; }
-  .setup-banner-btn { display:inline-flex; align-items:center; gap:0.4rem; padding:0.5rem 1rem; border-radius:8px; font-size:0.85rem; font-weight:600; text-decoration:none; transition:all 0.2s; white-space:nowrap; }
+  .setup-banner-actions { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.45rem; }
+  .setup-banner-btn { display:inline-flex; align-items:center; gap:0.4rem; padding:0.4rem 0.75rem; border-radius:8px; font-size:0.78rem; font-weight:600; text-decoration:none; transition:all 0.2s; white-space:nowrap; }
   .setup-banner-btn.primary { background:var(--accent,#3b82f6); color:#fff; }
   .setup-banner-btn.primary:hover { background:var(--accent-hover,#2563eb); }
   .setup-banner-btn.secondary { background:linear-gradient(135deg,#8b5cf6,#3b82f6); color:#fff; }
   .setup-banner-btn.secondary:hover { opacity:0.9; }
-  .setup-banner-dismiss { background:none; border:none; color:var(--text-tertiary,#64748b); font-size:1.2rem; cursor:pointer; padding:0.25rem; line-height:1; }
+  .setup-banner-dismiss { background:none; border:none; color:var(--text-tertiary,#64748b); font-size:1.05rem; cursor:pointer; padding:0.15rem; line-height:1; }
   .setup-banner-dismiss:hover { color:var(--text-secondary,#94a3b8); }
 
   /* ── Credit Status Bar ── */
@@ -55,11 +73,11 @@ const COMPONENT_STYLES = `
   /* ── Banner responsive ── */
   @media(max-width:768px) {
     .setup-banner { padding:0.5rem 1rem; }
-    .setup-banner-inner { gap:0.75rem; }
+    .setup-banner-inner { gap:0.6rem; }
     .setup-banner-ring { width:32px; height:32px; }
     .setup-banner-ring-label { font-size:0.55rem; }
     .setup-banner-actions { width:100%; }
-    .setup-banner-btn { flex:1; justify-content:center; font-size:0.8rem; padding:0.4rem 0.75rem; }
+    .setup-banner-btn { flex:1; justify-content:center; font-size:0.75rem; padding:0.38rem 0.65rem; }
     .credit-bar { padding:0.4rem 1rem; }
     .credit-bar-inner { justify-content:center; }
   }
@@ -72,6 +90,81 @@ const COMPONENT_STYLES = `
   }
 </style>
 `;
+
+function classifyDecisionReadiness({
+  sources,
+  readiness,
+  missingCount,
+  connectedCount,
+  includeOperationalReadiness = false,
+}) {
+  const issues = [];
+  const lagDays = Number(readiness?.dataLagDays || 0);
+  const credits = Number(readiness?.credits || 0);
+  const aiConnected = Boolean(sources?.ai);
+  const aiUserHasAccess = readiness?.aiUserHasAccess !== false;
+  const analysisCompleted = Boolean(readiness?.analysisCompleted);
+  const subscriptionActive = Boolean(readiness?.subscriptionActive);
+  const plan = String(readiness?.plan || 'free');
+
+  if (connectedCount === 0) {
+    issues.push({ level: 'blocked', text: t('readiness.issue.noSources') });
+  }
+  if (missingCount > 0) {
+    issues.push({
+      level: 'degraded',
+      text: t('readiness.issue.missingSources', { count: missingCount }),
+    });
+  }
+  if (includeOperationalReadiness) {
+    if (lagDays > 3) {
+      issues.push({ level: 'degraded', text: t('readiness.issue.dataLag', { days: lagDays }) });
+    }
+    if (!aiConnected) {
+      issues.push({ level: 'info', text: t('readiness.issue.aiNotConnected') });
+    } else if (!aiUserHasAccess) {
+      issues.push({ level: 'degraded', text: t('readiness.issue.aiAccessLimited') });
+    }
+    if (!analysisCompleted) {
+      issues.push({ level: 'info', text: t('readiness.issue.analysisPending') });
+    }
+    if (credits > 0 && credits <= 5) {
+      issues.push({ level: 'degraded', text: t('readiness.issue.lowCredits', { count: credits }) });
+    }
+    if (!subscriptionActive && plan !== 'free') {
+      issues.push({ level: 'degraded', text: t('readiness.issue.planInactive') });
+    }
+  }
+
+  const blocked = issues.filter((i) => i.level === 'blocked').length;
+  const degraded = issues.filter((i) => i.level === 'degraded').length;
+  const info = issues.filter((i) => i.level === 'info').length;
+
+  let state = 'ready';
+  if (blocked > 0) {
+    state = 'blocked';
+  } else if (degraded > 0) {
+    state = 'partial';
+  }
+
+  return { issues, blocked, degraded, info, state };
+}
+
+function renderReadinessIssues(issues) {
+  if (!Array.isArray(issues) || issues.length === 0) {
+    return '';
+  }
+  return `<div class="setup-banner-readiness-list">${issues
+    .map(
+      (issue) => `<div class="setup-banner-readiness-item">
+          <span class="setup-banner-readiness-level ${issue.level}">${escapeHtml(
+        t(`readiness.level.${issue.level}`)
+      )}</span>
+          <span>${escapeHtml(issue.text)}</span>
+        </div>`
+    )
+    .join('')}</div>`;
+}
 /**
  * Build a setup status banner showing connected/missing data sources.
  */
@@ -81,7 +174,8 @@ export function buildSetupStatusBanner(
   userEmail,
   sources,
   brand = PLATFORM_DEFAULTS,
-  communicationsConfig = {}
+  communicationsConfig = {},
+  readiness = {}
 ) {
   const communications = resolveCommunications(communicationsConfig, brand);
   const inApp = communications.inApp;
@@ -112,8 +206,8 @@ export function buildSetupStatusBanner(
 
   const connectedCount = items.filter((i) => i.connected).length;
   const totalCount = items.length;
+  const missingCount = Math.max(0, totalCount - connectedCount);
   const allConnected = connectedCount === totalCount;
-  const pct = Math.round((connectedCount / totalCount) * 100);
 
   const pillsHtml = items
     .map((i) => {
@@ -123,7 +217,26 @@ export function buildSetupStatusBanner(
     })
     .join('');
 
-  if (allConnected) {
+  const effectiveReadiness =
+    readiness && Object.keys(readiness).length > 0
+      ? readiness
+      : communicationsConfig?.readiness || {};
+  const includeOperationalReadiness = Object.keys(effectiveReadiness).length > 0;
+
+  const readinessView = classifyDecisionReadiness({
+    sources,
+    readiness: effectiveReadiness,
+    missingCount,
+    connectedCount,
+    includeOperationalReadiness,
+  });
+
+  const progressRatio = totalCount > 0 ? connectedCount / totalCount : 0;
+  const progressLabel = `${connectedCount}/${totalCount}`;
+  const progressColor =
+    progressRatio >= 0.5 ? 'var(--accent,#3b82f6)' : 'var(--warning,#f59e0b)';
+
+  if (allConnected && readinessView.issues.length === 0) {
     return '';
   }
   const hasCustomSetupCopy = Boolean(inApp.setupBannerTitle || inApp.setupBannerBody);
@@ -136,45 +249,54 @@ export function buildSetupStatusBanner(
     return '';
   }
 
-  const ringSize = 40;
-  const r = 16;
-  const strokeColor = pct >= 50 ? 'var(--accent,#3b82f6)' : 'var(--warning,#f59e0b)';
-  const titleText =
-    inApp.setupBannerTitle ||
-    t('setup.banner.title', { connected: connectedCount, total: totalCount });
+  const titleText = inApp.setupBannerTitle || t('readiness.banner.heading');
+  const stateLabel = t(`readiness.banner.state.${readinessView.state}`);
+  const readinessSummary = t('readiness.banner.summary', {
+    blocked: readinessView.blocked,
+    degraded: readinessView.degraded,
+    info: readinessView.info,
+  });
   const dismissLabel = inApp.dismissLabel || t('common.dismiss');
+  const summaryText = t('readiness.banner.showDetails');
   const secondaryLabel = inApp.supportCtaLabel || t('setup.banner.aiCredits');
   const bannerStyle =
     inApp.bannerStyle === IN_APP_MESSAGE_STYLE.MINIMAL
       ? 'background:var(--bg-card,#111827);border-bottom:1px solid var(--border,#334155);'
       : '';
   const bannerBody = inApp.setupBannerBody
-    ? `<div style="font-size:0.78rem;color:var(--text-muted,#94a3b8);margin-top:0.3rem;">${escapeHtml(inApp.setupBannerBody)}</div>`
-    : `<div class="setup-banner-pills">${pillsHtml}</div>`;
+    ? `<div style="font-size:0.78rem;color:var(--text-muted,#94a3b8);margin-top:0.3rem;">${escapeHtml(inApp.setupBannerBody)}</div>
+       <div style="font-size:0.72rem;color:var(--text-secondary,#94a3b8);margin-top:0.25rem;">${escapeHtml(secondaryLabel)}</div>`
+    : `<details class="setup-banner-details">
+        <summary>${escapeHtml(summaryText)}</summary>
+        <div class="setup-banner-detail-body">
+          ${renderReadinessIssues(readinessView.issues)}
+          <div class="setup-banner-source-title">${escapeHtml(
+      t('readiness.banner.sourcesSection')
+    )}</div>
+          <div class="setup-banner-pills">${pillsHtml}</div>
+          <div class="setup-banner-actions">
+            <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn primary">
+              \u2699\uFE0F ${t('setup.banner.setupSources')}
+            </a>
+            <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn secondary">
+              \uD83E\uDDE0 ${escapeHtml(secondaryLabel)}
+            </a>
+          </div>
+        </div>
+      </details>`;
 
   return `${COMPONENT_STYLES}
 <div id="setup-status-banner" class="setup-banner" style="${bannerStyle}">
   <div class="setup-banner-inner">
-    <div class="setup-banner-ring">
-      <svg width="${ringSize}" height="${ringSize}" viewBox="0 0 ${ringSize} ${ringSize}" aria-hidden="true">
-        <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--border,#334155)" stroke-width="3" />
-        <circle cx="20" cy="20" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="3"
-          stroke-dasharray="${pct} ${100 - pct}" stroke-dashoffset="25" stroke-linecap="round"
-          transform="rotate(-90 20 20)" />
-      </svg>
-      <span class="setup-banner-ring-label">${connectedCount}/${totalCount}</span>
+    <div class="setup-banner-ring" style="display:flex;position:relative;border:2px solid ${progressColor};border-radius:999px;width:40px;height:40px;flex:0 0 auto;">
+      <span class="setup-banner-ring-label">${escapeHtml(progressLabel)}</span>
     </div>
     <div class="setup-banner-content">
-      <div class="setup-banner-title">${escapeHtml(titleText)}</div>
+      <div class="setup-banner-title">${escapeHtml(titleText)}
+        <span class="setup-banner-status-pill ${readinessView.state}">${escapeHtml(stateLabel)}</span>
+      </div>
+      <div class="setup-banner-summary">${escapeHtml(readinessSummary)}</div>
       ${bannerBody}
-    </div>
-    <div class="setup-banner-actions">
-      <a href="${workerUrl}/my/settings?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn primary">
-        \u2699\uFE0F ${t('setup.banner.setupSources')}
-      </a>
-      <a href="${workerUrl}/my/billing?site=${encodeURIComponent(siteUrl)}" class="setup-banner-btn secondary">
-        \uD83E\uDDE0 ${escapeHtml(secondaryLabel)}
-      </a>
     </div>
     <button data-action="dismissSetupBanner"
       class="setup-banner-dismiss" title="${escapeHtml(dismissLabel)}" aria-label="${escapeHtml(dismissLabel)}">&times;</button>
