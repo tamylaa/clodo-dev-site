@@ -286,11 +286,23 @@ let _eventSeq = 0;
  */
 export async function emitPlatformEvent(env, eventType, payload, identity = {}, options = {}) {
   const timestamp = new Date().toISOString();
-  const eventId = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  const sourceEventId =
+    options.sourceEventId || identity.sourceEventId || payload?._sourceEventId || null;
+  const schemaVersion = Number(options.schemaVersion || payload?._schemaVersion || 1) || 1;
+  const stableSourcePart =
+    typeof sourceEventId === 'string' && sourceEventId.trim()
+      ? sourceEventId.trim().replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80)
+      : '';
+  const eventId = stableSourcePart
+    ? `src-${stableSourcePart}`
+    : `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
   const node = identity.node || 'visibility-analytics';
   const tenantId = identity.tenantId || options.tenantId || '';
   const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
   const pqlDelta = PQL_WEIGHTS[eventType] || 0;
+  const occurredAt = options.occurredAt || payload?.occurredAt || payload?.timestamp || null;
+  const occurredAtMs = occurredAt ? Date.parse(occurredAt) : NaN;
+  const freshnessMs = Number.isFinite(occurredAtMs) ? Math.max(0, Date.now() - occurredAtMs) : null;
   const publicEventName =
     options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
 
@@ -308,7 +320,13 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
       planId: identity.planId || null,
     },
     data: payload,
-    version: 1,
+    version: schemaVersion,
+    schemaVersion,
+    provenance: {
+      sourceEventId: stableSourcePart || null,
+      sourceOccurredAt: occurredAt || null,
+      freshnessMs,
+    },
   };
 
   let persisted = false;
@@ -318,11 +336,34 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const metrics = { emitted: 1 };
   const kvPersist = options.kvPersist !== false;
 
+  if (freshnessMs !== null) {
+    metrics.freshness_samples = 1;
+    metrics.freshness_total_ms = freshnessMs;
+  }
+
   // ── 1. Persist to KV event journal ──────────────────────────────
   // When kvPersist is false, skip all KV writes (saves 3+ KV ops per event).
   // Used by outbound pipeline events where D1 is the source of truth.
   if (kvPersist && env?.KV_ANALYTICS) {
     const kvPrefix = tenantId ? `${tenantId}:` : '';
+
+    // Best-effort duplicate signal using upstream sourceEventId provenance.
+    if (stableSourcePart) {
+      try {
+        const dedupeKey = `${kvPrefix}event-dedupe:${eventType}:${stableSourcePart}`;
+        const seen = await env.KV_ANALYTICS.get(dedupeKey);
+        if (seen) {
+          metrics.duplicate_events = 1;
+        } else {
+          await env.KV_ANALYTICS.put(dedupeKey, timestamp, {
+            expirationTtl: EVENT_JOURNAL_TTL,
+          });
+        }
+      } catch {
+        // Duplicate signal is observational only.
+      }
+    }
+
     try {
       await Promise.all([
         // Individual event (for replay/audit) — tenant-scoped
@@ -370,7 +411,10 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         _plgStage: event.plgStage,
         _platformEventId: event.id,
         _publicEventName: event.publicEvent,
+        _sourceEventId: stableSourcePart || null,
+        _pipelineFreshnessMs: freshnessMs,
       },
+      schemaVersion,
     };
 
     // Retry up to 2 times with exponential backoff (200ms, 600ms)
@@ -904,6 +948,10 @@ export async function getHealthStats(env) {
       stats.emitted > 0
         ? `${(((stats.emitted - stats.persist_failed) / stats.emitted) * 100).toFixed(1)}%`
         : 'N/A';
+    stats.avgFreshnessMs =
+      stats.freshness_samples > 0
+        ? Math.round(stats.freshness_total_ms / stats.freshness_samples)
+        : 0;
     return stats;
   } catch (e) {
     return { ..._emptyStats(), error: e.message };
@@ -918,6 +966,10 @@ function _emptyStats() {
     fwd_failed: 0,
     persist_failed: 0,
     identity_linked: 0,
+    duplicate_events: 0,
+    freshness_samples: 0,
+    freshness_total_ms: 0,
+    avgFreshnessMs: 0,
     lastUpdated: null,
   };
 }

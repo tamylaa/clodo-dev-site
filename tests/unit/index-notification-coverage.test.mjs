@@ -91,6 +91,8 @@ vi.mock('../../src/api/user-cockpit-handler.mjs', () => ({
   handleAdminUserCockpitCacheList: vi.fn(async () => stubResponse('adminUserCockpitCacheList')),
   handleAdminUserConsolidatedRead: vi.fn(async () => stubResponse('adminUserConsolidatedRead')),
   handleAdminUserCockpitWarm: vi.fn(async () => stubResponse('adminUserCockpitWarm')),
+  handleAgentContext: vi.fn(async () => stubResponse('agentContext')),
+  handleSiteHistory: vi.fn(async () => stubResponse('siteHistory')),
 }));
 
 vi.mock('../../src/api/cockpit-data-api.mjs', () => ({
@@ -1415,7 +1417,7 @@ describe('index-notification router', () => {
         makeReq('/platform/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: 'signup', data: { email: 'a@b.com' }, identity: { email: 'a@b.com' } }),
+          body: JSON.stringify({ event: 'user.signup', data: { email: 'a@b.com' }, identity: { email: 'a@b.com' } }),
         }),
         env,
         ctx,
@@ -1425,10 +1427,28 @@ describe('index-notification router', () => {
       expect(body.ok).toBe(true);
       expect(emitPlatformEvent).toHaveBeenCalledWith(
         env,
-        'signup',
+        'user.signup',
         { email: 'a@b.com' },
         expect.objectContaining({ email: 'a@b.com' }),
+        expect.objectContaining({ schemaVersion: 1 }),
       );
+    });
+
+    it('returns 400 when contract validation fails', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'unknown.event', data: {} }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(400);
+      const body = await resp.json();
+      expect(body.ok).toBe(false);
+      expect(body.code).toBe('EVENT_CONTRACT_VALIDATION_FAILED');
     });
 
     it('returns 500 when emitPlatformEvent throws', async () => {
@@ -1438,7 +1458,7 @@ describe('index-notification router', () => {
         makeReq('/platform/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: 'signup', data: {} }),
+          body: JSON.stringify({ event: 'user.signup', data: {} }),
         }),
         env,
         ctx,

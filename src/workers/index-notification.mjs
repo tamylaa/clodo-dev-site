@@ -36,7 +36,7 @@ import { etagMiddleware } from '../utils/etag.mjs';
 // ── Route Handlers ────────────────────────────────────────────────────────
 import { handleHealthCheck, handleManualTrigger } from './routes/health-routes.mjs';
 import { handleCockpit, handleVisualizationDashboard } from './routes/cockpit-routes.mjs';
-import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm } from '../api/user-cockpit-handler.mjs';
+import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm, handleAgentContext, handleSiteHistory } from '../api/user-cockpit-handler.mjs';
 import { handleCockpitDataAPI } from '../api/cockpit-data-api.mjs';
 import { handleRecommendationsAPI } from '../api/recommendations-api.mjs';
 import { buildExploreView } from '../visualization/cockpit/components/explore-view.mjs';
@@ -794,6 +794,16 @@ app.get('/api/my/recommendations', async (c) => {
   return handleRecommendationsAPI(c.req.raw, c.env, c.get('tenant'));
 });
 
+// Agent context — lean distilled summary for AI agent workflows (session or Bearer auth)
+app.get('/api/my/agent-context', async (c) => {
+  return handleAgentContext(c.req.raw, c.env);
+});
+
+// Site history — time-series snapshots for trend analysis and agent knowledge base
+app.get('/api/my/site-history', async (c) => {
+  return handleSiteHistory(c.req.raw, c.env);
+});
+
 // Growth Plan — GET latest plan + history; POST /generate to force-refresh
 app.get('/api/my/growth-plan', async (c) => {
   const sessionUser = await getSessionUser(c.req.raw, c.env);
@@ -1490,14 +1500,48 @@ app.post('/platform/events', async (c) => {
   }
   try {
     const body = await c.req.json();
+    const { validateIncomingPlatformEvent } = await import('../platform/event-contracts.mjs');
+    const validation = validateIncomingPlatformEvent(body);
+    if (!validation.ok) {
+      return c.json(
+        {
+          ok: false,
+          code: 'EVENT_CONTRACT_VALIDATION_FAILED',
+          errors: validation.errors,
+          warnings: validation.warnings,
+        },
+        400
+      );
+    }
+
     const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
-    const identity = { ...(body.identity || {}), tenantId: c.get('tenant')?.siteId };
-    const result = await emitPlatformEvent(c.env, body.event, body.data || {}, identity);
-    return c.json({ ok: true, ...result });
+    const normalized = validation.normalized;
+    const identity = { ...(normalized.identity || {}), tenantId: c.get('tenant')?.siteId };
+    const result = await emitPlatformEvent(c.env, normalized.event, normalized.data || {}, identity, {
+      schemaVersion: normalized.schemaVersion,
+      sourceEventId: normalized.sourceEventId,
+      occurredAt: normalized.occurredAt,
+    });
+    return c.json({ ok: true, warnings: validation.warnings, ...result });
   } catch (e) {
     log.error('[Platform Events] Error:', e.message);
     return c.json({ ok: false, error: e.message }, 500);
   }
+});
+
+// ── Platform Event Contracts (/platform/events/catalog) ─────────────────
+// Admin/internal-only: machine-readable contract snapshot for integration tests.
+app.get('/platform/events/catalog', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const { EVENT_SCHEMA, getEventContractSnapshot } = await import('../platform/event-contracts.mjs');
+  return c.json({
+    ok: true,
+    schema: EVENT_SCHEMA,
+    count: getEventContractSnapshot().length,
+    events: getEventContractSnapshot(),
+  });
 });
 
 // ── Platform Event Journal (/platform/events/journal) ────────────────────
@@ -1600,12 +1644,26 @@ app.post('/platform/dlq/replay', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
   }
-  const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 100 });
+  const body = await c.req.json().catch(() => ({}));
+  const limit = Math.max(1, Math.min(Number(body.limit || 50), 200));
+  const dryRun = body.dryRun === true;
+  if (!dryRun && !c.env.MARKETING) {
+    return c.json({ ok: false, error: 'MARKETING binding is required for replay' }, 503);
+  }
+  const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit });
   let replayed = 0,
-    failed = 0;
-  for (const key of listed.keys) {
+    failed = 0,
+    scanned = 0;
+  const startedAt = new Date().toISOString();
+  const keys = (listed.keys || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const key of keys) {
+    scanned++;
     const raw = await c.env.KV_ANALYTICS.get(key.name);
     if (!raw) {
+      continue;
+    }
+    if (dryRun) {
       continue;
     }
     try {
@@ -1615,7 +1673,7 @@ app.post('/platform/dlq/replay', async (c) => {
           headers: {
             'Content-Type': 'application/json',
             ...(c.env.INTERNAL_SECRET ? { 'X-Internal-Secret': c.env.INTERNAL_SECRET } : {}),
-            'cf-worker': SERVICE_NAMES.CORE,
+            'cf-worker': 'visibility-analytics',
           },
           body: raw,
         })
@@ -1630,7 +1688,77 @@ app.post('/platform/dlq/replay', async (c) => {
       failed++;
     }
   }
-  return c.json({ ok: true, replayed, failed, remaining: listed.keys.length - replayed });
+
+  // Persist replay audit summary for deterministic runbook traceability.
+  const audit = {
+    startedAt,
+    completedAt: new Date().toISOString(),
+    dryRun,
+    requestedLimit: limit,
+    scanned,
+    replayed,
+    failed,
+    remainingEstimate: Math.max(0, (keys || []).length - replayed),
+  };
+  try {
+    await c.env.KV_ANALYTICS.put(`dlq:replay:audit:${Date.now()}`, JSON.stringify(audit), {
+      expirationTtl: 30 * 24 * 3600,
+    });
+  } catch {
+    /* non-critical */
+  }
+
+  return c.json({ ok: true, ...audit });
+});
+
+// ── Growth Context APIs (/platform/context/*) ───────────────────────────
+// Admin/internal-only deterministic payloads for message-safe downstream usage.
+app.get('/platform/context/adoption-summary', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const url = new URL(c.req.url);
+  const { buildAdoptionSummary } = await import('../platform/growth-context.mjs');
+  const summary = await buildAdoptionSummary(c.env, {
+    email: url.searchParams.get('email') || undefined,
+    shop: url.searchParams.get('shop') || undefined,
+    tenantId: c.get('tenant')?.siteId,
+    windowDays: Number(url.searchParams.get('windowDays') || 30),
+  });
+  return c.json({ ok: true, summary });
+});
+
+app.get('/platform/context/health-brief', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const url = new URL(c.req.url);
+  const { buildHealthBrief } = await import('../platform/growth-context.mjs');
+  const brief = await buildHealthBrief(c.env, {
+    email: url.searchParams.get('email') || undefined,
+    shop: url.searchParams.get('shop') || undefined,
+    tenantId: c.get('tenant')?.siteId,
+    windowDays: Number(url.searchParams.get('windowDays') || 30),
+  });
+  return c.json({ ok: true, brief });
+});
+
+app.get('/platform/context/segment-export', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — service binding or admin required', 403, c.req.raw);
+  }
+  const url = new URL(c.req.url);
+  const segments = (url.searchParams.get('segments') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const { buildSegmentExport } = await import('../platform/growth-context.mjs');
+  const exportData = await buildSegmentExport(c.env, {
+    tenantId: c.get('tenant')?.siteId,
+    segments,
+    limit: Number(url.searchParams.get('limit') || 200),
+  });
+  return c.json({ ok: true, export: exportData });
 });
 
 // Health status endpoint
