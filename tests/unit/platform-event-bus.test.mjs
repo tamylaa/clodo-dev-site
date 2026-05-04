@@ -150,6 +150,40 @@ describe('emitPlatformEvent', () => {
     expect(result.persisted).toBe(true);
   });
 
+  it('retries failed marketing forwards and writes the final envelope to DLQ', async () => {
+    vi.useFakeTimers();
+    try {
+      const mockMarketing = {
+        fetch: vi.fn(async () => new Response('fail', { status: 500 })),
+      };
+      const env = createEnv({ MARKETING: mockMarketing });
+
+      const resultPromise = emitPlatformEvent(env, PLATFORM_EVENTS.USER_SIGNUP, {}, {
+        email: 'retry@test.com',
+      });
+
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+
+      expect(result.forwarded).toBe(false);
+      expect(result.persisted).toBe(true);
+      expect(mockMarketing.fetch).toHaveBeenCalledTimes(3);
+
+      const dlqWrites = env.KV_ANALYTICS.put.mock.calls.filter(([key]) =>
+        String(key).startsWith('dlq:marketing:')
+      );
+      expect(dlqWrites).toHaveLength(1);
+
+      const [, dlqEnvelope] = dlqWrites[0];
+      const parsed = JSON.parse(dlqEnvelope);
+      expect(parsed.event).toBe('user.signup');
+      expect(parsed.source).toBe('visibility-analytics');
+      expect(parsed.data._platformEventId).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('survives with no KV_ANALYTICS', async () => {
     const result = await emitPlatformEvent({}, PLATFORM_EVENTS.USER_SIGNUP, {}, {});
     expect(result.eventId).toBeTruthy();
