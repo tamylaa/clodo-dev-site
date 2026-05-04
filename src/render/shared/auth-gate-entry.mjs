@@ -191,6 +191,8 @@ export function serveAuthGatePage(request, options = {}) {
   const primaryButtonIcon = enterpriseSsoEnabled
     ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 3v6c0 5-3.4 9.6-7 11-3.6-1.4-7-6-7-11V5l7-3zm0 2.1L7 6.3v4.7c0 4.2 2.7 8 5 9.2 2.3-1.2 5-5 5-9.2V6.3l-5-2.2z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>';
+  const renderPrimaryConnectButton = ({ id, className = '' }) =>
+    `<button class="btn btn-primary ${className}" id="${id}" type="button" data-auth-connect="primary">\n          ${primaryButtonIcon}\n          ${escapeHtml(primaryButtonLabel)}\n        </button>`;
   const loginBrandingScript = JSON.stringify({
     primaryAuthFlow,
     primaryButtonLabel,
@@ -567,10 +569,7 @@ export function serveAuthGatePage(request, options = {}) {
       <h1>Your site has SEO issues.<br>Other tools show you charts.<br><em>We fix them.</em></h1>
       <p class="sub">Connect Google Search Console. Get a diagnosis in 90 seconds. Approve a fix. Watch the numbers move. The engine measures every action so the next recommendation is sharper.</p>
       <div class="hero-demo-bar">
-        <button class="btn btn-primary hero-cta" id="hero-connect-btn" type="button">
-          ${primaryButtonIcon}
-          ${escapeHtml(primaryButtonLabel)}
-        </button>
+        ${renderPrimaryConnectButton({ id: 'hero-connect-btn', className: 'hero-cta' })}
         <span class="hero-demo-hint">or <a href="${workerUrl}/cockpit" style="color:var(--accent);text-decoration:underline;">explore the live demo</a> â€” no sign-up needed</span>
       </div>
     </div>
@@ -719,13 +718,10 @@ export function serveAuthGatePage(request, options = {}) {
           <li><span class="num">2</span>Pick which site to analyze</li>
           <li><span class="num">3</span>Read this week's headline â€” done</li>
         </ol>
-        <button class="btn btn-primary" id="connect-btn" type="button">
-          ${primaryButtonIcon}
-          ${escapeHtml(primaryButtonLabel)}
-        </button>
+        ${renderPrimaryConnectButton({ id: 'connect-btn' })}
         <div class="consent-panel">
           <label class="consent-check" for="consent-check">
-            <input type="checkbox" id="consent-check">
+            <input type="checkbox" id="consent-check" checked>
             <span>
               I have reviewed and accept the
               <a href="${workerUrl}${COMPLIANCE_PATHS.PRIVACY}" target="_blank" rel="noopener">Privacy Policy</a>,
@@ -948,9 +944,13 @@ export function serveAuthGatePage(request, options = {}) {
       return true;
     }
 
-    async function startOAuth() {
-      var btn = document.getElementById('connect-btn');
+    async function startOAuth(triggerButtonId) {
+      var triggerBtn = triggerButtonId ? document.getElementById(triggerButtonId) : null;
+      var btn = triggerBtn || document.getElementById('connect-btn');
       var primaryLabel = LOGIN_BRANDING.primaryButtonLabel || 'Continue';
+      if (!btn) {
+        return;
+      }
       btn.disabled = true;
       btn.textContent = LOGIN_BRANDING.primaryAuthFlow === 'enterprise_sso'
         ? 'Redirecting to organization sign-in\u2026'
@@ -1114,12 +1114,16 @@ export function serveAuthGatePage(request, options = {}) {
 
       var connectBtn = document.getElementById('connect-btn');
       if (connectBtn) {
-        connectBtn.addEventListener('click', startOAuth);
+        connectBtn.addEventListener('click', function() {
+          startOAuth('connect-btn');
+        });
       }
 
       var heroConnectBtn = document.getElementById('hero-connect-btn');
       if (heroConnectBtn) {
-        heroConnectBtn.addEventListener('click', startOAuth);
+        heroConnectBtn.addEventListener('click', function() {
+          startOAuth('hero-connect-btn');
+        });
       }
 
       var toggleEntBtn = document.getElementById('toggle-ent-btn');

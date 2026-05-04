@@ -1670,7 +1670,7 @@ app.post('/platform/dlq/replay', async (c) => {
     // replay only once and drop duplicate keys from the queue.
     if (seenReplaySignatures.has(raw)) {
       deduped++;
-      await c.env.KV_ANALYTICS.delete(key.name).catch(() => {});
+      await c.env.KV_ANALYTICS.delete(key.name).catch(() => { });
       continue;
     }
     seenReplaySignatures.add(raw);

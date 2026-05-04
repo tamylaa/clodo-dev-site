@@ -473,7 +473,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
 
   // ── 4. Flush accumulated metrics in a single KV write ──────────
   if (kvPersist) {
-    _flushMetrics(env, metrics).catch(() => {});
+    _flushMetrics(env, metrics).catch(() => { });
   }
 
   return { eventId, persisted, forwarded };
