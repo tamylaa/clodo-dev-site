@@ -1710,13 +1710,61 @@ describe('index-notification router', () => {
       });
     });
 
-    it('POST /platform/dlq/replay dedupes duplicate envelopes by payload signature', async () => {
+    it('POST /platform/dlq/replay dedupes duplicate envelopes by stable platform event id', async () => {
       isServiceBindingOrAdmin.mockReturnValue(true);
       env.KV_ANALYTICS.list.mockResolvedValue({
         keys: [{ name: 'dlq:marketing:evt2' }, { name: 'dlq:marketing:evt1' }],
       });
 
-      const sameEnvelope = JSON.stringify({ event: 'user.signup', data: { id: 'same' } });
+      env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+        if (key === 'dlq:marketing:evt2') {
+          return JSON.stringify({
+            event: 'user.signup',
+            timestamp: '2026-05-04T00:00:02.000Z',
+            data: { _platformEventId: 'src-123', email: 'b@example.com' },
+          });
+        }
+
+        return JSON.stringify({
+          event: 'user.signup',
+          timestamp: '2026-05-04T00:00:01.000Z',
+          data: { _platformEventId: 'src-123', email: 'a@example.com' },
+        });
+      });
+
+      const envWithMarketing = {
+        ...env,
+        MARKETING: {
+          fetch: vi.fn(async () => new Response('ok', { status: 200 })),
+        },
+      };
+
+      const resp = await fetch(
+        makeReq('/platform/dlq/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun: false, limit: 10 }),
+        }),
+        envWithMarketing,
+        ctx,
+      );
+
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.replayed).toBe(1);
+      expect(body.deduped).toBe(1);
+      expect(envWithMarketing.MARKETING.fetch).toHaveBeenCalledTimes(1);
+      expect(env.KV_ANALYTICS.delete).toHaveBeenCalledWith('dlq:marketing:evt2');
+    });
+
+    it('POST /platform/dlq/replay falls back to raw-envelope dedupe when no event id is present', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt2' }, { name: 'dlq:marketing:evt1' }],
+      });
+
+      const sameEnvelope = JSON.stringify({ event: 'user.signup', data: { email: 'same@example.com' } });
       env.KV_ANALYTICS.get.mockResolvedValue(sameEnvelope);
 
       const envWithMarketing = {

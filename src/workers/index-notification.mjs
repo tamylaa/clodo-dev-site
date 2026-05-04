@@ -1640,6 +1640,31 @@ app.get('/platform/dlq', async (c) => {
   return c.json({ ok: true, count: items.length, items });
 });
 
+function getReplayDedupKey(raw) {
+  if (typeof raw !== 'string' || !raw) {
+    return '';
+  }
+
+  try {
+    const envelope = JSON.parse(raw);
+    const platformEventId =
+      typeof envelope?.data?._platformEventId === 'string' ? envelope.data._platformEventId.trim() : '';
+    if (platformEventId) {
+      return `platform:${platformEventId}`;
+    }
+
+    const sourceEventId =
+      typeof envelope?.data?._sourceEventId === 'string' ? envelope.data._sourceEventId.trim() : '';
+    if (sourceEventId) {
+      return `source:${sourceEventId}`;
+    }
+  } catch {
+    // Fall back to the raw envelope when the payload is not valid JSON.
+  }
+
+  return `raw:${raw}`;
+}
+
 app.post('/platform/dlq/replay', async (c) => {
   if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
     return jsonError('Unauthorized — admin access required', 403, c.req.raw);
@@ -1657,7 +1682,7 @@ app.post('/platform/dlq/replay', async (c) => {
     deduped = 0;
   const startedAt = new Date().toISOString();
   const keys = (listed.keys || []).slice().sort((a, b) => a.name.localeCompare(b.name));
-  const seenReplaySignatures = new Set();
+  const seenReplayKeys = new Set();
 
   for (const key of keys) {
     scanned++;
@@ -1666,14 +1691,15 @@ app.post('/platform/dlq/replay', async (c) => {
       continue;
     }
 
-    // Deterministic in-run dedupe: if multiple DLQ keys contain the same envelope,
-    // replay only once and drop duplicate keys from the queue.
-    if (seenReplaySignatures.has(raw)) {
+    // Deterministic in-run dedupe: prefer stable platform/source event IDs,
+    // then fall back to the raw envelope when no identity is available.
+    const replayDedupKey = getReplayDedupKey(raw);
+    if (seenReplayKeys.has(replayDedupKey)) {
       deduped++;
       await c.env.KV_ANALYTICS.delete(key.name).catch(() => { });
       continue;
     }
-    seenReplaySignatures.add(raw);
+    seenReplayKeys.add(replayDedupKey);
 
     if (dryRun) {
       continue;
