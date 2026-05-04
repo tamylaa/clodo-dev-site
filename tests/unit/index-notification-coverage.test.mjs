@@ -302,6 +302,24 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
   getHealthStats: vi.fn(async () => ({ forwarded: 10, failed: 0 })),
 }));
 
+vi.mock('../../src/platform/growth-context.mjs', () => ({
+  buildAdoptionSummary: vi.fn(async () => ({
+    subject: { email: 'email:masked', shop: 'shop:masked' },
+    windowDays: 30,
+    totalEvents: 3,
+  })),
+  buildHealthBrief: vi.fn(async () => ({
+    segment: 'warm',
+    pqlScore: 42,
+    lifecycle: { freshnessHours: 5 },
+  })),
+  buildSegmentExport: vi.fn(async () => ({
+    segments: ['warm'],
+    count: 1,
+    rows: [{ segment: 'warm', email: 'email:masked' }],
+  })),
+}));
+
 vi.mock('../../src/database/migration-runner.mjs', () => ({
   getMigrationStatus: vi.fn(async () => ({ applied: ['0001'], pending: [] })),
   runMigrations: vi.fn(async () => ({ applied: ['0001'], error: null })),
@@ -1491,6 +1509,23 @@ describe('index-notification router', () => {
     });
   });
 
+  describe('GET /platform/events/catalog', () => {
+    it('returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/events/catalog'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('returns catalog snapshot for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/platform/events/catalog'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.count).toBeGreaterThan(0);
+      expect(Array.isArray(body.events)).toBe(true);
+    });
+  });
+
   // ─── Platform Lead ────────────────────────────────────────────
 
   describe('GET /platform/lead', () => {
@@ -1639,6 +1674,76 @@ describe('index-notification router', () => {
       expect(body.failed).toBe(0);
     });
 
+    it('POST /platform/dlq/replay supports dry-run with bounded limit', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt2' }, { name: 'dlq:marketing:evt1' }],
+      });
+      env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+        if (key === 'dlq:marketing:evt2') {
+          return JSON.stringify({ event: 'test', data: { id: '2' } });
+        }
+        return JSON.stringify({ event: 'test', data: { id: '1' } });
+      });
+      env.KV_ANALYTICS.put.mockResolvedValue(undefined);
+
+      const resp = await fetch(
+        makeReq('/platform/dlq/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun: true, limit: 500 }),
+        }),
+        env,
+        ctx,
+      );
+
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.dryRun).toBe(true);
+      expect(body.requestedLimit).toBe(200);
+      expect(body.scanned).toBe(2);
+      expect(body.deduped).toBe(0);
+      expect(env.KV_ANALYTICS.list).toHaveBeenLastCalledWith({
+        prefix: 'dlq:marketing:',
+        limit: 200,
+      });
+    });
+
+    it('POST /platform/dlq/replay dedupes duplicate envelopes by payload signature', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      env.KV_ANALYTICS.list.mockResolvedValue({
+        keys: [{ name: 'dlq:marketing:evt2' }, { name: 'dlq:marketing:evt1' }],
+      });
+
+      const sameEnvelope = JSON.stringify({ event: 'user.signup', data: { id: 'same' } });
+      env.KV_ANALYTICS.get.mockResolvedValue(sameEnvelope);
+
+      const envWithMarketing = {
+        ...env,
+        MARKETING: {
+          fetch: vi.fn(async () => new Response('ok', { status: 200 })),
+        },
+      };
+
+      const resp = await fetch(
+        makeReq('/platform/dlq/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun: false, limit: 10 }),
+        }),
+        envWithMarketing,
+        ctx,
+      );
+
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.replayed).toBe(1);
+      expect(body.deduped).toBe(1);
+      expect(envWithMarketing.MARKETING.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('POST /platform/dlq/replay counts failures', async () => {
       isServiceBindingOrAdmin.mockReturnValue(true);
       env.KV_ANALYTICS.list.mockResolvedValue({
@@ -1677,6 +1782,58 @@ describe('index-notification router', () => {
       const resp = await fetch(makeReq('/platform/dlq/replay', { method: 'POST' }), envWithMarketing, ctx);
       const body = await resp.json();
       expect(body.failed).toBe(1);
+    });
+
+    it('POST /platform/dlq/replay returns 503 when MARKETING is missing and not dry-run', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/dlq/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun: false }),
+        }),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(503);
+    });
+  });
+
+  describe('platform context endpoints', () => {
+    it('GET /platform/context/adoption-summary returns 403 for non-admin', async () => {
+      const resp = await fetch(makeReq('/platform/context/adoption-summary?email=a@b.com'), env, ctx);
+      expect(resp.status).toBe(403);
+    });
+
+    it('GET /platform/context/adoption-summary returns data for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/platform/context/adoption-summary?email=a@b.com'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.summary).toBeDefined();
+    });
+
+    it('GET /platform/context/health-brief returns data for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(makeReq('/platform/context/health-brief?email=a@b.com'), env, ctx);
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.brief).toBeDefined();
+    });
+
+    it('GET /platform/context/segment-export returns data for admin', async () => {
+      isServiceBindingOrAdmin.mockReturnValue(true);
+      const resp = await fetch(
+        makeReq('/platform/context/segment-export?segments=warm,pql&limit=20'),
+        env,
+        ctx,
+      );
+      expect(resp.status).toBe(200);
+      const body = await resp.json();
+      expect(body.ok).toBe(true);
+      expect(body.export).toBeDefined();
     });
   });
 

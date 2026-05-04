@@ -1653,9 +1653,11 @@ app.post('/platform/dlq/replay', async (c) => {
   const listed = await c.env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit });
   let replayed = 0,
     failed = 0,
-    scanned = 0;
+    scanned = 0,
+    deduped = 0;
   const startedAt = new Date().toISOString();
   const keys = (listed.keys || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const seenReplaySignatures = new Set();
 
   for (const key of keys) {
     scanned++;
@@ -1663,6 +1665,16 @@ app.post('/platform/dlq/replay', async (c) => {
     if (!raw) {
       continue;
     }
+
+    // Deterministic in-run dedupe: if multiple DLQ keys contain the same envelope,
+    // replay only once and drop duplicate keys from the queue.
+    if (seenReplaySignatures.has(raw)) {
+      deduped++;
+      await c.env.KV_ANALYTICS.delete(key.name).catch(() => {});
+      continue;
+    }
+    seenReplaySignatures.add(raw);
+
     if (dryRun) {
       continue;
     }
@@ -1696,6 +1708,7 @@ app.post('/platform/dlq/replay', async (c) => {
     dryRun,
     requestedLimit: limit,
     scanned,
+    deduped,
     replayed,
     failed,
     remainingEstimate: Math.max(0, (keys || []).length - replayed),

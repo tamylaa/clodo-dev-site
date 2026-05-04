@@ -47,6 +47,26 @@ describe('event-contracts', () => {
     expect(result.errors.join(' ')).toContain('Missing required data field for lead.captured: email');
   });
 
+  it('rejects schema versions lower than minimum supported', () => {
+    const result = validateIncomingPlatformEvent({
+      event: 'user.signup',
+      schemaVersion: EVENT_SCHEMA.MIN_SUPPORTED_VERSION - 1,
+      data: {},
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(' ')).toContain('deprecated');
+  });
+
+  it('rejects schema versions higher than current', () => {
+    const result = validateIncomingPlatformEvent({
+      event: 'user.signup',
+      schemaVersion: EVENT_SCHEMA.CURRENT_VERSION + 1,
+      data: {},
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(' ')).toContain('not supported');
+  });
+
   it('has catalog entries for all required outbound email lifecycle events', () => {
     const required = [
       'outbound.email_sent',
