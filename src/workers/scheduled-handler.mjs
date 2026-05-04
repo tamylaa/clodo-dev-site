@@ -226,7 +226,7 @@ async function _replayDLQ(env) {
             headers: {
               'Content-Type': 'application/json',
               ...(env.INTERNAL_SECRET ? { 'X-Internal-Secret': env.INTERNAL_SECRET } : {}),
-              'cf-worker': SERVICE_NAMES.CORE,
+              'cf-worker': 'visibility-analytics',
             },
             body: JSON.stringify(envelope),
             signal: controller.signal,
@@ -1087,6 +1087,66 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
         }
       } catch (err) {
         log.error(`[Scheduled:${tenant.siteId}] Growth plan snapshot failed: ${err.message}`);
+      }
+
+      // Recommendation outcome followup snapshots (verification loop, Phase F).
+      // After 7+ days, compute delta against the current GSC data and store outcome_label.
+      try {
+        if (tenant.env?.DB) {
+          const {
+            listPendingFollowups,
+            recordFollowup,
+          } = await import('../database/recommendation-outcomes-store.mjs');
+          const siteId = tenant.siteId;
+          const pending = await listPendingFollowups(tenant.env.DB, siteId);
+          if (pending.length > 0) {
+            const consolidated = await tenant.kvGet('latest-consolidated', 'json');
+            const gsc = consolidated?.gsc || {};
+            const followup = {
+              clicks: gsc.totalClicks ?? 0,
+              impressions: gsc.totalImpressions ?? 0,
+              position: gsc.avgPosition ?? 0,
+            };
+            let resolved = 0;
+            for (const row of pending) {
+              try {
+                await recordFollowup(tenant.env.DB, row.id, followup);
+                resolved++;
+              } catch (_e) {
+                // Skip individual failures — process remaining.
+              }
+            }
+            log.log(`[Scheduled:${siteId}] Outcome followups resolved: ${resolved}/${pending.length}`);
+          }
+        }
+      } catch (err) {
+        log.error(`[Scheduled:${tenant.siteId}] Outcome followup failed: ${err.message}`);
+      }
+
+      // Site snapshot for knowledge base / history trend.
+      try {
+        if (tenant.env?.DB) {
+          const { saveSiteSnapshot } = await import('../database/site-snapshot-store.mjs');
+          const { distillAgentContext } = await import('../api/agent-context-distiller.mjs');
+          const siteId = tenant.siteId;
+          const consolidated = await tenant.kvGet('latest-consolidated', 'json');
+          const aiResult = await tenant.kvGet('latest-ai-result', 'json');
+          const insights = await tenant.kvGet(`insights:${siteId}`, 'json');
+          if (consolidated) {
+            const distilled = distillAgentContext({
+              siteId,
+              siteUrl: tenant.env?.SITE_URL || '',
+              consolidated,
+              aiResult,
+              insights,
+            });
+            const gscSummary = consolidated?.gsc || {};
+            await saveSiteSnapshot(tenant.env.DB, siteId, distilled, gscSummary);
+            log.log(`[Scheduled:${siteId}] Site snapshot saved`);
+          }
+        }
+      } catch (err) {
+        log.error(`[Scheduled:${tenant.siteId}] Site snapshot failed: ${err.message}`);
       }
 
       // track run time for admin visibility

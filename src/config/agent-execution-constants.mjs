@@ -183,4 +183,5 @@ export const MCP_TOOL_NAMES = Object.freeze({
   EXPORT_DATA: 'export_data',
   GET_POLICY: 'get_automation_policy',
   UPDATE_POLICY: 'update_automation_policy',
+  GET_SITE_SUMMARY: 'get_site_summary',
 });

@@ -224,6 +224,17 @@ function _buildToolDefinitions() {
         required: ['siteId'],
       },
     },
+    {
+      name: MCP_TOOL_NAMES.GET_SITE_SUMMARY,
+      description: t(`mcp.tool.${MCP_TOOL_NAMES.GET_SITE_SUMMARY}`),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          siteId: { type: 'string', description: 'Site identifier' },
+        },
+        required: ['siteId'],
+      },
+    },
   ];
 }
 
@@ -321,9 +332,50 @@ async function _dispatchTool(env, kv, toolName, params) {
       return data || { paths: [] };
     }
 
+    case MCP_TOOL_NAMES.GET_SITE_SUMMARY: {
+      const { distillAgentContext } = await import('../../api/agent-context-distiller.mjs');
+      const [consolidated, aiResult, insights, growthPaths] = await Promise.all([
+        kv.get(`consolidated:${scope}`, { type: 'json' }).catch(() => null),
+        kv.get(`recommendations:${scope}`, { type: 'json' }).catch(() => null),
+        kv.get(`insights:${scope}`, { type: 'json' }).catch(() => null),
+        kv.get(`growth-paths:${scope}`, { type: 'json' }).catch(() => null),
+      ]);
+      return distillAgentContext({
+        siteId: scope,
+        siteUrl: env?.SITE_URL || '',
+        consolidated,
+        aiResult,
+        insights,
+        growthPaths,
+        agentActionsUrl: `${env?.SITE_URL || ''}/api/my/agent-context?siteId=${encodeURIComponent(scope)}`,
+      });
+    }
+
     case MCP_TOOL_NAMES.ASK_AI: {
-      // Delegate to AI engine if available
-      return { answer: 'AI engine query not yet wired through MCP', question: params.question };
+      // Build a lean analytics context from KV data before calling the AI engine.
+      const { distillAgentContext } = await import('../../api/agent-context-distiller.mjs');
+      const [consolidatedAsk, aiResultAsk, insightsAsk] = await Promise.all([
+        kv.get(`consolidated:${scope}`, { type: 'json' }).catch(() => null),
+        kv.get(`recommendations:${scope}`, { type: 'json' }).catch(() => null),
+        kv.get(`insights:${scope}`, { type: 'json' }).catch(() => null),
+      ]);
+      const askContext = distillAgentContext({
+        siteId: scope,
+        siteUrl: env?.SITE_URL || '',
+        consolidated: consolidatedAsk,
+        aiResult: aiResultAsk,
+        insights: insightsAsk,
+      });
+
+      const { AiEngineClient } = await import('../../ai/ai-engine-client.mjs');
+      const aiEngine = new AiEngineClient(env);
+      if (!aiEngine.enabled) {
+        return { answer: 'AI engine is not configured for this deployment.', question: params.question };
+      }
+      const aiResp = await aiEngine.converse(params.question, askContext);
+      const answer =
+        aiResp?.response || aiResp?.message || aiResp?.reply || aiResp?.text || aiResp?.content || '';
+      return { answer: answer || 'No response from AI engine.', question: params.question };
     }
 
     case MCP_TOOL_NAMES.EXPORT_DATA: {

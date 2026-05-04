@@ -698,5 +698,52 @@ export function renderSettingsClientScript({
     }
 
     populateBrandingForm(lastBrandScope);
+
+    // ── Developer & Agents: API key generation + MCP config copy ──────
+    function _showAgentToast(msg) {
+      var toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(function() { toast.classList.remove('show'); }, 3000);
+    }
+
+    async function generateAgentKey() {
+      var btn = document.getElementById('gen-key-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      try {
+        var resp = await fetch('/api/v1/auth/keys/rotate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ label: 'Settings page key' })
+        });
+        var data = await resp.json().catch(function() { return {}; });
+        if (resp.ok && data.key) {
+          var display = document.getElementById('agent-key-display');
+          var keyVal = document.getElementById('agent-key-value');
+          if (keyVal) keyVal.textContent = data.key;
+          if (display) display.style.display = 'block';
+          _showAgentToast('API key generated — copy it now!');
+        } else {
+          _showAgentToast(data.error || 'Key generation failed');
+        }
+      } catch (err) {
+        _showAgentToast('Network error — try again');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Generate API Key'; }
+      }
+    }
+
+    function copyMcpConfig() {
+      var pre = document.getElementById('mcp-config-pre');
+      if (!pre) return;
+      var text = pre.textContent || pre.innerText;
+      navigator.clipboard.writeText(text).then(function() {
+        _showAgentToast('MCP config copied to clipboard!');
+      }).catch(function() {
+        _showAgentToast('Copy failed — select and copy manually');
+      });
+    }
   </script>`;
 }

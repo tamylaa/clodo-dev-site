@@ -12,7 +12,7 @@
  * Output: { keywordOpportunities[], pageOpportunities[], quickWins[], stats }
  */
 
-export function scoreOpportunities(consolidated) {
+export function scoreOpportunities(consolidated, outcomeSummary = null) {
   const gsc = consolidated?.gsc;
   if (!gsc?.queries?.length) {
     return {
@@ -48,7 +48,8 @@ export function scoreOpportunities(consolidated) {
   const pageOpportunities = scorePages(pages, queryPageMap, deviceBreakdown);
 
   // ── Quick wins: low effort, high potential ────────────────────────────
-  const quickWins = identifyQuickWins(queries, queryPageMap, consolidated);
+  const rawQuickWins = identifyQuickWins(queries, queryPageMap, consolidated);
+  const quickWins = outcomeSummary ? applyOutcomeWeights(rawQuickWins, outcomeSummary) : rawQuickWins;
 
   // ── Stats ─────────────────────────────────────────────────────────────
   const totalPotentialClicks = keywordOpportunities.reduce((s, k) => s + k.potentialClicks, 0);
@@ -65,6 +66,31 @@ export function scoreOpportunities(consolidated) {
       totalPotentialClicks: Math.round(totalPotentialClicks),
     },
   };
+}
+
+/**
+ * Adjust quick-win potentialClicks using historical outcome data.
+ * Requires ≥3 samples per category before applying a multiplier.
+ * Boosts `improved` categories (×1.2) and downweights `declined` (×0.7).
+ * @param {Array} quickWins - raw quick-win items from identifyQuickWins
+ * @param {{ byCategory?: Record<string, { total, improved, declined }> }} outcomeSummary
+ */
+function applyOutcomeWeights(quickWins, outcomeSummary) {
+  const byCategory = outcomeSummary?.byCategory || {};
+  return quickWins
+    .map((qw) => {
+      const cat = byCategory[qw.type] || {};
+      const total = cat.total || 0;
+      if (total < 3) return qw; // not enough signal
+      const improvedRate = (cat.improved || 0) / total;
+      const declinedRate = (cat.declined || 0) / total;
+      let multiplier = 1.0;
+      if (improvedRate > 0.6) multiplier = 1.2;
+      else if (declinedRate > 0.4) multiplier = 0.7;
+      if (multiplier === 1.0) return qw;
+      return { ...qw, potentialClicks: Math.round(qw.potentialClicks * multiplier), _outcomeMultiplier: multiplier };
+    })
+    .sort((a, b) => b.potentialClicks - a.potentialClicks);
 }
 
 // ─── Expected CTR Curve ─────────────────────────────────────────────────────

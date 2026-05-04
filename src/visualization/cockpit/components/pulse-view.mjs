@@ -527,7 +527,7 @@ export function buildPulseView(d) {
      Layer 1: Glanceable overview (always visible)
      Layer 2: Dig deeper sections (collapsed by default)
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-pulse active" id="view-pulse" role="tabpanel" aria-labelledby="tab-pulse">
+<main class="view view-pulse" id="view-pulse" role="tabpanel" aria-labelledby="tab-pulse" aria-hidden="true">
   <div class="view-shell">
 ${pulseLayer1}
   </div>

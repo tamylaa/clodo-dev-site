@@ -383,9 +383,9 @@ export async function runOrchestrator(env, { scope, insights, siteUrl, siteName 
 
     log.info(
       `Orchestrator run for ${scope}: ` +
-        `${summary.proposed} proposed, ${summary.autoApproved} auto-approved, ` +
-        `${summary.pendingApproval} pending, ${summary.executed} executed, ` +
-        `${summary.expired} expired (${summary.durationMs}ms)`
+      `${summary.proposed} proposed, ${summary.autoApproved} auto-approved, ` +
+      `${summary.pendingApproval} pending, ${summary.executed} executed, ` +
+      `${summary.expired} expired (${summary.durationMs}ms)`
     );
 
     return summary;
@@ -414,6 +414,29 @@ export async function approveItem(env, kv, scope, itemId, { autoExecute = true }
   });
   if (!result.success) {
     return result;
+  }
+
+  // Record recommendation outcome baseline (best-effort, non-blocking).
+  if (env?.DB && result.item) {
+    try {
+      const { recordRecommendationAction } = await import('../database/recommendation-outcomes-store.mjs');
+      const consolidated = await kv.get(`consolidated:${scope}`, { type: 'json' }).catch(() => null);
+      const gsc = consolidated?.gsc || {};
+      const baseline = {
+        clicks: gsc.totalClicks ?? 0,
+        impressions: gsc.totalImpressions ?? 0,
+        position: gsc.avgPosition ?? 0,
+      };
+      await recordRecommendationAction(env.DB, {
+        siteId: scope,
+        recType: result.item.type || 'agent_action',
+        recKey: result.item.id,
+        actedBy: 'agent',
+        baseline,
+      });
+    } catch (_e) {
+      // Outcome tracking is non-fatal.
+    }
   }
 
   if (autoExecute) {

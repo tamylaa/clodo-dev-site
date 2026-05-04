@@ -1515,6 +1515,7 @@ const en = {
   'mcp.tool.export_data': 'Export bulk analytics data',
   'mcp.tool.get_automation_policy': 'Get the automation policy settings',
   'mcp.tool.update_automation_policy': 'Update automation policy settings',
+  'mcp.tool.get_site_summary': 'Get a concise site health summary optimized for AI context',
 
   // ── Outbound Admin ────────────────────────────────────────────────
   // Visible in /admin/outbound, /admin/outbound/high-intent, /admin/outbound/metrics, /admin/outbound/prospect/:id.

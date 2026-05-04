@@ -29,7 +29,8 @@ import { buildExploreView } from './components/explore-view.mjs';
 import { buildAIView } from './components/ai-view.mjs';
 import { buildGrowthView } from './components/growth-view.mjs';
 import { buildAgentView } from './components/agent-view.mjs';
-import { buildClinicalsNoteModal, buildAccessibilityDIV } from './components/modals.mjs';
+import { buildOutcomeDashboard } from './components/outcome-dashboard.mjs';
+import { buildClinicalsNoteModal, buildAccessibilityDIV, buildMcpConfigModal } from './components/modals.mjs';
 import { buildPageDetailPanel } from './components/page-detail-panel.mjs';
 import { buildDebugOverlay } from './components/debug-overlay.mjs';
 import { buildDataHealthStrip } from './components/data-health-strip.mjs';
@@ -342,6 +343,10 @@ export function buildCockpitHTML(d) {
     buildAgentView(d) +
     `
 
+` +
+    buildOutcomeDashboard(d) +
+    `
+
 <!-- Persistent Data Attribution Footer -->
 <footer class="data-attribution-footer" id="data-attribution-footer">
   <!-- Mobile footer nav (visible ≤768px) -->
@@ -369,6 +374,7 @@ export function buildCockpitHTML(d) {
 
 ` +
     buildClinicalsNoteModal() +
+    buildMcpConfigModal() +
     buildPageDetailPanel() +
     `
 
@@ -518,6 +524,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
           : buildGrowthView(d)
       );
       yield sectionChunk('agent', buildAgentView(d));
+      yield sectionChunk('impact', buildOutcomeDashboard(d));
 
       // ── Chunk 7: Footer + modals + scripts ─────────────────────────
       yield `
@@ -537,6 +544,7 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
 </footer>
 
 ${buildClinicalsNoteModal()}
+${buildMcpConfigModal()}
 ${buildPageDetailPanel()}
 
 <div id="cockpit-toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>

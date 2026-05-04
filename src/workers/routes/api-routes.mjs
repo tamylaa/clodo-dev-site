@@ -1713,6 +1713,29 @@ export async function handleAIRoutes(request, env, tenant = null) {
 
         await _kvPut('latest-actions', JSON.stringify(actions), { expirationTtl: TTL.ACTIONS });
 
+        // Record recommendation outcome baseline (best-effort, non-blocking).
+        if (env?.DB) {
+          try {
+            const { recordRecommendationAction } = await import('../../database/recommendation-outcomes-store.mjs');
+            const siteId = tenant?.getSiteId?.() || env.SITE_URL || 'default';
+            const gsc = (await _kvGet('latest-consolidated', 'json'))?.gsc || {};
+            const baseline = {
+              clicks: gsc.totalClicks ?? 0,
+              impressions: gsc.totalImpressions ?? 0,
+              position: gsc.avgPosition ?? 0,
+            };
+            await recordRecommendationAction(env.DB, {
+              siteId,
+              recType: 'content_rewrite',
+              recKey: rewrite.id || rewriteId,
+              actedBy: 'session',
+              baseline,
+            });
+          } catch (_e) {
+            // Outcome tracking is non-fatal.
+          }
+        }
+
         return jsonResp({
           success: true,
           message: getMessage('REWRITE_APPROVED_ACTION_CREATED', {}, locale),

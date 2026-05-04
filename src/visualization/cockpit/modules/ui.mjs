@@ -652,5 +652,142 @@ export function getUICode() {
         if (btn) { btn.disabled = false; btn.textContent = '\u21bb'; }
       });
   };
+
+  // ══════════════════════════════════════════════════════════════════
+  // MCP CONFIG MODAL
+  // ══════════════════════════════════════════════════════════════════
+
+  var _mcpModalLastFocused = null;
+
+  window.openMcpConfigModal = function() {
+    var modal = document.getElementById('mcp-config-modal');
+    if (!modal) return;
+    _mcpModalLastFocused = document.activeElement;
+    modal.classList.add('open');
+    modal.style.display = '';
+    _mcpModalPopulate();
+    document.addEventListener('keydown', _onMcpModalKeydown);
+  };
+
+  window.closeMcpConfigModal = function() {
+    var modal = document.getElementById('mcp-config-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+    document.removeEventListener('keydown', _onMcpModalKeydown);
+    if (_mcpModalLastFocused && typeof _mcpModalLastFocused.focus === 'function') {
+      _mcpModalLastFocused.focus();
+    }
+    _mcpModalLastFocused = null;
+  };
+
+  function _onMcpModalKeydown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      window.closeMcpConfigModal();
+    }
+  }
+
+  function _mcpModalSetEndpoint() {
+    var el = document.getElementById('mcp-endpoint-display');
+    if (!el) return;
+    var base = window.location.origin;
+    el.value = base + '/api/agent/mcp';
+  }
+
+  function _mcpModalUpdateConfigBlock(key) {
+    var pre = document.getElementById('mcp-config-block');
+    if (!pre) return;
+    var endpoint = (document.getElementById('mcp-endpoint-display') || {}).value || (window.location.origin + '/api/agent/mcp');
+    var config = {
+      mcpServers: {
+        'visibility-analytics': {
+          url: endpoint,
+          headers: { Authorization: 'Bearer ' + (key || '<YOUR_API_KEY>') }
+        }
+      }
+    };
+    pre.textContent = JSON.stringify(config, null, 2);
+  }
+
+  function _mcpModalPopulate() {
+    _mcpModalSetEndpoint();
+    var statusEl = document.getElementById('mcp-key-status');
+    var keyEl = document.getElementById('mcp-key-display');
+    if (statusEl) statusEl.textContent = 'Loading key…';
+    if (keyEl) { keyEl.value = ''; keyEl.placeholder = 'Loading…'; }
+    fetch('/api/v1/auth/keys/current', {
+      method: 'GET',
+      credentials: 'include'
+    })
+    .then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function(data) {
+      if (statusEl) statusEl.textContent = 'Key ID: ' + (data.keyId || 'unknown');
+      // Key ID visible; actual token not returned by GET (security). Prompt user to generate.
+      if (keyEl) { keyEl.value = ''; keyEl.placeholder = 'Use "Generate new key" to create a fresh token'; }
+      _mcpModalUpdateConfigBlock('');
+    })
+    .catch(function() {
+      if (statusEl) statusEl.textContent = 'No key yet — click "Generate new key" below.';
+      if (keyEl) { keyEl.value = ''; keyEl.placeholder = 'No key yet'; }
+      _mcpModalUpdateConfigBlock('');
+    });
+  }
+
+  window.rotateMcpKey = function() {
+    var btn = document.getElementById('mcp-rotate-key-btn');
+    var statusEl = document.getElementById('mcp-key-status');
+    var keyEl = document.getElementById('mcp-key-display');
+    if (btn) { btn.disabled = true; btn.textContent = '↻ Generating…'; }
+    fetch('/api/v1/auth/keys/rotate', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'cockpit-mcp' })
+    })
+    .then(function(r) { return r.ok ? r.json() : r.json().then(function(e) { return Promise.reject(e.error || r.status); }); })
+    .then(function(data) {
+      if (keyEl) { keyEl.value = data.key || ''; keyEl.type = 'text'; }
+      if (statusEl) statusEl.textContent = 'New key generated (copy it now — shown once). Key ID: ' + (data.keyId || '');
+      _mcpModalUpdateConfigBlock(data.key || '');
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Generate new key'; }
+      showToast('New API key generated', 'success');
+    })
+    .catch(function(err) {
+      if (statusEl) statusEl.textContent = 'Key generation failed: ' + err;
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Generate new key'; }
+      showToast('Key generation failed', 'error');
+    });
+  };
+
+  window.copyMcpField = function(fieldId) {
+    var el = document.getElementById(fieldId);
+    if (!el) return;
+    var text = el.value || el.textContent || '';
+    if (!text) { showToast('Nothing to copy', 'warning'); return; }
+    navigator.clipboard.writeText(text).then(function() {
+      showToast('Copied!', 'success');
+    }).catch(function() {
+      showToast('Copy failed', 'warning');
+    });
+  };
+
+  window.copyMcpConfigBlock = function() {
+    var pre = document.getElementById('mcp-config-block');
+    if (!pre) return;
+    var text = pre.textContent || '';
+    if (!text) { showToast('Nothing to copy', 'warning'); return; }
+    navigator.clipboard.writeText(text).then(function() {
+      showToast('Config copied!', 'success');
+    }).catch(function() {
+      showToast('Copy failed', 'warning');
+    });
+  };
+
+  window.toggleMcpKeyVisibility = function() {
+    var keyEl = document.getElementById('mcp-key-display');
+    if (!keyEl) return;
+    keyEl.type = keyEl.type === 'password' ? 'text' : 'password';
+  };
 `;
 }

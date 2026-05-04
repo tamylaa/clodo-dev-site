@@ -94,11 +94,11 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       <span class="site-badge" title="${esc(meta.siteUrl)}">${esc(meta.siteDomain)}</span>
     </div>
     <nav class="topbar-nav" role="tablist" aria-label="Dashboard views">
-      <button class="nav-tab active" data-view="pulse" role="tab" aria-selected="true" aria-controls="view-pulse" id="tab-pulse" title="${esc(t('header.nav.overviewHint'))}" aria-label="Overview · ${esc(t('header.nav.overviewHint'))}">
+      <button class="nav-tab" data-view="pulse" role="tab" aria-selected="false" aria-controls="view-pulse" id="tab-pulse" title="${esc(t('header.nav.overviewHint'))}" aria-label="Overview · ${esc(t('header.nav.overviewHint'))}">
         <span class="nav-icon" aria-hidden="true">◎</span> 
         <span class="nav-label">Overview</span>
       </button>
-      <button class="nav-tab" data-view="action" role="tab" aria-selected="false" aria-controls="view-action" id="tab-action" title="${esc(t('header.nav.workHint'))}" aria-label="Work · ${esc(t('header.nav.workHint'))}">
+      <button class="nav-tab active" data-view="action" role="tab" aria-selected="true" aria-controls="view-action" id="tab-action" title="${esc(t('header.nav.workHint'))}" aria-label="Work · ${esc(t('header.nav.workHint'))}">
         <span class="nav-icon" aria-hidden="true">▶</span> 
         <span class="nav-label">Work</span>
         <span class="nav-notification-dot is-hidden" id="action-notification-dot"></span>
@@ -106,6 +106,10 @@ export function buildHeader(meta, aiEngineStatus, authContext) {
       <button class="nav-tab" data-view="explore" role="tab" aria-selected="false" aria-controls="view-explore" id="tab-explore" title="${esc(t('header.nav.deepDiveHint'))}" aria-label="Deep Dive · ${esc(t('header.nav.deepDiveHint'))}">
         <span class="nav-icon" aria-hidden="true">◈</span> 
         <span class="nav-label">Deep Dive</span>
+      </button>
+      <button class="nav-tab" data-view="impact" role="tab" aria-selected="false" aria-controls="view-impact" id="tab-impact" title="Agent impact — see which recommendations worked" aria-label="Agent Impact">
+        <span class="nav-icon" aria-hidden="true">◉</span>
+        <span class="nav-label">Impact</span>
       </button>
     </nav>
     <div class="topbar-right">

@@ -214,18 +214,20 @@ function _buildWinsLedger(ledger, cumulativeImpact) {
 
   return `
     ${summaryHtml}
-    <table class="agent-ledger-table">
-      <thead>
-        <tr>
-          <th>Action</th>
-          <th>Type</th>
-          <th>Outcome</th>
-          <th>Impact</th>
-          <th>When</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>`;
+    <div class="agent-ledger-table-wrap">
+      <table class="agent-ledger-table">
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>Type</th>
+            <th>Outcome</th>
+            <th>Impact</th>
+            <th>When</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
 }
 
 // ── Section: Trust Ladder ─────────────────────────────────────────────
@@ -608,63 +610,107 @@ function _buildAgentStyles() {
   return `
   <style>
   /* ── Agent View ─────────────────────────────── */
-  .agent-section { margin-bottom: 2rem; }
-  .agent-section-header {
-    display: flex; align-items: center; gap: 0.5rem;
-    margin-bottom: 0.75rem; padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border, #e5e7eb);
+  .agent-view-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin-bottom: var(--space-sm);
   }
-  .agent-section-title { font-size: 1.05rem; font-weight: 600; }
-  .agent-section-desc { font-size: 0.82rem; color: var(--muted, #6b7280); }
+  .agent-view-heading {
+    margin: 0;
+    font-size: var(--text-hero);
+    line-height: var(--leading-tight, 1.25);
+    color: var(--text-primary);
+  }
+  .agent-view-subheading {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .agent-section {
+    margin-bottom: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-md);
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow 0.2s;
+  }
+  .agent-section:hover {
+    box-shadow: var(--shadow-md);
+  }
+  .agent-section-header {
+    display: flex; align-items: center; gap: var(--space-sm);
+    margin-bottom: var(--space-sm); padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .agent-section-title {
+    font-size: var(--text-base);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  .agent-section-desc { font-size: var(--text-sm); color: var(--text-tertiary); }
   .agent-section-count {
-    background: var(--accent, #3b82f6); color: #fff;
-    border-radius: 10px; padding: 0.1rem 0.5rem;
-    font-size: 0.75rem; font-weight: 600;
+    background: var(--accent); color: var(--text-inverse);
+    border-radius: var(--radius-full); padding: 0.1rem 0.5rem;
+    font-size: var(--text-xs); font-weight: 600;
   }
 
   /* Cards */
   .agent-card {
-    border: 1px solid var(--border, #e5e7eb);
-    border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem;
-    transition: border-color 0.2s, opacity 0.3s;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: var(--space-md); margin-bottom: var(--space-sm);
+    transition: border-color 0.2s, box-shadow 0.2s, opacity 0.3s;
   }
-  .agent-card--pending { border-left: 3px solid #f59e0b; }
-  .agent-card--inflight { border-left: 3px solid #3b82f6; }
-  .agent-card--approved { opacity: 0.7; border-left-color: #22c55e; }
+  .agent-card:hover {
+    box-shadow: var(--shadow-md);
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  }
+  .agent-card--pending { border-left: 3px solid var(--sev-high); }
+  .agent-card--inflight { border-left: 3px solid var(--accent); }
+  .agent-card--approved { opacity: 0.7; border-left-color: var(--success); }
   .agent-card--rolledback { opacity: 0.5; }
-  .agent-card-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .agent-card-title { font-weight: 600; flex: 1; min-width: 0; }
-  .agent-card-desc { font-size: 0.88rem; color: var(--muted, #6b7280); margin: 0.4rem 0; }
+  .agent-card-header { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+  .agent-card-title { font-weight: 600; font-size: var(--text-base); flex: 1; min-width: 0; }
+  .agent-card-desc { font-size: var(--text-sm); color: var(--text-tertiary); margin: 0.4rem 0; }
   .agent-card-meta {
-    display: flex; gap: 0.75rem; font-size: 0.78rem;
-    color: var(--muted, #6b7280); margin: 0.4rem 0;
+    display: flex; gap: 0.75rem; font-size: var(--text-xs);
+    color: var(--text-tertiary); margin: 0.4rem 0;
+    flex-wrap: wrap;
   }
-  .agent-card-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .agent-card-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-sm); flex-wrap: wrap; }
   .agent-pages { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.3rem; }
   .agent-pages code {
-    font-size: 0.75rem; background: var(--bg-secondary, #f3f4f6);
-    padding: 0.1rem 0.4rem; border-radius: 3px;
+    font-size: var(--text-xs); background: var(--bg-inset);
+    padding: 0.1rem 0.4rem; border-radius: var(--radius-sm);
   }
 
   /* Badges */
   .agent-badge {
-    font-size: 0.72rem; padding: 0.15rem 0.45rem;
-    border-radius: 4px; font-weight: 500; white-space: nowrap;
+    font-size: var(--text-xs); padding: 0.15rem 0.45rem;
+    border-radius: var(--radius-sm); font-weight: 500; white-space: nowrap;
   }
-  .badge-info { background: #dbeafe; color: #1e40af; }
-  .badge-warning { background: #fef3c7; color: #92400e; }
-  .badge-success { background: #dcfce7; color: #166534; }
-  .badge-primary { background: #dbeafe; color: #1d4ed8; }
-  .badge-danger { background: #fee2e2; color: #991b1b; }
-  .badge-muted { background: #f3f4f6; color: #6b7280; }
+  .badge-info    { background: var(--accent-bg);          color: var(--accent); }
+  .badge-warning { background: var(--sev-medium-bg);       color: var(--sev-medium-text); }
+  .badge-success { background: var(--success-bg);          color: color-mix(in srgb, var(--success) 70%, #000000); }
+  .badge-primary { background: var(--accent-bg);           color: var(--accent); }
+  .badge-danger  { background: var(--sev-critical-bg);     color: var(--sev-critical); }
+  .badge-muted   { background: var(--bg-inset);            color: var(--text-tertiary); }
+  /* dark-mode: text must be light enough on the dark bg variants of semantic tokens */
+  [data-theme="dark"] .badge-success { color: var(--success); }
+  [data-theme="dark"] .badge-warning { color: var(--sev-medium); }
+  [data-theme="dark"] .badge-danger  { color: var(--sev-critical); }
 
   .agent-risk {
-    font-size: 0.7rem; padding: 0.1rem 0.35rem;
+    font-size: var(--text-xs); padding: 0.1rem 0.35rem;
     border-radius: 3px; font-weight: 500;
   }
-  .risk-low { background: #dcfce7; color: #166534; }
-  .risk-medium { background: #fef3c7; color: #92400e; }
-  .risk-high { background: #fee2e2; color: #991b1b; }
+  .risk-low    { background: var(--success-bg);      color: color-mix(in srgb, var(--success) 70%, #000000); }
+  .risk-medium { background: var(--sev-medium-bg);   color: var(--sev-medium-text); }
+  .risk-high   { background: var(--sev-critical-bg); color: var(--sev-critical); }
+  [data-theme="dark"] .risk-low    { color: var(--success); }
+  [data-theme="dark"] .risk-medium { color: var(--sev-medium); }
 
   .severity-dot {
     width: 8px; height: 8px; border-radius: 50%;
@@ -673,86 +719,138 @@ function _buildAgentStyles() {
 
   /* Buttons */
   .agent-card-actions .btn {
-    font-size: 0.82rem; padding: 0.35rem 0.8rem;
-    border-radius: 5px; border: 1px solid var(--border, #e5e7eb);
-    cursor: pointer; background: #fff; transition: all 0.2s;
+    font-size: var(--text-sm); padding: 0.35rem 0.8rem;
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    cursor: pointer; background: var(--bg-card); color: var(--text-primary); transition: all 0.2s;
   }
-  .btn-approve { background: #22c55e; color: #fff; border-color: #22c55e; }
-  .btn-approve:hover { background: #16a34a; }
-  .btn-reject { background: #fff; color: #ef4444; border-color: #ef4444; }
-  .btn-reject:hover { background: #fef2f2; }
-  .btn-rollback { background: #fff; color: #f59e0b; border-color: #f59e0b; }
-  .btn-detail { background: transparent; color: var(--muted, #6b7280); }
+  .agent-card-actions .btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .agent-card-actions .btn.btn-approve {
+    background: var(--success);
+    color: var(--text-inverse);
+    border-color: var(--success);
+  }
+  .agent-card-actions .btn.btn-approve:hover {
+    background: color-mix(in srgb, var(--success) 80%, #000000);
+    border-color: color-mix(in srgb, var(--success) 80%, #000000);
+  }
+  .agent-card-actions .btn.btn-reject {
+    background: var(--bg-card);
+    color: var(--sev-critical);
+    border-color: var(--sev-critical);
+  }
+  .agent-card-actions .btn.btn-reject:hover {
+    background: var(--sev-critical-bg);
+  }
+  .agent-card-actions .btn.btn-rollback {
+    background: var(--bg-card);
+    color: var(--sev-high);
+    border-color: var(--sev-high);
+  }
+  .agent-card-actions .btn.btn-rollback:hover {
+    background: var(--sev-high-bg);
+  }
+  .agent-card-actions .btn.btn-detail {
+    background: transparent;
+    color: var(--text-tertiary);
+    border-color: var(--border);
+  }
   .btn-approve-all {
-    width: 100%; padding: 0.5rem; margin-top: 0.5rem;
-    background: #22c55e; color: #fff; border: none;
-    border-radius: 6px; cursor: pointer; font-weight: 600;
+    width: 100%; padding: var(--space-sm); margin-top: var(--space-sm);
+    background: var(--success); color: var(--text-inverse); border: none;
+    border-radius: var(--radius-sm); cursor: pointer; font-weight: 600;
+    transition: background 0.2s;
+  }
+  .btn-approve-all:hover {
+    background: color-mix(in srgb, var(--success) 80%, #000000);
+  }
+  .btn-approve-all:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   /* Wins Ledger */
   .agent-wins-summary {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 0.75rem; margin-bottom: 1rem;
+    gap: var(--space-sm); margin-bottom: var(--space-md);
   }
   .wins-stat {
-    text-align: center; padding: 0.75rem; border-radius: 8px;
-    background: var(--bg-secondary, #f9fafb);
+    text-align: center; padding: 0.75rem; border-radius: var(--radius-md);
+    background: var(--bg-inset);
   }
-  .wins-number { display: block; font-size: 1.4rem; font-weight: 700; }
-  .wins-label { font-size: 0.75rem; color: var(--muted, #6b7280); }
-  .wins-stat--positive .wins-number { color: #16a34a; }
-  .wins-stat--neutral .wins-number { color: #f59e0b; }
-  .wins-stat--negative .wins-number { color: #ef4444; }
-  .impact-positive { color: #16a34a; font-weight: 600; }
-  .impact-negative { color: #ef4444; font-weight: 600; }
-  .impact-neutral { color: #6b7280; }
-  .outcome-positive { color: #16a34a; font-weight: 500; }
-  .outcome-neutral { color: #f59e0b; font-weight: 500; }
-  .outcome-negative { color: #ef4444; font-weight: 500; }
+  .wins-number { display: block; font-size: var(--text-hero); font-weight: 700; }
+  .wins-label { font-size: var(--text-xs); color: var(--text-tertiary); }
+  .wins-stat--positive .wins-number { color: var(--success); }
+  .wins-stat--neutral .wins-number { color: var(--sev-medium); }
+  .wins-stat--negative .wins-number { color: var(--sev-critical); }
+  .impact-positive { color: var(--success); font-weight: 600; }
+  .impact-negative { color: var(--sev-critical); font-weight: 600; }
+  .impact-neutral { color: var(--text-tertiary); }
+  .outcome-positive { color: var(--success); font-weight: 500; }
+  .outcome-neutral { color: var(--sev-medium); font-weight: 500; }
+  .outcome-negative { color: var(--sev-critical); font-weight: 500; }
 
   .agent-ledger-table {
-    width: 100%; border-collapse: collapse; font-size: 0.85rem;
+    width: 100%; border-collapse: collapse; font-size: var(--text-sm);
+    min-width: 560px;
   }
+  .agent-ledger-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .agent-ledger-table th {
-    text-align: left; padding: 0.5rem; border-bottom: 2px solid var(--border, #e5e7eb);
-    font-weight: 600; font-size: 0.78rem; color: var(--muted, #6b7280);
+    text-align: left; padding: var(--space-sm); border-bottom: 2px solid var(--border);
+    font-weight: 600; font-size: var(--text-xs); color: var(--text-tertiary);
   }
   .agent-ledger-table td {
-    padding: 0.5rem; border-bottom: 1px solid var(--border, #f3f4f6);
+    padding: var(--space-sm); border-bottom: 1px solid var(--border);
   }
 
   /* Policy */
-  .agent-policy { padding: 0.5rem 0; }
-  .policy-toggle { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+  .agent-policy { padding: var(--space-xs) 0; }
+  .policy-toggle { display: flex; align-items: center; gap: 0.75rem; margin-bottom: var(--space-md); }
   .policy-label { font-weight: 500; }
-  .policy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1.5rem; }
+  .policy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs) var(--space-lg); }
   .policy-item { display: flex; flex-direction: column; }
-  .policy-key { font-size: 0.78rem; color: var(--muted, #6b7280); }
+  .policy-key { font-size: var(--text-xs); color: var(--text-tertiary); }
   .policy-value { font-weight: 500; }
 
   .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
-    background: #ccc; border-radius: 24px; transition: 0.3s;
+    background: var(--border); border-radius: var(--radius-full); transition: 0.3s;
   }
   .slider:before {
     content: ''; position: absolute; height: 18px; width: 18px;
-    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.3s;
+    left: 3px; bottom: 3px; background: var(--bg-card); border-radius: 50%; transition: 0.3s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
   }
-  input:checked + .slider { background: #22c55e; }
+  input:checked + .slider { background: var(--success); }
   input:checked + .slider:before { transform: translateX(18px); }
+  .switch input:focus-visible + .slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 
   /* Empty states */
   .agent-empty {
-    padding: 1.5rem; text-align: center;
-    color: var(--muted, #6b7280); font-size: 0.9rem;
-    background: var(--bg-secondary, #f9fafb); border-radius: 8px;
+    padding: var(--space-lg); text-align: center;
+    color: var(--text-tertiary); font-size: var(--text-sm);
+    background: var(--bg-inset); border-radius: var(--radius-md);
   }
+
+  .agent-policy-placeholder {
+    background: var(--bg-inset);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.9rem var(--space-md);
+  }
+  .agent-policy-placeholder p { margin: 0.2rem 0; }
+  .agent-muted { color: var(--text-tertiary); font-size: var(--text-sm); }
 
   .agent-measuring {
     display: inline-flex; align-items: center; gap: 0.3rem;
-    color: #3b82f6; font-weight: 500;
+    color: var(--accent); font-weight: 500;
   }
 
   /* Detail overlay */
@@ -762,22 +860,27 @@ function _buildAgentStyles() {
     justify-content: center; align-items: center;
   }
   .agent-detail-content {
-    background: #fff; border-radius: 12px; padding: 1.5rem;
+    background: var(--bg-card); border-radius: var(--radius-lg); padding: var(--space-lg);
     max-width: 600px; width: 90%; max-height: 80vh; overflow: auto;
-    position: relative;
+    position: relative; box-shadow: var(--shadow-lg);
   }
   .agent-detail-close {
-    position: absolute; top: 0.5rem; right: 0.75rem;
+    position: absolute; top: var(--space-sm); right: 0.75rem;
     background: none; border: none; font-size: 1.5rem; cursor: pointer;
-    color: var(--muted, #6b7280);
+    color: var(--text-tertiary);
+  }
+  .agent-detail-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
   .agent-detail-content pre {
-    font-size: 0.78rem; background: #f9fafb; padding: 0.75rem;
-    border-radius: 6px; overflow: auto; max-height: 50vh;
+    font-size: var(--text-xs); background: var(--bg-inset); padding: 0.75rem;
+    border-radius: var(--radius-sm); overflow: auto; max-height: 50vh;
   }
 
   /* Trust Ladder */
-  .trust-ladder { padding: 0.5rem 0; }
+  .trust-ladder { padding: var(--space-xs) 0; }
   .tl-steps {
     display: flex;
     flex-direction: column;
@@ -788,12 +891,12 @@ function _buildAgentStyles() {
     align-items: center;
     gap: 0.75rem;
     padding: 0.6rem 0.75rem;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     transition: all 0.2s;
   }
   .tl-step--active {
-    background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   }
   .tl-step--unlocked { opacity: 0.7; }
   .tl-step--locked { opacity: 0.35; }
@@ -805,139 +908,87 @@ function _buildAgentStyles() {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--bg-secondary, #f9fafb);
+    background: var(--bg-inset);
     flex-shrink: 0;
   }
   .tl-step--active .tl-step-marker {
-    background: var(--accent, #3b82f6);
-    color: #fff;
+    background: var(--accent);
+    color: var(--text-inverse);
     font-size: 1rem;
   }
   .tl-step-info { display: flex; flex-direction: column; }
-  .tl-step-label { font-weight: 600; font-size: 0.9rem; }
-  .tl-step-desc { font-size: 0.78rem; color: var(--muted, #6b7280); }
+  .tl-step-label { font-weight: 600; font-size: var(--text-sm); }
+  .tl-step-desc { font-size: var(--text-xs); color: var(--text-tertiary); }
   .tl-current-badge {
     margin-left: auto;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--accent, #3b82f6);
+    color: var(--accent);
     padding: 0.1rem 0.5rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
   .tl-connector {
     width: 2px;
     height: 12px;
-    background: var(--border, #e5e7eb);
+    background: var(--border);
     margin-left: 1.1rem;
   }
   .tl-progress {
     margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-secondary, #f9fafb);
-    border-radius: 8px;
+    padding: var(--space-sm) 0.75rem;
+    background: var(--bg-inset);
+    border-radius: var(--radius-md);
   }
-  .tl-progress-text { font-size: 0.82rem; color: var(--text-secondary, #4b5563); }
+  .tl-progress-text { font-size: var(--text-sm); color: var(--text-secondary); }
   .tl-progress-bar {
     height: 6px;
-    background: var(--border, #e5e7eb);
-    border-radius: 3px;
+    background: var(--border);
+    border-radius: var(--radius-sm);
     margin-top: 0.4rem;
     overflow: hidden;
   }
   .tl-progress-fill {
     height: 100%;
-    background: var(--accent, #3b82f6);
-    border-radius: 3px;
+    background: var(--accent);
+    border-radius: var(--radius-sm);
     transition: width 0.4s ease;
   }
   .tl-hint {
-    font-size: 0.82rem;
-    color: var(--muted, #6b7280);
-    margin: 0.5rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
+    margin: var(--space-sm) 0 0;
     font-style: italic;
   }
 
-  /* Trust Ladder */
-  .trust-ladder { padding: 0.5rem 0; }
-  .tl-steps {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+  @media (max-width: 900px) {
+    .policy-grid {
+      grid-template-columns: 1fr;
+      gap: var(--space-sm);
+    }
+    .agent-section {
+      padding: 0.85rem;
+    }
   }
-  .tl-step {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 0.75rem;
-    border-radius: 8px;
-    transition: all 0.2s;
-  }
-  .tl-step--active {
-    background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent);
-  }
-  .tl-step--unlocked { opacity: 0.7; }
-  .tl-step--locked { opacity: 0.35; }
-  .tl-step-marker {
-    font-size: 1.2rem;
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--bg-secondary, #f9fafb);
-    flex-shrink: 0;
-  }
-  .tl-step--active .tl-step-marker {
-    background: var(--accent, #3b82f6);
-    color: #fff;
-    font-size: 1rem;
-  }
-  .tl-step-info { display: flex; flex-direction: column; }
-  .tl-step-label { font-weight: 600; font-size: 0.9rem; }
-  .tl-step-desc { font-size: 0.78rem; color: var(--muted, #6b7280); }
-  .tl-current-badge {
-    margin-left: auto;
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--accent, #3b82f6);
-    padding: 0.1rem 0.5rem;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent);
-  }
-  .tl-connector {
-    width: 2px;
-    height: 12px;
-    background: var(--border, #e5e7eb);
-    margin-left: 1.1rem;
-  }
-  .tl-progress {
-    margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--bg-secondary, #f9fafb);
-    border-radius: 8px;
-  }
-  .tl-progress-text { font-size: 0.82rem; color: var(--text-secondary, #4b5563); }
-  .tl-progress-bar {
-    height: 6px;
-    background: var(--border, #e5e7eb);
-    border-radius: 3px;
-    margin-top: 0.4rem;
-    overflow: hidden;
-  }
-  .tl-progress-fill {
-    height: 100%;
-    background: var(--accent, #3b82f6);
-    border-radius: 3px;
-    transition: width 0.4s ease;
-  }
-  .tl-hint {
-    font-size: 0.82rem;
-    color: var(--muted, #6b7280);
-    margin: 0.5rem 0 0;
-    font-style: italic;
+
+  @media (max-width: 640px) {
+    .agent-card-actions .btn,
+    .btn-approve-all {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
+    }
+    .tl-step {
+      align-items: flex-start;
+    }
+    .tl-current-badge {
+      margin-left: 0;
+      margin-top: 0.25rem;
+    }
+    .agent-section-header {
+      flex-wrap: wrap;
+      row-gap: 0.35rem;
+    }
   }
 
   /* Operating Mode */
@@ -949,7 +1000,7 @@ function _buildAgentStyles() {
   .op-mode-header {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: var(--space-sm);
   }
   .op-mode-headline {
     display: flex;
@@ -961,75 +1012,75 @@ function _buildAgentStyles() {
     display: inline-flex;
     align-items: center;
     padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    background: rgba(59, 130, 246, 0.12);
-    color: var(--accent, #3b82f6);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     letter-spacing: 0.02em;
   }
   .op-mode-summary {
-    font-size: 0.9rem;
-    color: var(--fg, #111);
+    font-size: var(--text-sm);
+    color: var(--text-primary);
   }
   .op-mode-meta {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 0.4rem 1rem;
+    gap: 0.4rem var(--space-md);
     margin: 0.25rem 0 0;
   }
   .op-mode-meta-row {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 0.5rem;
+    gap: var(--space-sm);
     margin: 0;
   }
   .op-mode-meta-row dt {
-    font-size: 0.78rem;
-    color: var(--muted, #6b7280);
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     margin: 0;
   }
   .op-mode-meta-row dd {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
   .op-mode-hint {
     margin: 0;
-    font-size: 0.82rem;
-    color: var(--muted, #6b7280);
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
   }
   .op-mode-compare-title {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--muted, #6b7280);
+    color: var(--text-tertiary);
     margin: 0 0 0.4rem;
   }
   .op-mode-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
   }
   .op-mode-table thead th {
     text-align: left;
     font-weight: 600;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--muted, #6b7280);
-    padding: 0.35rem 0.5rem;
-    border-bottom: 1px solid var(--border, #e5e7eb);
+    color: var(--text-tertiary);
+    padding: 0.4rem var(--space-sm);
+    border-bottom: 1px solid var(--border);
   }
   .op-mode-row td {
-    padding: 0.45rem 0.5rem;
-    border-bottom: 1px solid var(--border, #f1f5f9);
+    padding: 0.4rem var(--space-sm);
+    border-bottom: 1px solid var(--border);
     vertical-align: top;
   }
   .op-mode-row--active {
-    background: rgba(59, 130, 246, 0.06);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
   }
   .op-mode-cell--name {
     font-weight: 600;
@@ -1041,9 +1092,9 @@ function _buildAgentStyles() {
   .op-mode-active-pill {
     display: inline-flex;
     padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--accent, #3b82f6);
-    color: #fff;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: var(--text-inverse);
     font-size: 0.68rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1054,15 +1105,15 @@ function _buildAgentStyles() {
     white-space: nowrap;
   }
   .op-mode-cell--summary {
-    color: var(--muted, #6b7280);
+    color: var(--text-tertiary);
   }
   .op-mode-change-hint {
     margin: 0;
-    font-size: 0.82rem;
-    color: var(--muted, #6b7280);
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
   }
   .op-mode-settings-link {
-    color: var(--accent, #3b82f6);
+    color: var(--accent);
     text-decoration: none;
     font-weight: 600;
     margin-left: 0.25rem;
@@ -1076,9 +1127,9 @@ function _buildAgentStyles() {
     text-decoration: underline;
   }
   .op-mode-settings-link:focus-visible {
-    outline: 2px solid var(--accent, #3b82f6);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
   .op-mode-compare {
     /* Give the table a horizontal scroll buffer when columns get tight
@@ -1090,11 +1141,12 @@ function _buildAgentStyles() {
     min-width: 0;
   }
   @media (max-width: 640px) {
+    .op-mode-table thead th:last-child,
     .op-mode-cell--summary {
       display: none;
     }
     .op-mode-table {
-      font-size: 0.78rem;
+      font-size: var(--text-xs);
     }
     .op-mode-row td,
     .op-mode-table thead th {
@@ -1115,10 +1167,10 @@ function _buildAgentStyles() {
       gap: 0.4rem;
     }
     .op-mode-badge {
-      font-size: 0.8rem;
+      font-size: var(--text-xs);
     }
     .op-mode-summary {
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .op-mode-active-pill {
       font-size: 0.62rem;
@@ -1161,7 +1213,7 @@ export function buildAgentView(d) {
   const notificationCount = pending.length + recentWins.length;
 
   return `
-    <div class="view" id="view-agent" aria-hidden="true">
+    <main class="view view-agent" id="view-agent" role="tabpanel" aria-labelledby="tab-agent" aria-hidden="true">
       ${_buildAgentStyles()}
 
       ${notificationCount > 0
@@ -1174,65 +1226,72 @@ export function buildAgentView(d) {
       : ''
     }
 
-      <div class="agent-header agent-view-header">
-        <h2 class="agent-view-heading">${t('agent.heading')}</h2>
-        <p class="agent-view-subheading">${t('agent.subheading')}</p>
-      </div>
-
-      <!-- Pending Approval -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">${t('agent.section.pendingApproval')}</span>
-          ${pending.length > 0 ? `<span class="agent-section-count">${pending.length}</span>` : ''}
+      <div class="view-shell">
+        <div class="agent-header agent-view-header">
+          <h2 class="agent-view-heading">${t('agent.heading')}</h2>
+          <p class="agent-view-subheading">${t('agent.subheading')}</p>
+          <button class="mcp-connect-btn" data-action="callFn" data-fn="openMcpConfigModal" aria-label="Connect your AI agent via MCP">
+            <span class="mcp-connect-icon" aria-hidden="true">&lt;&gt;</span>
+            <span class="mcp-connect-label">Connect agent</span>
+          </button>
         </div>
-        ${_buildPendingSection(pending)}
-      </div>
 
-      <!-- In Flight -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">${t('agent.section.inFlight')}</span>
-          ${inFlight.length > 0 ? `<span class="agent-section-count">${inFlight.length}</span>` : ''}
+        <!-- Pending Approval -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">${t('agent.section.pendingApproval')}</span>
+            ${pending.length > 0 ? `<span class="agent-section-count">${pending.length}</span>` : ''}
+          </div>
+          ${_buildPendingSection(pending)}
         </div>
-        ${_buildInFlightSection(inFlight)}
-      </div>
 
-      <!-- Wins Ledger -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">${t('agent.section.winsLedger')}</span>
-          ${ledger.length > 0 ? `<span class="agent-section-count">${ledger.length}</span>` : ''}
+        <!-- In Flight -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">${t('agent.section.inFlight')}</span>
+            ${inFlight.length > 0 ? `<span class="agent-section-count">${inFlight.length}</span>` : ''}
+          </div>
+          ${_buildInFlightSection(inFlight)}
         </div>
-        ${_buildWinsLedger(ledger, impact)}
-      </div>
 
-      <!-- Trust Ladder -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">Automation Trust Level</span>
+        <!-- Wins Ledger -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">${t('agent.section.winsLedger')}</span>
+            ${ledger.length > 0 ? `<span class="agent-section-count">${ledger.length}</span>` : ''}
+          </div>
+          ${_buildWinsLedger(ledger, impact)}
         </div>
-        ${_buildTrustLadder(impact, policy)}
-      </div>
 
-      <!-- Operating Mode -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">${t('agent.section.operatingMode')}</span>
+        <!-- Trust Ladder -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">Automation Trust Level</span>
+          </div>
+          ${_buildTrustLadder(impact, policy)}
         </div>
-        ${_buildOperatingModeSection(meta)}
-      </div>
 
-      <!-- Automation Policy -->
-      <div class="agent-section">
-        <div class="agent-section-header">
-          <span class="agent-section-title">${t('agent.section.policy')}</span>
+        <!-- Operating Mode -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">${t('agent.section.operatingMode')}</span>
+          </div>
+          ${_buildOperatingModeSection(meta)}
         </div>
-        ${_buildPolicySection(policy)}
-      </div>
 
-      <!-- Detail overlay -->
-      <div id="agent-detail-overlay"></div>
+        <!-- Automation Policy -->
+        <div class="agent-section">
+          <div class="agent-section-header">
+            <span class="agent-section-title">${t('agent.section.policy')}</span>
+          </div>
+          ${_buildPolicySection(policy)}
+        </div>
+
+        <!-- Detail overlay -->
+        <div id="agent-detail-overlay"></div>
+
+      </div>
 
       ${_buildAgentScript()}
-    </div>`;
+    </main>`;
 }

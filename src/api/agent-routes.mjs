@@ -10,8 +10,12 @@
 import { Hono } from 'hono';
 import { apiOk, apiError, apiBadRequest } from '../utils/api-envelope.mjs';
 import { getMessage } from '../config/i18n-messages.mjs';
+import { agentAuthMiddleware } from './agent-auth.mjs';
 
 const agent = new Hono();
+
+// All /api/agent/* routes require a valid Bearer API key or admin token.
+agent.use('*', agentAuthMiddleware);
 
 // ── Helper: resolve scope from auth context ──────────────────────────────
 

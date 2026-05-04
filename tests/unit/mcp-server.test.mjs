@@ -51,9 +51,9 @@ describe('MCP Server', () => {
     });
 
     describe('getToolDefinitions', () => {
-        it('returns all 14 tool definitions', () => {
+        it('returns all 15 tool definitions', () => {
             const tools = getToolDefinitions();
-            expect(tools).toHaveLength(14);
+            expect(tools).toHaveLength(15);
             const names = tools.map((t) => t.name);
             for (const name of Object.values(MCP_TOOL_NAMES)) {
                 expect(names).toContain(name);
@@ -128,7 +128,7 @@ describe('MCP Server', () => {
             const req = makeJsonRpcRequest('tools/list');
             const res = await handleMCPRequest(req, env, kv);
             const body = await parseResponse(res);
-            expect(body.result.tools).toHaveLength(14);
+            expect(body.result.tools).toHaveLength(15);
         });
     });
 

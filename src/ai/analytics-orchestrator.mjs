@@ -332,7 +332,19 @@ export class AnalyticsOrchestrator {
 
       // Get basic clusters using existing logic
       const clusters = clusterModule.clusterKeywords(consolidatedData);
-      const opportunities = scorerModule.scoreOpportunities(consolidatedData);
+
+      // Fetch outcome history so the scorer can weight proven quick-wins higher
+      const { getOutcomeSummary } = await import('../database/recommendation-outcomes-store.mjs');
+      const _ositeid =
+        this._getSiteUrl()
+          .replace(/^(sc-domain:|https?:\/\/)/, '')
+          .replace(/\/$/, '') || null;
+      const siteId = _ositeid || this._customerConfig?.email || null;
+      const outcomeSummary = (siteId && this.env?.DB)
+        ? await getOutcomeSummary(this.env.DB, siteId).catch(() => null)
+        : null;
+
+      const opportunities = scorerModule.scoreOpportunities(consolidatedData, outcomeSummary);
       const trends = trendModule.detectTrends(consolidatedData);
 
       // Try AI Engine for enhanced semantic clustering

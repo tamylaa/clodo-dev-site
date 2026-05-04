@@ -216,33 +216,33 @@ export function buildSettingsPage(
   const configHistory = Array.isArray(options.configHistory) ? options.configHistory : [];
   const configHistoryItems = configHistory.length
     ? configHistory
-        .map((entry) => {
-          const changedPaths = Array.isArray(entry?.changedPaths) ? entry.changedPaths : [];
-          const visiblePaths = changedPaths.slice(0, 6);
-          const changeChips = visiblePaths
-            .map(
-              (path) =>
-                `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">${escapeHtml(path)}</span>`
-            )
-            .join('');
-          const overflowChip =
-            changedPaths.length > visiblePaths.length
-              ? `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">+${changedPaths.length - visiblePaths.length} more</span>`
-              : '';
-          const validationSummary = entry?.validation?.errorCount
-            ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--danger);">${escapeHtml(String(entry.validation.errorCount))} validation error(s) were recorded on this save.</div>`
-            : entry?.validation?.warningCount
-              ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--warning);">${escapeHtml(String(entry.validation.warningCount))} warning(s) were recorded on this save.</div>`
-              : '';
-          const changeSummary =
-            changeChips || overflowChip
-              ? `${changeChips}${overflowChip}`
-              : '<span style="font-size:0.75rem;color:var(--text-muted);">Full snapshot change recorded.</span>';
-          const rollbackButton =
-            canManageInstanceBranding && entry?.revisionId && entry?.canRollback
-              ? `<button class="btn btn-outline" type="button" data-rollback-revision="${escapeHtml(String(entry.revisionId))}" onclick='rollbackConfigRevision(${JSON.stringify(String(entry.revisionId || ''))})'>Restore previous state</button>`
-              : '';
-          return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
+      .map((entry) => {
+        const changedPaths = Array.isArray(entry?.changedPaths) ? entry.changedPaths : [];
+        const visiblePaths = changedPaths.slice(0, 6);
+        const changeChips = visiblePaths
+          .map(
+            (path) =>
+              `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">${escapeHtml(path)}</span>`
+          )
+          .join('');
+        const overflowChip =
+          changedPaths.length > visiblePaths.length
+            ? `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.5rem;border-radius:999px;background:var(--bg);border:1px solid var(--border);font-size:0.72rem;">+${changedPaths.length - visiblePaths.length} more</span>`
+            : '';
+        const validationSummary = entry?.validation?.errorCount
+          ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--danger);">${escapeHtml(String(entry.validation.errorCount))} validation error(s) were recorded on this save.</div>`
+          : entry?.validation?.warningCount
+            ? `<div style="margin-top:0.35rem;font-size:0.75rem;color:var(--warning);">${escapeHtml(String(entry.validation.warningCount))} warning(s) were recorded on this save.</div>`
+            : '';
+        const changeSummary =
+          changeChips || overflowChip
+            ? `${changeChips}${overflowChip}`
+            : '<span style="font-size:0.75rem;color:var(--text-muted);">Full snapshot change recorded.</span>';
+        const rollbackButton =
+          canManageInstanceBranding && entry?.revisionId && entry?.canRollback
+            ? `<button class="btn btn-outline" type="button" data-rollback-revision="${escapeHtml(String(entry.revisionId))}" onclick='rollbackConfigRevision(${JSON.stringify(String(entry.revisionId || ''))})'>Restore previous state</button>`
+            : '';
+        return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
           <div style="flex:1;min-width:240px;">
             <div style="font-size:0.85rem;font-weight:600;color:var(--text);">${escapeHtml(formatTimestampLabel(entry?.timestamp))}</div>
             <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.25rem;">By ${escapeHtml(entry?.actor || 'system')} Â· ${escapeHtml(formatStatusLabel(entry?.scope, 'Tenant config'))}${entry?.reason ? ` Â· ${escapeHtml(entry.reason)}` : ''}</div>
@@ -251,8 +251,8 @@ export function buildSettingsPage(
           </div>
           ${rollbackButton}
         </div>`;
-        })
-        .join('')
+      })
+      .join('')
     : '<div class="data-note">No recent deployment-level branding or domain-control changes have been recorded yet.</div>';
 
   return `<!DOCTYPE html>
@@ -602,17 +602,17 @@ export function buildSettingsPage(
         <label>Report Hour (0â€“23)</label>
         <select id="sched-hour">
           ${Array.from({ length: 24 }, (_, h) => {
-            const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-            const label =
-              h === 0
-                ? '12 AM (midnight)'
-                : h < 12
-                  ? h + ' AM'
-                  : h === 12
-                    ? '12 PM (noon)'
-                    : h - 12 + ' PM';
-            return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
-          }).join('')}
+    const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
+    const label =
+      h === 0
+        ? '12 AM (midnight)'
+        : h < 12
+          ? h + ' AM'
+          : h === 12
+            ? '12 PM (noon)'
+            : h - 12 + ' PM';
+    return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
+  }).join('')}
         </select>
         <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
       </div>
@@ -660,28 +660,28 @@ export function buildSettingsPage(
     </div>
 
     ${renderBrandingSection({
-      brand,
-      displayedBranding,
-      displayedBrandingCount,
-      deployMode,
-      currentHost,
-      workerUrl,
-      siteDomain,
-      canManageInstanceBranding,
-      activeBrandScope,
-      ownerSummary,
-    })}
+    brand,
+    displayedBranding,
+    displayedBrandingCount,
+    deployMode,
+    currentHost,
+    workerUrl,
+    siteDomain,
+    canManageInstanceBranding,
+    activeBrandScope,
+    ownerSummary,
+  })}
 
     ${renderDomainControlSection({
-      domainControlReady,
-      domainControlSummary,
-      helpCenterSummary,
-      instanceDomainControl,
-      canManageInstanceBranding,
-      vendorLeakNotice,
-      nextStepItems,
-      dnsPreviewRecords,
-    })}
+    domainControlReady,
+    domainControlSummary,
+    helpCenterSummary,
+    instanceDomainControl,
+    canManageInstanceBranding,
+    vendorLeakNotice,
+    nextStepItems,
+    dnsPreviewRecords,
+  })}
 
     <div class="section" id="tenant-isolation-section">
       <div class="section-header">
@@ -769,28 +769,27 @@ export function buildSettingsPage(
     </div>
 
     ${renderAuthIdentitySection({
-      authIdentityModel,
-      instanceAuthIdentity,
-      canManageInstanceBranding,
-      authIdentityRiskNotice,
-      authNextStepItems,
-      authIdentityCustomRolesJson,
-      authIdentityCustomPermissionsText,
-      tenantSiteId,
-    })}
+    authIdentityModel,
+    instanceAuthIdentity,
+    canManageInstanceBranding,
+    authIdentityRiskNotice,
+    authNextStepItems,
+    authIdentityCustomRolesJson,
+    authIdentityCustomPermissionsText,
+    tenantSiteId,
+  })}
 
     ${renderCommunicationsSection({
-      brandProductName: brand.productName,
-      communicationsModel,
-      instanceCommunications,
-      canManageInstanceBranding,
-      communicationsRiskNotice,
-      communicationsNextStepItems,
-    })}
+    brandProductName: brand.productName,
+    communicationsModel,
+    instanceCommunications,
+    canManageInstanceBranding,
+    communicationsRiskNotice,
+    communicationsNextStepItems,
+  })}
 
-    ${
-      canManageInstanceBranding
-        ? `
+    ${canManageInstanceBranding
+      ? `
     <div class="section" id="config-history-section">
       <div class="section-header">
         <span class="section-title">ðŸ•˜ Configuration History &amp; Rollback</span>
@@ -806,7 +805,7 @@ export function buildSettingsPage(
         ${configHistoryItems}
       </div>
     </div>`
-        : ''
+      : ''
     }
 
     <!-- Community & Support Section -->
@@ -849,27 +848,67 @@ export function buildSettingsPage(
       </div>
     </div>
 
+    <!-- Developer & Agents Section -->
+    <div class="section" id="developer-agents-section">
+      <div class="section-header">
+        <span class="section-title">&#x1F916; Developer &amp; Agents</span>
+      </div>
+      <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:1rem;">
+        Use API keys and MCP configuration to connect AI agents (Claude, Cursor, etc.) directly to your analytics data.
+      </p>
+      <div style="display:grid;gap:1rem;">
+        <!-- API Key Generation -->
+        <div style="background:var(--bg-muted,#f6f8fa);border:1px solid var(--border);border-radius:8px;padding:1rem;">
+          <div style="font-weight:600;font-size:0.9rem;margin-bottom:0.5rem;">API Key</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">
+            Bearer API keys authenticate external agents and scripts. Keys are valid for 90 days.
+          </div>
+          <div id="agent-key-display" style="display:none;margin-bottom:0.75rem;">
+            <code id="agent-key-value" style="display:block;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:0.6rem;font-size:0.78rem;word-break:break-all;user-select:all;"></code>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.4rem;">&#x26A0;&#xFE0F; Copy this key now — it will not be shown again.</div>
+          </div>
+          <button class="btn btn-outline" id="gen-key-btn" onclick="generateAgentKey()" style="font-size:0.82rem;">Generate API Key</button>
+        </div>
+        <!-- MCP Config Block -->
+        <div style="background:var(--bg-muted,#f6f8fa);border:1px solid var(--border);border-radius:8px;padding:1rem;">
+          <div style="font-weight:600;font-size:0.9rem;margin-bottom:0.5rem;">MCP Configuration</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">
+            Paste this into your AI client (Claude Desktop, Cursor, etc.) to connect via Model Context Protocol.
+          </div>
+          <pre id="mcp-config-pre" style="background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:0.75rem;font-size:0.75rem;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">{
+  "mcpServers": {
+    "visibility-analytics": {
+      "url": "${workerUrl}/api/agent/mcp",
+      "headers": { "Authorization": "Bearer &lt;your_api_key&gt;" }
+    }
+  }
+}</pre>
+          <button class="btn btn-outline" onclick="copyMcpConfig()" style="font-size:0.82rem;margin-top:0.6rem;">&#x1F4CB; Copy MCP Config</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Save Actions -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem;">
-      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">â† Back to Cockpit</a>
-      <button class="btn btn-primary" id="save-btn" onclick="saveSettings()">ðŸ’¾ Save Settings</button>
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">&#x2190; Back to Cockpit</a>
+      <button class="btn btn-primary" id="save-btn" onclick="saveSettings()">&#x1F4BE; Save Settings</button>
     </div>
   </div>
 
   <div class="toast" id="toast">Settings saved!</div>
 
   ${renderSettingsClientScript({
-    workerUrl,
-    userEmail,
-    brand,
-    activeBrandScope,
-    canManageInstanceBranding,
-    tenantSiteId,
-    brandingState: {
-      instance: instanceBranding,
-      personal: personalBranding,
-    },
-  })}
+      workerUrl,
+      userEmail,
+      brand,
+      activeBrandScope,
+      canManageInstanceBranding,
+      tenantSiteId,
+      brandingState: {
+        instance: instanceBranding,
+        personal: personalBranding,
+      },
+    })}
 </body>
 </html>`;
 }

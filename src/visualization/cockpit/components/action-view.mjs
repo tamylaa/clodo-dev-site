@@ -189,6 +189,41 @@ function calculateTrafficCeiling(impressions, position) {
 }
 
 /**
+ * Build the recommendation outcome verification panel (Phase F).
+ * Shows acted-on counts, outcome labels, and per-category breakdown.
+ */
+function _buildOutcomePanel(recommendationOutcomes) {
+  if (!recommendationOutcomes || recommendationOutcomes.total === 0) {
+    return '';
+  }
+  const { total, improved, flat, declined, pending, byCategory } = recommendationOutcomes;
+  const improvedPct = total > 0 ? Math.round((improved / total) * 100) : 0;
+  const categoryRows =
+    byCategory && Object.keys(byCategory).length > 0
+      ? Object.entries(byCategory)
+        .sort((a, b) => b[1].total - a[1].total)
+        .slice(0, 5)
+        .map(
+          ([cat, s]) =>
+            `<div class="oc-cat-row"><span class="oc-cat-name">${cat}</span><span class="oc-cat-stats">${s.improved || 0} improved / ${s.total || 0} total</span></div>`
+        )
+        .join('')
+      : '';
+
+  return `<section class="outcome-panel" aria-label="Recommendation outcome verification">
+  <h3 class="outcome-panel-title">Recommendation Impact Tracking</h3>
+  <div class="outcome-summary-strip">
+    <div class="oc-stat"><span class="oc-stat-n">${total}</span><span class="oc-stat-l">acted on</span></div>
+    <div class="oc-stat oc-improved"><span class="oc-stat-n">${improved}</span><span class="oc-stat-l">improved (${improvedPct}%)</span></div>
+    <div class="oc-stat oc-flat"><span class="oc-stat-n">${flat}</span><span class="oc-stat-l">flat</span></div>
+    <div class="oc-stat oc-declined"><span class="oc-stat-n">${declined}</span><span class="oc-stat-l">declined</span></div>
+    ${pending > 0 ? `<div class="oc-stat oc-pending"><span class="oc-stat-n">${pending}</span><span class="oc-stat-l">pending</span></div>` : ''}
+  </div>
+  ${categoryRows ? `<div class="oc-by-category">${categoryRows}</div>` : ''}
+</section>`;
+}
+
+/**
  * Build impact results section from measured wins/observations and agent ledger.
  * Shows before/after proof cards with visual bar comparisons and a timeline.
  */
@@ -627,7 +662,7 @@ export function buildActionView(d) {
      6. Content to Create (separate workflow)
      7. AI Learning detail (full panel, async)
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
+<main class="view view-action active" id="view-action" role="tabpanel" aria-labelledby="tab-action">
   <div class="view-shell">
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">
@@ -636,6 +671,13 @@ export function buildActionView(d) {
       <div class="mission-header">
         <h2>${t('action.actionCenter')}</h2>
         <p class="section-desc">${t('action.actionCenterDesc')}</p>
+        <div class="agent-brief-strip">
+          <button class="btn-agent-brief" data-action="callFn" data-fn="copyAgentContext" data-arg1="${esc(JSON.stringify({ category: 'briefing', title: 'Full site briefing', allItems: true }))}" aria-label="Copy full site briefing for AI agent">
+            <span class="abi-icon">&lt;&gt;</span>
+            <span class="abi-label">Brief my agent</span>
+            <span class="abi-hint">Copy all priorities to clipboard</span>
+          </button>
+        </div>
       </div>
       ${diagContextStrip}
       ${dataLagStrip}
@@ -700,6 +742,9 @@ export function buildActionView(d) {
 
       <!-- ─── 3b. IMPACT RESULTS (measured wins from completed actions) ─── -->
       ${_buildImpactSection(impactData, d.agentLedger, d.agentCumulativeImpact)}
+
+      <!-- ─── 3c. OUTCOME VERIFICATION PANEL (Phase F verification loop) ─── -->
+      ${_buildOutcomePanel(d.recommendationOutcomes)}
 
       <!-- ─── 4. MISSION TABS: TOP 5 PRIORITIES | ALL RECOMMENDATIONS ─── -->
       ${hasRankedTasks
@@ -782,8 +827,9 @@ export function buildActionView(d) {
                 <span class="qw-task">${esc(qw.task)}</span>
                 <div class="qw-task-actions">
                   <span class="qw-time">⚡ ${esc(qw.time)}</span>
-                  <button class="qw-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(qw.insightId)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
+                  <button class="qw-agent-copy qw-agent-copy--primary" data-action="callFn" data-fn="copyAgentContext" data-arg1="${esc(JSON.stringify({ category: 'quick-win', title: qw.task, affectedPages: [qw.url], priority: 'high', description: qw.task }))}" data-stop-prop="true" title="Copy agent context" aria-label="Copy agent context for AI assistant">&lt;&gt; Agent</button>
                   <button class="qw-go" data-action="callFn" data-fn="startQuickWin" data-arg1="${esc(qw.insightId)}" data-arg2="${esc(qw.url)}">Do it →</button>
+                  <button class="qw-share" data-action="callFn" data-fn="shareTask" data-crawl-safe="false" data-arg1="${esc(qw.insightId)}" data-stop-prop="true" title="${t('share.button.share')}" aria-label="${t('share.button.shareTask')}">📤</button>
                 </div>
               </div>`
                 )

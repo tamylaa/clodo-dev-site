@@ -1419,6 +1419,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let agentLedger = [];
     let agentCumulativeImpact = null;
     let automationPolicy = null;
+    let recommendationOutcomes = null;
     const platformRecommendationBatches = [];
 
     if (analyticsTenant) {
@@ -1628,6 +1629,16 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             siteId: siteDomain || userEmail,
             createIfMissing: false,
           });
+        }
+      } catch {
+        /* non-critical */
+      }
+
+      // Load recommendation outcome summary for the impact panel (verification loop).
+      try {
+        if (env.DB) {
+          const { getOutcomeSummary } = await import('../database/recommendation-outcomes-store.mjs');
+          recommendationOutcomes = await getOutcomeSummary(env.DB, siteDomain || userEmail);
         }
       } catch {
         /* non-critical */
@@ -2033,6 +2044,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       agentLedger,
       agentCumulativeImpact,
       automationPolicy,
+      recommendationOutcomes,
       cockpitLazyViewsEnabled: lazyViewsEnabled,
       branding: {
         ...brand,
@@ -2741,4 +2753,143 @@ export async function handleAdminUserCockpitWarm(request, env, tenant) {
   } catch (error) {
     return _adminJsonResponse({ error: 'internal', detail: error?.message }, 500);
   }
+}
+
+// ── GET /api/my/agent-context ────────────────────────────────────────────────
+
+/**
+ * Lightweight distilled site health summary for agent/AI workflows.
+ *
+ * Auth: session cookie (OAuth) or Bearer API key.
+ * Response: ≤3 KB JSON distilled from KV — never calls computeCockpitData().
+ * Partial data is graceful: returns 200 with health.signals noting gaps.
+ *
+ * Query params:
+ *   siteId   — optional site identifier override (defaults to session email)
+ *   refresh  — if '1', triggers a background GSC re-extraction (best-effort)
+ */
+export async function handleAgentContext(request, env) {
+  const url = new URL(request.url);
+  const kv = env?.KV_ANALYTICS;
+
+  // ── Auth: session OR Bearer API key ──────────────────────────────────
+  let userEmail = null;
+  const authHeader = request.headers.get('Authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const { resolveAgentKey } = await import('./agent-auth.mjs');
+    const resolution = await resolveAgentKey(authHeader.slice(7).trim(), env);
+    if (!resolution.valid) {
+      return new Response(JSON.stringify({ error: 'Unauthorized', code: resolution.reason }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+    userEmail = resolution.email;
+  } else {
+    const { getSessionUser } = await import('../workers/session.mjs');
+    const session = await getSessionUser(request, env);
+    if (!session?.email) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+    userEmail = session.email;
+  }
+
+  const siteId = url.searchParams.get('siteId') || userEmail;
+  const userKvPrefix = `user:${userEmail}`;
+
+  // ── KV reads — best-effort, all non-fatal ─────────────────────────────
+  const [consolidated, aiResult, insights, growthPaths] = await Promise.all([
+    kv
+      ?.get(`${userKvPrefix}:latest-consolidated`, { type: 'json' })
+      .catch(() => null),
+    kv
+      ?.get(`${userKvPrefix}:latest-ai-result`, { type: 'json' })
+      .catch(() => null),
+    kv
+      ?.get(`insights:${siteId}`, { type: 'json' })
+      .catch(() => null),
+    kv
+      ?.get(`growth-paths:${siteId}`, { type: 'json' })
+      .catch(() => null),
+  ]);
+
+  const { distillAgentContext } = await import('./agent-context-distiller.mjs');
+  const context = distillAgentContext({
+    siteId,
+    siteUrl: env?.SITE_URL || '',
+    consolidated,
+    aiResult,
+    insights,
+    growthPaths,
+    agentActionsUrl: `${url.origin}/api/my/agent-context?siteId=${encodeURIComponent(siteId)}`,
+  });
+
+  return new Response(JSON.stringify(context), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'private, max-age=300',
+    },
+  });
+}
+
+export async function handleSiteHistory(request, env) {
+  const url = new URL(request.url);
+
+  // ── Auth: session OR Bearer API key ──────────────────────────────────
+  let userEmail = null;
+  const authHeader = request.headers.get('Authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const { resolveAgentKey } = await import('./agent-auth.mjs');
+    const resolution = await resolveAgentKey(authHeader.slice(7).trim(), env);
+    if (!resolution.valid) {
+      return new Response(JSON.stringify({ error: 'Unauthorized', code: resolution.reason }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+    userEmail = resolution.email;
+  } else {
+    const { getSessionUser } = await import('../workers/session.mjs');
+    const session = await getSessionUser(request, env);
+    if (!session?.email) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+    userEmail = session.email;
+  }
+
+  if (!env?.DB) {
+    return new Response(JSON.stringify({ error: 'History storage not available' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+  }
+
+  const siteId = url.searchParams.get('siteId') || userEmail;
+  const days = Math.min(365, Math.max(1, parseInt(url.searchParams.get('days') || '90', 10)));
+
+  const { getSiteHistory } = await import('../database/site-snapshot-store.mjs');
+  const snapshots = await getSiteHistory(env.DB, siteId, { days });
+
+  return new Response(
+    JSON.stringify({
+      site: siteId,
+      generated_at: new Date().toISOString(),
+      window_days: days,
+      snapshots,
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'private, max-age=3600',
+      },
+    }
+  );
 }
