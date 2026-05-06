@@ -1,38 +1,58 @@
 {
-  "schemaVersion": 1,
-  "events": {
-    "user.signup": {
-      "requiredFields": []
-    },
-    "lead.captured": {
-      "requiredFields": ["email"]
-    },
-    "trial.invited": {
-      "requiredFields": ["email"]
-    },
-    "outbound.prospect_discovered": {
-      "requiredFields": ["prospectId"]
-    },
-    "outbound.email_sent": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.email_opened": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.email_clicked": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.email_replied": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.email_bounced": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.email_complained": {
-      "requiredFields": ["campaignId"]
-    },
-    "outbound.unsubscribed": {
-      "requiredFields": ["campaignId"]
+    "schemaVersion": 1,
+    "events": {
+        "user.signup": {
+            "requiredFields": []
+        },
+        "lead.captured": {
+            "requiredFields": [
+                "email"
+            ]
+        },
+        "trial.invited": {
+            "requiredFields": [
+                "email"
+            ]
+        },
+        "outbound.prospect_discovered": {
+            "requiredFields": [
+                "prospectId"
+            ]
+        },
+        "outbound.email_sent": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.email_opened": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.email_clicked": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.email_replied": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.email_bounced": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.email_complained": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        },
+        "outbound.unsubscribed": {
+            "requiredFields": [
+                "campaignId"
+            ]
+        }
     }
-  }
 }
