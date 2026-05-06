@@ -39,6 +39,8 @@ function _safeJson(raw, fallback) {
  * @param {Object} row
  * @param {Object} [options]
  * @param {string} [options.batchId]  Label for attribution (e.g. 'backfill', 'sweep')
+ * @param {Object} [options.authorityContract] Immutable tenant authority context
+ * @param {Object} [options.authorityValidation] Enforcement mode/result for audit trails
  * @returns {Object} event payload
  */
 export function buildOutboundPayload(row, options = {}) {
@@ -126,5 +128,7 @@ export function buildOutboundPayload(row, options = {}) {
         // NEW: single relevant capability the recipient learns about in the email.
         capabilityHook,
         batchId,
+        authorityContract: options.authorityContract || null,
+        authorityValidation: options.authorityValidation || null,
     };
 }

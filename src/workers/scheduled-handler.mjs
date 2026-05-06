@@ -281,7 +281,7 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
   const rows = await env.DB.prepare(
     `SELECT id, domain, company_name, contact_email, contact_name, contact_title,
             source, score, industry, employee_range,
-            raw_data, tech_stack, prev_tech_stack, description
+            raw_data, tech_stack, prev_tech_stack, description, site_id
      FROM lead_sources
      WHERE status = 'qualified' AND contact_email IS NOT NULL
      ORDER BY score DESC, id ASC
@@ -293,6 +293,9 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
 
   const { PLATFORM_EVENTS, emitPlatformEvent } = await import('../platform/event-bus.mjs');
   const { buildOutboundPayload } = await import('../outbound/outbound-payload.mjs');
+  const { buildAuthorityContract, evaluateAuthorityContract } = await import(
+    '../governance/authority-contract.mjs'
+  );
 
   for (const p of pool) {
     if (out.emitted + out.errors >= limit) break;
@@ -311,15 +314,44 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
 
     out.considered++;
 
-    const payload = buildOutboundPayload(p, { batchId: `backfill-sweep-${Date.now()}` });
+    const tenantId = String(p.site_id || '').trim();
+    const authority = evaluateAuthorityContract(
+      env,
+      buildAuthorityContract({
+        actorTenantId: tenantId,
+        targetTenantId: tenantId,
+        authorityMode: 'system_autonomous',
+        policyVersion: 'tenant-isolation-v1',
+        consentMode: 'inherit_tenant_policy',
+        approvedBy: 'auto_policy',
+      })
+    );
+
+    if (!authority.allowed) {
+      out.errors++;
+      log.warn(
+        `[Backfill] Authority blocked for prospect ${p.id} (${p.domain}): ${authority.reason || 'unknown'}`
+      );
+      continue;
+    }
+
+    const payload = buildOutboundPayload(p, {
+      batchId: `backfill-sweep-${Date.now()}`,
+      authorityContract: authority.contract,
+      authorityValidation: {
+        mode: authority.mode,
+        enforcement: authority.enforcement,
+        errors: authority.validation?.errors || [],
+      },
+    });
 
     try {
       const eventResult = await emitPlatformEvent(
         env,
         PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
         payload,
-        { email: p.contact_email, node: 'visibility-analytics' },
-        { kvPersist: false }
+        { email: p.contact_email, node: 'visibility-analytics', tenantId },
+        { kvPersist: false, tenantId }
       );
 
       out.emitted++;

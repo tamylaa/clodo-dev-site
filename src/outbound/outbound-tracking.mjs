@@ -54,6 +54,12 @@ const KNOWN_TRACKING_EVENTS = new Set([
   OUTBOUND_EVENTS.UNSUBSCRIBED,
 ]);
 
+function _extractTenantId(data = {}) {
+  return String(
+    data.tenantId || data.siteId || data.site_id || data.identity?.tenantId || ''
+  ).trim();
+}
+
 // ── Handler ─────────────────────────────────────────────────────────────
 
 /**
@@ -101,17 +107,18 @@ export async function handleOutboundTrackingEvent(request, env) {
 
   try {
     const email = data.email.trim().toLowerCase();
+    const tenantId = _extractTenantId(data);
 
     // Update prospect status in lead_sources based on event type
     if (ENGAGEMENT_EVENTS.has(type)) {
-      await updateProspectStatus(env, email, PROSPECT_STATUS.ENGAGED, type, data);
+      await updateProspectStatus(env, email, PROSPECT_STATUS.ENGAGED, type, data, tenantId);
       // Record engagement timestamp for decay protection
-      await updateEngagementTimestamp(env, email);
+      await updateEngagementTimestamp(env, email, tenantId);
     } else if (REJECTION_EVENTS.has(type)) {
       const reason = EVENT_TO_REJECTION_REASON[type] || 'unknown';
-      await rejectProspect(env, email, reason, data);
+      await rejectProspect(env, email, reason, data, tenantId);
     } else if (type === OUTBOUND_EVENTS.EMAIL_SENT) {
-      await updateProspectStatus(env, email, PROSPECT_STATUS.SENT, type, data);
+      await updateProspectStatus(env, email, PROSPECT_STATUS.SENT, type, data, tenantId);
     }
 
     // Log the tracking event for admin dashboard
@@ -136,7 +143,7 @@ export async function handleOutboundTrackingEvent(request, env) {
  * Update a prospect's status in lead_sources.
  * Only advances forward in the lifecycle (won't downgrade engaged → sent).
  */
-async function updateProspectStatus(env, email, newStatus, eventType, data) {
+async function updateProspectStatus(env, email, newStatus, eventType, data, tenantId = '') {
   if (!env.DB) {
     return;
   }
@@ -153,11 +160,15 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
 
   try {
     // Get current status
-    const row = await env.DB.prepare(
-      `SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`
-    )
-      .bind(email)
-      .first();
+    const row = tenantId
+      ? await env.DB.prepare(
+        `SELECT status FROM lead_sources WHERE contact_email = ? AND site_id = ? LIMIT 1`
+      )
+        .bind(email, tenantId)
+        .first()
+      : await env.DB.prepare(`SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`)
+        .bind(email)
+        .first();
 
     if (!row) {
       return;
@@ -168,11 +179,19 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
 
     // Only advance forward
     if (newRank > currentRank) {
-      await env.DB.prepare(
-        `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ?`
-      )
-        .bind(newStatus, email)
-        .run();
+      if (tenantId) {
+        await env.DB.prepare(
+          `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ? AND site_id = ?`
+        )
+          .bind(newStatus, email, tenantId)
+          .run();
+      } else {
+        await env.DB.prepare(
+          `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ?`
+        )
+          .bind(newStatus, email)
+          .run();
+      }
     }
   } catch (err) {
     console.error(`[OutboundTracking] DB update failed for ${email}:`, err);
@@ -183,18 +202,27 @@ async function updateProspectStatus(env, email, newStatus, eventType, data) {
  * Record when a prospect last engaged (opened/clicked).
  * Used by applyScoreDecay() to protect engaged prospects from decay.
  */
-async function updateEngagementTimestamp(env, email) {
+async function updateEngagementTimestamp(env, email, tenantId = '') {
   if (!env.DB) {
     return;
   }
 
   try {
-    await env.DB.prepare(
-      `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
-       WHERE contact_email = ?`
-    )
-      .bind(email)
-      .run();
+    if (tenantId) {
+      await env.DB.prepare(
+        `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
+         WHERE contact_email = ? AND site_id = ?`
+      )
+        .bind(email, tenantId)
+        .run();
+    } else {
+      await env.DB.prepare(
+        `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
+         WHERE contact_email = ?`
+      )
+        .bind(email)
+        .run();
+    }
   } catch (err) {
     console.error(`[OutboundTracking] Engagement timestamp update failed for ${email}:`, err);
   }
@@ -203,18 +231,27 @@ async function updateEngagementTimestamp(env, email) {
 /**
  * Mark a prospect as rejected (bounced, unsubscribed, complained).
  */
-async function rejectProspect(env, email, reason, data) {
+async function rejectProspect(env, email, reason, data, tenantId = '') {
   if (!env.DB) {
     return;
   }
 
   try {
-    await env.DB.prepare(
-      `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
-       WHERE contact_email = ? AND status != ?`
-    )
-      .bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED)
-      .run();
+    if (tenantId) {
+      await env.DB.prepare(
+        `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
+         WHERE contact_email = ? AND site_id = ? AND status != ?`
+      )
+        .bind(PROSPECT_STATUS.REJECTED, reason, email, tenantId, PROSPECT_STATUS.CONVERTED)
+        .run();
+    } else {
+      await env.DB.prepare(
+        `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
+         WHERE contact_email = ? AND status != ?`
+      )
+        .bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED)
+        .run();
+    }
   } catch (err) {
     console.error(`[OutboundTracking] Rejection failed for ${email}:`, err);
   }

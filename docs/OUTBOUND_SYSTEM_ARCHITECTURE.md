@@ -963,3 +963,665 @@ Marketing worker applies its own migration. See Section 5.3 for schema.
 ---
 
 *Document generated from deep architecture research across both workers, including full analysis of service bindings, event bus implementation, D1 schemas, KV namespace usage, cron structure, and admin endpoint inventory.*
+
+---
+
+## Appendix C: Production Reality Check (2026-05-06)
+
+This appendix documents where the current design can break in real production behavior, including asynchronous race conditions, schedule drift, event replay edge cases, and cross-system contract mismatches.
+
+### C.1 Validated Assumptions vs Reality
+
+| Assumption | Reality Observed | Risk |
+|-----------|------------------|------|
+| Discovery emits prospect discovered events to marketing in near real-time. | Discovery intentionally does not emit discovery events to save KV writes; enrichment is the main emission point. | Funnel observability gap and delayed CRM population under enrichment failures. |
+| Event forwarding failures are always recoverable quickly. | Failed forwards go to DLQ, but replay runs weekly only from analytics cron. | Multi-day lag can accumulate if marketing outages happen early in week. |
+| Outcome webhooks from Skrip include enrollment events by default. | Marketing Skrip webhook validates a strict lineage-oriented payload shape (eventId, campaignId, stepId, messageId, etc.). | Enrollment callback payload mismatch can cause push enrollment signals to be dropped unless transformed. |
+| Identity is stable across all workers. | Canonical ID is used across systems, but push subscribe/enroll paths and channel identity upserts rely on different route surfaces and metadata assumptions. | Mis-attribution, duplicate contact/channel rows, weak cross-channel lineage. |
+| Cron cadence is simple and deterministic. | Analytics cron contains tenant loops plus discovery, enrichment, backfill, DLQ replay, OAuth sweep, and stats aggregation with mixed hourly/weekly behaviors. | Long tail jobs can starve high-priority paths under bursty data volume. |
+
+### C.2 Breaking Points Under Unpredictable Behavior
+
+#### 1) Timestamp Skew Rejections on Event Ingress
+
+- Marketing event router rejects stale/skewed timestamps outside strict max skew window.
+- If any upstream queueing, retry delay, or clock skew exceeds window, valid events get hard-rejected.
+- Real-world trigger: partial regional latency, temporary isolate stalls, long backoff chains.
+- Blast radius: missed CRM updates, missing lifecycle progression, suppressed campaign automation.
+
+#### 2) Weekly DLQ Replay Creates Recovery Latency
+
+- Analytics writes failed forwarded events to DLQ, but replay is currently in the weekly branch.
+- A mid-week outage can leave events unreplayed for days.
+- Real-world trigger: 1-2 hour downstream outage during outbound wave.
+- Blast radius: backlog growth, stale campaign decisions, inconsistent attribution windows.
+
+#### 3) Enrollment Callback Contract Drift
+
+- Skrip push enrollment callback emits compact payload for enrollment status.
+- Marketing webhook endpoint processes structured Skrip outcome lineage payload.
+- Without a compatibility adapter, enrollment events may fail validation and never update channel state.
+- Blast radius: user accepts push, but marketing still treats contact as not push-enabled.
+
+#### 4) Backfill Sweep and Main Enrichment Compete for the Same Targets
+
+- Enrichment emits qualified events; scheduled backfill also re-emits qualified-but-unflagged rows.
+- Idempotency uses KV flags and dedupe behavior, but partial failures can still create repeated processing pressure.
+- Real-world trigger: intermittent forwarding success (alternating 200/500 responses).
+- Blast radius: repeated retries, noisy metrics, elevated subrequest and KV write consumption.
+
+#### 5) Multi-Task Cron Contention in a Single Invocation
+
+- Analytics cron does tenant workflows plus outbound discovery/enrichment/backfill, and weekly adds more heavy jobs.
+- Under large tenant counts or source spikes, long-running tasks can exceed comfortable execution envelopes.
+- Blast radius: incomplete cycles, stale data windows, delayed retries.
+
+#### 6) External Source Quality Drift and False Positives
+
+- Discovery uses keyless/public feeds and heuristic domain extraction.
+- Dynamic redirect changes, malformed feeds, and parked-domain probes can produce low-quality prospects.
+- Blast radius: invalid outreach, sender reputation decay, campaign metric pollution.
+
+### C.3 Loop Risks (Feedback Loops That Can Hurt)
+
+| Loop | Failure Mode | Observable Symptom |
+|------|--------------|--------------------|
+| Source conversion loop (weekly source score multiplier) | Sparse/biased conversion data over-weights one source too early. | Discovery narrows to one channel, lead diversity collapses. |
+| Re-emission loop (qualified backfill) | Forward failures keep flags unset, causing repeated re-emit attempts. | Same prospect appears repeatedly in dispatch diagnostics. |
+| Agent stale-action review loop (marketing cron) | Re-evaluation proposes new actions before previous instrumentation stabilizes. | Action queue churn with low outcome confidence. |
+| Bounce/complaint auto-pause loop | Domain reputation dip pauses campaigns broadly without nuanced recovery lane. | Sudden send cliff and slow restart after transient incidents. |
+
+### C.4 Architectural Lacunae (Current Gaps)
+
+1. Enrollment event contract is not explicitly standardized end-to-end between Skrip enrollment callbacks and marketing webhook ingestion.
+2. Recovery objective is not time-bounded for DLQ replay; weekly replay is operationally coarse for growth systems.
+3. Critical paths share one cron invocation lane; workload partitioning is limited.
+4. Discovery-to-enrichment observability is not fully stage-complete when discovery events are intentionally not emitted.
+5. Event-time policy is strict, but there is no documented degraded-mode path for delayed yet valid events.
+
+### C.5 Production Hardening Priorities
+
+#### P0 (Immediate)
+
+1. Add a dedicated enrollment webhook contract in marketing for push_subscription_enrolled payloads (or normalize in Skrip before callback).
+2. Move DLQ replay from weekly-only to hourly bounded replay with strict per-run cap.
+3. Add explicit metric: rejected_by_timestamp_skew with source/correlation sampling.
+4. Add one idempotency surface shared across enrichment emit + backfill sweep (single durable event ledger row per prospect event type).
+
+#### P1 (Near-Term)
+
+1. Split analytics cron into prioritized lanes (core tenant extraction lane, outbound lane, maintenance lane) with independent cutoffs.
+2. Add source-quality guardrails: parked-domain classifier, disposable-domain suppression, and per-source quarantine threshold.
+3. Add replay SLO: 95% of DLQ events replayed within 2 hours.
+
+#### P2 (Structural)
+
+1. Introduce a canonical cross-worker event contract registry for payload schemas and version negotiation.
+2. Add event-time tolerance policy with quarantine queue for delayed-but-authentic events.
+3. Add deterministic integration simulations for adversarial behavior: duplicate clicks, delayed webhook delivery, out-of-order outcomes, token expiration races.
+
+### C.6 Drill Scenarios to Validate Before Scale
+
+1. Marketing outage drill (60 minutes): verify DLQ growth, replay pace, and recovery lag.
+2. Timestamp skew drill (+/- 10 minutes): verify rejection behavior and operational alerting.
+3. Enrollment contract drill: confirm push opt-in updates contact channel state in marketing.
+4. Duplicate/out-of-order event drill: confirm idempotent lineage and no double promotion in CRM.
+5. High-volume discovery drill: validate enrichment backlog handling and no starvation of tenant analytics.
+
+### C.7 Go/No-Go Criteria for Full Rollout
+
+- Go only if enrollment callback compatibility is proven with live webhook payload samples.
+- Go only if DLQ replay is moved to sub-daily cadence and measured with alertable SLO.
+- Go only if timestamp rejection metrics are visible and actionable in ops dashboards.
+- Go only if a 24-hour synthetic run shows no runaway re-emission loop and stable reputation metrics.
+
+---
+
+## Appendix D: Functional Operating Model (Multi-Tenant, UX, Control, Agentic)
+
+This appendix answers the product-facing question: "Is this baked in functionally for white-label multi-tenant operations, and how does it behave for users/operators across workers?"
+
+### D.1 Deployment Model: Single vs Multiple Deployments
+
+Current practical model in this codebase is:
+
+1. One deployment per environment (dev/staging/prod), not one deployment per tenant by default.
+2. Multiple tenants are resolved at runtime via tenant context and site scoping.
+3. White-label domains/branding are layered on top of shared runtime, with optional higher-touch onboarding for custom domain flows.
+
+Implication:
+
+- Multi-tenant behavior is primarily runtime-scoped in one shared deployment.
+- Dedicated per-tenant deployment is possible as an enterprise operating mode, but not the baked default product path.
+
+### D.2 How Cron Works in Multi-Tenant Mode (Functional View)
+
+Current behavior:
+
+1. Cron starts once per schedule window for the deployment.
+2. It lists all tenants and runs tenant-specific analytics/orchestration per tenant context.
+3. It then runs outbound discovery/enrichment/backfill paths that are currently mixed into the same execution lane.
+
+What this means functionally:
+
+- Tenant analytics workflows are looped with tenant context, so each tenant gets scheduled processing.
+- Outbound pipeline currently behaves closer to a shared prospect engine with partial tenant scoping capability rather than fully isolated per-tenant pipeline by default.
+
+### D.3 Is Prospect Pipeline Isolation "Baked In"?
+
+Partially, not fully productized yet.
+
+What exists:
+
+1. `site_id` support exists in schema and indexing for outbound tables.
+2. Tenant context primitives exist and are used in major scheduled tenant loops.
+3. Admin outbound operations exist for operator intervention (discover/enrich/emit, metrics, prospect views).
+
+What is not fully baked as a strict product guarantee:
+
+1. Default hourly discovery path is not clearly enforced as tenant-by-tenant prospect segmentation in the same way as analytics extraction.
+2. Shared discovery plus tenant loop in one cron lane can create behavior where isolation is technically possible but operationally ambiguous.
+3. UX does not yet present a first-class "tenant owns this pipeline budget and source strategy" control model.
+
+### D.4 Functional Maturity Across Worker Services
+
+#### 1) Visibility Analytics (operator + tenant intelligence)
+
+Where we are:
+
+1. Strong on tenant-aware analytics execution and cron orchestration.
+2. Outbound pipeline available with admin controls and reporting hooks.
+3. White-label/domain-control foundation present but not fully self-serve automated end-to-end.
+
+Functional gap:
+
+1. Outbound pipeline needs clearer tenant ownership semantics in UX and policy (who can run, pause, segment, and budget by tenant/sub-tenant).
+
+#### 2) Visibility Marketing (campaign UX + controls)
+
+Where we are:
+
+1. Strong admin control surfaces: campaigns, starts/pauses, health, diagnostics, channel attempts.
+2. Good event ingestion and CRM progression patterns.
+3. Cron-driven email + Skrip outbox/reconcile already operational.
+
+Functional gap:
+
+1. Enrollment and channel attribution flows need a unified user-facing state model ("invited", "clicked", "push-enabled", "engaged", "converted") presented clearly per tenant/sub-tenant.
+
+#### 3) Skrip (channel transport + enrollment)
+
+Where we are:
+
+1. Strong transport and subscription mechanics.
+2. Enrollment bridge supports low-friction push onboarding.
+
+Functional gap:
+
+1. Cross-worker enrollment outcome normalization must be guaranteed so user acceptance actions always show up as state transitions in marketing/analytics UX.
+
+#### 4) Matrikz / Growth-Agent (agentic recommendation layer)
+
+Where we are:
+
+1. Good action recommendation and outcome feedback primitives.
+2. Agentic review/attribution/stale-action routines exist in cron and admin surfaces.
+
+Functional gap:
+
+1. Tenant-facing "why this action was taken" explainability and override workflow is still mostly admin/operator-centric.
+
+### D.5 User Experience and Enablement: Current State
+
+From a tenant admin perspective today:
+
+1. You can operate campaigns, monitor health, and trigger remediations.
+2. You can configure substantial white-label and domain-control settings.
+3. You can leverage agentic actions with approvals/overrides in admin lanes.
+
+From a sub-tenant/user perspective today:
+
+1. Experience is improving but still uneven in ownership boundaries and clarity.
+2. There is no fully unified journey dashboard that ties analytics insight → outreach action → channel onboarding → business outcome per tenant hierarchy.
+
+### D.6 Functional Issues to Resolve First (Non-Technical Framing)
+
+Priority should be product behavior and control, not internals.
+
+#### Functional Priority F1: Tenant Ownership Model
+
+Define and ship explicit product semantics for:
+
+1. Master tenant vs sub-tenant outbound data ownership.
+2. Whether prospect pools are shared, inherited, or strictly partitioned.
+3. Who can override policy and who can only request actions.
+
+Acceptance criteria:
+
+1. Every prospect record has visible ownership lineage in UI.
+2. Every campaign run shows tenant/sub-tenant authority context.
+
+#### Functional Priority F2: Workflow Clarity
+
+Ship one canonical workflow across services:
+
+1. Discover
+2. Qualify
+3. Contact
+4. Enrollment
+5. Engage
+6. Convert
+7. Learn
+
+Acceptance criteria:
+
+1. Same funnel statuses in analytics, marketing, and agentic dashboards.
+2. No channel action can appear without a traceable previous stage.
+
+#### Functional Priority F3: User Control and Safety
+
+Expose tenant controls for:
+
+1. Pause/resume automation by tenant and by sub-tenant.
+2. Source-level enable/disable and daily caps.
+3. Consent/communication policy profile per tenant.
+
+Acceptance criteria:
+
+1. Tenant admin can stop outbound safely in under 1 minute.
+2. Resume flow includes dry-run preview and scope confirmation.
+
+#### Functional Priority F4: Agentic Intervention UX
+
+Move from hidden automation to supervised automation:
+
+1. Show why an action was proposed.
+2. Show confidence and expected outcome.
+3. Require approval for high-impact sends until tenant trust level is earned.
+
+Acceptance criteria:
+
+1. Agent decisions are explainable in plain language.
+2. Operator overrides are reflected in future recommendations.
+
+### D.7 Where We Are and Where We Are Going
+
+Current position:
+
+1. Strong platform plumbing and real white-label foundations.
+2. Partially productized multi-tenant outbound behavior.
+3. Operator-centric controls are stronger than end-tenant clarity.
+
+Next stage (productized cross-worker operating model):
+
+1. Make tenant ownership explicit everywhere.
+2. Normalize one funnel/status language across all workers.
+3. Elevate user control and supervised agentic workflows as first-class product features.
+
+Bottom line:
+
+Your question is exactly right. The main risk now is less "can the system run" and more "can each tenant clearly understand, control, and trust what the system is doing across services." That is the next maturity milestone.
+
+---
+
+## Appendix E: Evidence Dossier for Tenant-Authority Blind Spot
+
+Purpose: provide direct code evidence for the statement that tenant authority exists in configuration/control-plane, but is not yet first-class enforced across autonomous outbound execution paths.
+
+### E.1 What Is Already Implemented (Strong Evidence)
+
+1. Tenant hierarchy and isolation fields are explicitly modeled in configuration defaults.
+2. Tenant role semantics include standalone/master/subtenant with master/subtenant linkage fields.
+3. Isolation and cross-tenant learning controls are present (strict isolation, benchmarking, consent mode).
+4. Tenant isolation is normalized and summarized via dedicated service modules.
+5. Tenant API endpoints exist for reading/updating tenant isolation settings.
+
+Code evidence:
+
+- `src/config/customer-config.schema.mjs` contains `tenantIsolation.organizationId`, `tenantRole`, `masterTenantId`, `subtenantIds`, `dataIsolationMode`, `crossTenantLearningMode`, `allowBenchmarking`, `requireExplicitConsent`.
+- `src/config/tenant-isolation.mjs` normalizes tenant hierarchy and privacy policy.
+- `src/tenancy/tenant-isolation-service.mjs` computes hierarchy/privacy/learning summary and risk flags.
+- `src/tenancy/tenant-api.mjs` and `src/tenancy/tenant-api-control-plane.mjs` expose isolation control-plane routes.
+
+Conclusion from this evidence:
+
+- The platform absolutely has non-trivial tenant authority/isolation modeling. That part of your pushback is correct.
+
+### E.2 Where the Blind Spot Appears (Direct Proof)
+
+The blind spot is not "no tenant model exists".
+
+The blind spot is: autonomous outbound execution does not consistently enforce authority context derived from that model (master/subtenant policy) before acting.
+
+#### Proof A: Scheduled outbound execution is invoked without explicit tenant authority scope
+
+- In scheduler, tenant analytics loop is explicit per tenant (`listAllTenants` + `resolveTenantContextForSite`).
+- In the same scheduled flow, outbound discovery and enrichment are called as global operations:
+  - `runDiscovery(env)`
+  - `enrichBatch(env, { batchSize })`
+
+This demonstrates that outbound autonomy path is not using the same per-tenant authority envelope by default in this invocation path.
+
+#### Proof B: Discovery supports `siteId` scoping, but defaults to null
+
+- `src/outbound/prospect-discovery.mjs` reads `const siteId = options.siteId || null`.
+- It applies `AND site_id = ?` only when `siteId` exists.
+- `_storeProspect(...)` persists `site_id` from this optional value.
+
+Meaning:
+
+- Tenant scoping capability exists.
+- But if caller omits `siteId`, records are stored without scoped authority assignment.
+
+#### Proof C: Outbound tracking updates by contact email without tenant filter
+
+- `src/outbound/outbound-tracking.mjs` uses queries like:
+  - `SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`
+  - `UPDATE lead_sources ... WHERE contact_email = ?`
+
+Meaning:
+
+- Authority boundary is not enforced at this update boundary when duplicate emails exist across tenant trees.
+
+#### Proof D: Admin outbound actions are authorized as admin/service, not tenant-hierarchy authority
+
+- `src/render/admin/outbound-entry.mjs` gates handlers via `isServiceBindingOrAdmin(...)`.
+- Middleware auth in `src/workers/middleware.mjs` validates admin/internal caller identity.
+- It does not evaluate tenant hierarchy authority fields (`tenantRole`, `masterTenantId`, `subtenantIds`) before outbound actions.
+
+Meaning:
+
+- Caller authentication is present.
+- Action authority in a master/subtenant hierarchy is not first-class enforced at these action edges.
+
+### E.3 Why This Is a Lacuna (Not a Contradiction)
+
+There is no contradiction between:
+
+1. "We have a lot of tenant authority code" and
+2. "There is still a tenant authority blind spot in autonomous outbound"
+
+Both are true simultaneously because:
+
+1. The model exists and is configurable.
+2. The autonomous action paths do not consistently consume that model as a mandatory decision gate.
+
+### E.4 Immediate Functional Fix Pattern (Authority-as-Execution-Contract)
+
+To close this gap, require every autonomous outbound action to carry and pass an authority contract:
+
+1. `actorTenantId`
+2. `targetTenantId`
+3. `authorityMode` (`master_delegated`, `subtenant_self`, `operator_override`)
+4. `policyVersion`
+5. `consentMode`
+6. `approvedBy` / `autoApprovedByPolicy`
+
+Enforcement rule:
+
+1. If any field is missing or mismatched with tenant hierarchy policy, deny action and log explicit authority error.
+
+### E.5 Final Position
+
+Your assessment that the codebase already includes significant tenant authority work is correct and validated.
+
+The critical assessment remains valid as well:
+
+- the missing piece is not modeling, but execution-time authority enforcement on autonomous outbound paths.
+
+### E.6 Traceable File References (Proof Anchors)
+
+Authority model exists:
+
+1. `src/config/customer-config.schema.mjs:315-323` — tenant isolation defaults include hierarchy + consent controls.
+2. `src/config/tenant-isolation.mjs:64-85` — canonical normalization for hierarchy and privacy policy.
+3. `src/tenancy/tenant-isolation-service.mjs:22-85` — summary/risk computation for operator visibility.
+
+Tenant-aware scheduler loop exists:
+
+1. `src/workers/scheduled-handler.mjs:513` — tenant list resolution.
+2. `src/workers/scheduled-handler.mjs:541` — per-tenant context resolution.
+
+Outbound autonomy gap appears here:
+
+1. `src/workers/scheduled-handler.mjs:670` — discovery invoked without explicit site/authority scope.
+2. `src/workers/scheduled-handler.mjs:685` — enrichment invoked without explicit site/authority scope.
+3. `src/outbound/prospect-discovery.mjs:148-153` — site scoping is optional (`options.siteId || null`).
+4. `src/outbound/prospect-discovery.mjs:881-910` — lead_sources stores nullable `site_id` from optional scope.
+5. `src/outbound/outbound-tracking.mjs:157-213` — lifecycle updates keyed by contact email, no site filter.
+6. `src/render/admin/outbound-entry.mjs:76,208,224,262` — outbound actions guarded by admin/service auth gate only.
+7. `src/workers/middleware.mjs:258` — auth gate verifies caller identity, not master/subtenant authority semantics.
+
+---
+
+## Appendix F: Best-of-Breed Tenancy Practices vs Current State
+
+This section maps industry-proven multi-tenant governance patterns to the current worker mesh and highlights concrete deficiencies.
+
+### F.1 How best-of-breed tenancy platforms handle governance
+
+Common patterns used by leading multi-tenant SaaS platforms:
+
+1. Explicit policy decision point (PDP) for every sensitive action.
+2. Policy enforcement point (PEP) in every service endpoint and async worker path.
+3. Immutable authority context attached to events/jobs (actor, target tenant, policy version, approval mode).
+4. Tenant-scoped idempotency keys for all cross-service side effects.
+5. Strong lineage/audit chain for who authorized what, when, and why.
+6. Deny-by-default when tenant scope is missing/ambiguous.
+7. Separate authn from authz from tenancy policy resolution.
+8. Background jobs run with tenant partitions and fairness quotas.
+9. Cross-tenant analytics permitted only via explicit policy + anonymization mode.
+10. Governance controls are product features (UI + APIs), not hidden operator scripts.
+
+### F.2 Current deficiencies against those patterns
+
+1. Tenancy policy model exists, but authority context is not mandatory on all outbound autonomous actions.
+2. Scheduler mixes tenant loop and global outbound execution lanes.
+3. Some outbound updates operate by contact email without mandatory tenant filter.
+4. Event envelopes include tenant hints but not a full immutable authority contract.
+5. Admin/service auth gates validate caller identity but not hierarchy authority semantics for each action.
+6. Cross-worker governance is distributed, but no single policy authority service governs all pearls uniformly.
+
+### F.3 Additional concrete proof points
+
+1. Outbound discovery supports optional `siteId` scoping, not mandatory: `src/outbound/prospect-discovery.mjs:148-153`.
+2. Prospect writes persist nullable `site_id` when scope missing: `src/outbound/prospect-discovery.mjs:881-910`.
+3. Outbound tracking lifecycle updates rely on `contact_email` predicate: `src/outbound/outbound-tracking.mjs:157-213`.
+4. Marketing event router enforces source/timestamp/replay checks but not tenant-hierarchy authority checks at envelope gate: `visibility-marketing/packages/marketer/src/events/router.ts:73-156`.
+5. Analytics marketing envelope forwards rich metadata but no required authority tuple (`actorTenantId/targetTenantId/policyVersion/approvalMode`): `src/platform/event-bus.mjs:402-417`.
+
+---
+
+## Appendix G: Governance Architecture Decision for Worker Mesh
+
+Question: should tenant governance be a separate worker or embedded in each worker?
+
+Decision: use a hybrid model.
+
+1. Create a dedicated Governance Worker as central PDP and policy registry.
+2. Keep lightweight PEP enforcement in each worker endpoint/cron/consumer.
+3. Require all autonomous actions to call governance decision API (or local signed cache) before side effects.
+
+Why not only separate worker:
+
+1. Pure centralization increases latency and outage blast radius.
+2. Some decisions must be enforced at local boundary even if PDP unavailable.
+
+Why not only embedded logic:
+
+1. Policy drift across workers is inevitable.
+2. Auditability and consistency degrade as services evolve.
+
+Target model for string-of-pearls consistency:
+
+1. Governance Worker = source of truth for policy definitions, authority graph, and decision logs.
+2. Per-worker PEP = mandatory local check + fail-closed fallback for sensitive actions.
+3. Authority contract = required envelope carried across all events/queues/webhooks.
+
+---
+
+## Appendix H: Top 100 Implementation Actions (Progressive Resolution Program)
+
+Execution intent: these actions are ordered to progressively close governance gaps while preserving current momentum.
+
+### H.1 Governance foundation (1-10)
+
+1. Define canonical authority contract schema v1.
+2. Add actorTenantId as required for autonomous actions.
+3. Add targetTenantId as required for autonomous actions.
+4. Add authorityMode enum (master_delegated, subtenant_self, operator_override).
+5. Add policyVersion in every decision envelope.
+6. Add consentMode in every decision envelope.
+7. Add decisionId as immutable correlation key.
+8. Add approvedBy or autoApprovedByPolicy field.
+9. Add denyReason taxonomy for blocked actions.
+10. Publish governance contract ADR and versioning policy.
+
+### H.2 Governance worker and policy control-plane (11-20)
+
+11. Create Governance Worker service skeleton.
+12. Implement policy registry CRUD for tenant hierarchy.
+13. Implement authority graph API (master-subtenant relationships).
+14. Implement decision endpoint for outbound actions.
+15. Implement decision endpoint for channel enrollment actions.
+16. Implement policy simulation endpoint for dry-run decisions.
+17. Implement signed decision token output for downstream workers.
+18. Implement decision replay endpoint for audits.
+19. Add policy cache invalidation endpoint.
+20. Add governance health and readiness endpoints.
+
+### H.3 Worker enforcement integration (21-30)
+
+21. Add PEP middleware in analytics for outbound scheduler actions.
+22. Add PEP middleware in analytics admin outbound actions.
+23. Add PEP middleware in marketing event ingestion paths.
+24. Add PEP middleware in marketing outbound dispatch and reconcile paths.
+25. Add PEP middleware in skrip enrollment and subscribe paths.
+26. Block side effects when authority contract missing.
+27. Block side effects when decision token invalid.
+28. Block side effects when policyVersion stale.
+29. Add explicit fail-closed mode for sensitive actions.
+30. Add emergency fail-open allowlist for incident mitigation only.
+
+### H.4 Outbound pipeline hardening (31-40)
+
+31. Make discovery `siteId` mandatory in autonomous scheduler mode.
+32. Partition discovery runs by tenant scope key.
+33. Partition enrichment queues by tenant scope key.
+34. Add tenant-scoped dedup keys for domain source pairs.
+35. Add tenant filter to outbound tracking status updates.
+36. Add tenant filter to engagement timestamp updates.
+37. Add tenant filter to rejection updates.
+38. Add tenant-aware unique index strategy for contact identity.
+39. Add tenant-aware replay for failed outbound events.
+40. Add per-tenant outbound throughput caps.
+
+### H.5 Event contract and lineage (41-50)
+
+41. Extend analytics marketingEnvelope with authority contract block.
+42. Extend marketing event schema validation for authority contract.
+43. Extend skrip webhook payload normalization with authority contract.
+44. Add source-of-truth decisionId to lineage tables.
+45. Add authority hash to event journal entries.
+46. Add immutable event signing across worker boundaries.
+47. Add schema compatibility tests for event versions.
+48. Add out-of-order event handling by decisionId.
+49. Add duplicate suppression by tenant + decisionId + action type.
+50. Add end-to-end lineage query endpoint for auditors.
+
+### H.6 Scheduler partitioning and fairness (51-60)
+
+51. Split scheduler into tenant analytics lane.
+52. Split scheduler into outbound lane.
+53. Split scheduler into maintenance lane.
+54. Add per-lane execution budget and timeout policy.
+55. Add per-tenant work-queue fairness.
+56. Add starvation detection for delayed tenants.
+57. Add backlog depth alerts per tenant lane.
+58. Add adaptive concurrency by tenant plan tier.
+59. Add isolation guard to prevent cross-tenant batch merges.
+60. Add tenant-level pause/resume scheduler controls.
+
+### H.7 UX and operator control (61-70)
+
+61. Add tenant ownership column on all outbound dashboards.
+62. Add master/subtenant authority badge on action rows.
+63. Add "why allowed" decision panel for each action.
+64. Add "why denied" panel with remediations.
+65. Add tenant kill switch UI with sub-tenant granularity.
+66. Add one-click dry-run preview before activation.
+67. Add authority override workflow with dual approval.
+68. Add policy version changelog in admin UI.
+69. Add tenant-scoped campaign visibility filters by default.
+70. Add explicit consent posture visualization per tenant.
+
+### H.8 Compliance and auditability (71-80)
+
+71. Add tamper-evident governance decision log table.
+72. Add immutable append-only audit export stream.
+73. Add retention policy for governance decisions.
+74. Add per-tenant evidence bundle export endpoint.
+75. Add policy violation incident record schema.
+76. Add mandatory reason code for operator overrides.
+77. Add signed audit snapshots for compliance checkpoints.
+78. Add automated mismatch detector between config and runtime decisions.
+79. Add segregation-of-duties controls for policy editing vs execution.
+80. Add quarterly governance attestation workflow.
+
+### H.9 Testing and resilience (81-90)
+
+81. Add contract tests for authority schema across workers.
+82. Add integration tests for master-subtenant allow/deny matrix.
+83. Add chaos tests for governance worker outage.
+84. Add fallback tests for signed decision cache expiry.
+85. Add replay tests for out-of-order webhook arrivals.
+86. Add duplicate event storm tests per tenant scope.
+87. Add timestamp skew scenario tests with governance checks.
+88. Add red-team tests for unauthorized cross-tenant attempts.
+89. Add load tests with 100+ tenant scheduler partitions.
+90. Add canary policy rollout tests with rollback drills.
+
+### H.10 Rollout and operating model (91-100)
+
+91. Launch governance contract in observe-only mode.
+92. Measure deny-rate and false-deny baseline for two weeks.
+93. Enable enforcement for high-risk actions first.
+94. Enable enforcement for all autonomous outbound actions.
+95. Enable enforcement for all webhook-driven status transitions.
+96. Publish tenant governance runbook for operators.
+97. Publish tenant governance runbook for partner admins.
+98. Define SLO: decision latency and enforcement success.
+99. Define SLO: cross-tenant violation rate target = zero.
+100. Perform executive go/no-go review with evidence dashboard before full rollout.
+
+---
+
+## Appendix I: Concrete Decisions Taken in This Plan
+
+1. Governance will be hybrid: central Governance Worker PDP plus embedded PEP in each worker.
+2. Authority contract will be mandatory for all autonomous outbound actions.
+3. Scheduler will be partitioned into lanes to preserve tenant fairness and governance clarity.
+4. Tenant hierarchy policy will move from configuration-only to execution-enforced authority.
+5. Rollout will be progressive: observe-only, then high-risk enforcement, then full enforcement.
+
+---
+
+## Appendix J: Implementation Milestone Status (Phase 1)
+
+Status date: 2026-05-06
+
+Completed:
+- Added canonical authority contract module at `src/governance/authority-contract.mjs`.
+- Added progressive enforcement modes (`off`, `observe`, `enforce`) via `OUTBOUND_AUTHORITY_ENFORCEMENT_MODE`.
+- Integrated authority contract construction + evaluation into autonomous scheduler backfill emission (`_sweepQualifiedUnemitted`).
+- Integrated authority contract construction + evaluation into qualified enrichment emission path.
+- Added tenant-scoped event identity propagation for autonomous outbound emits (`tenantId` in identity/options).
+- Added payload-level authority audit context (`authorityContract`, `authorityValidation`) for downstream forensics.
+- Added tenant-scoped DB predicates in outbound tracking state transitions when tenant context is available in webhook payloads.
+
+Open:
+- Add centralized decision log stream and metrics dimensions for authority outcomes.
+- Backfill authority decision IDs for deterministic traceability across worker mesh.
+- Add explicit authority contract validation in marketing ingress path before campaign execution.
+- Add integration tests for observe vs enforce mode behavior.
+- Add migration-safe dual-write strategy for any future strict-not-null tenant columns.

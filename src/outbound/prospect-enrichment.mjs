@@ -35,6 +35,7 @@ import { TTL } from '../config/ttl.mjs';
 import { GRADE_THRESHOLDS } from '../config/audit-constants.mjs';
 import { storeProspectReport } from './prospect-report.mjs';
 import { pickCapabilityHook } from './capability-catalog.mjs';
+import { buildAuthorityContract, evaluateAuthorityContract } from '../governance/authority-contract.mjs';
 
 // ── Configuration ───────────────────────────────────────────────────────
 
@@ -193,7 +194,7 @@ export async function enrichBatch(env, options = {}) {
   if (options.ids?.length > 0) {
     const placeholders = options.ids.map(() => '?').join(',');
     rows = await env.DB.prepare(
-      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack FROM lead_sources
+      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack, site_id FROM lead_sources
        WHERE id IN (${placeholders})
        ORDER BY score DESC`
     )
@@ -202,7 +203,7 @@ export async function enrichBatch(env, options = {}) {
   } else {
     const cooldownCutoff = new Date(Date.now() - ENRICHMENT_COOLDOWN_HOURS * 3600000).toISOString();
     rows = await env.DB.prepare(
-      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack FROM lead_sources
+      `SELECT id, domain, source_url, company_name, source, tech_stack, prev_tech_stack, site_id FROM lead_sources
        WHERE (status = 'new' OR status = 'enriched')
          AND (enriched_at IS NULL OR enriched_at < ?)
        ORDER BY score DESC
@@ -507,6 +508,39 @@ async function _enrichSingleProspect(env, prospect) {
             .map((t) => t.trim())
             .filter(Boolean)
           : [];
+
+      const tenantId = String(prospect.site_id || '').trim();
+      const authority = evaluateAuthorityContract(
+        env,
+        buildAuthorityContract({
+          actorTenantId: tenantId,
+          targetTenantId: tenantId,
+          authorityMode: 'system_autonomous',
+          policyVersion: 'tenant-isolation-v1',
+          consentMode: 'inherit_tenant_policy',
+          approvedBy: 'auto_policy',
+        })
+      );
+
+      if (!authority.allowed) {
+        console.warn(
+          `[Enrichment] Authority blocked for ${prospect.domain}: ${authority.reason || 'unknown'}`
+        );
+        return {
+          companyName: prospect.company_name,
+          contactEmail,
+          score: enrichedScore,
+          auditScore: audit.score,
+          auditGrade: audit.grade || _scoreToGrade(audit.score),
+          qualified,
+          industry,
+          techStack,
+          angles,
+          auditedPages,
+          primaryTopic: topics.primaryTopic,
+        };
+      }
+
       const eventResult = await emitPlatformEvent(
         env,
         PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
@@ -544,13 +578,21 @@ async function _enrichSingleProspect(env, prospect) {
             wordCount: audit.wordCount || null,
           }),
           batchId: `enrich-${Date.now()}`,
+          authorityContract: authority.contract,
+          authorityValidation: {
+            mode: authority.mode,
+            enforcement: authority.enforcement,
+            errors: authority.validation?.errors || [],
+          },
         },
         {
           email: contactEmail,
           node: 'visibility-analytics',
+          tenantId,
         },
         {
           kvPersist: false, // Skip KV journal/stream/profile — D1 is source of truth. Saves 3 KV writes per event.
+          tenantId,
         }
       );
       console.log(
