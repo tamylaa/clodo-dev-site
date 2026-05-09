@@ -79,6 +79,18 @@ vi.mock('../../src/platform/event-bus.mjs', () => ({
   emitPlatformEvent: vi.fn(async () => { }),
 }));
 
+vi.mock('../../src/governance/governance-client.mjs', () => ({
+  requestGovernanceOutboundDecision: vi.fn(async () => null),
+  mapGovernanceDecisionToLocalLog: vi.fn((decision, contract) => ({
+    allowed: decision.allowed !== false,
+    mode: decision.enforcement || 'observe',
+    contract: { ...contract, decisionId: decision.decisionId || contract.decisionId },
+    validation: { ok: true, errors: [] },
+    enforcement: 'passed',
+    reason: decision.reason || null,
+  })),
+}));
+
 // Mock prospect-report (storeProspectReport)
 vi.mock('../../src/outbound/prospect-report.mjs', () => ({
   storeProspectReport: vi.fn(async () => ({ reportUrl: 'https://visibility.clodo.dev/report/or_test123456', token: 'or_test123456' })),
@@ -108,6 +120,7 @@ const { analyzeHTML } = await import('../../src/api/marketing/free-audit-handler
 const { extractContacts } = await import('../../src/enrichment/contact-extractor.mjs');
 const { extractTopics } = await import('../../src/enrichment/topic-extractor.mjs');
 const { emitPlatformEvent } = await import('../../src/platform/event-bus.mjs');
+const { requestGovernanceOutboundDecision } = await import('../../src/governance/governance-client.mjs');
 
 // ── Mock Helpers ─────────────────────────────────────────────────────────
 
@@ -285,6 +298,28 @@ describe('enrichBatch', () => {
     expect(Array.isArray(payload?.auditedPages)).toBe(true);
     expect(payload.auditedPages.length).toBeGreaterThan(0);
     expect(payload.auditedPages[0]).toBe('/');
+  });
+
+  it('uses governance worker decision when available and propagates token metadata', async () => {
+    requestGovernanceOutboundDecision.mockResolvedValueOnce({
+      decisionId: 'gov-dec-1',
+      allowed: true,
+      enforcement: 'observe',
+      reason: 'allowed',
+      signedDecisionToken: 'signed-token-1',
+      validation: [],
+    });
+
+    const env = createEnv([
+      { id: 1, domain: 'qualified.io', company_name: 'Qualified', source: 'hackernews' },
+    ]);
+
+    await enrichBatch(env, {});
+
+    const payload = emitPlatformEvent.mock.calls[0]?.[2];
+    expect(requestGovernanceOutboundDecision).toHaveBeenCalledTimes(1);
+    expect(payload.authorityContract.decisionId).toBe('gov-dec-1');
+    expect(payload.authorityDecision.signedDecisionToken).toBe('signed-token-1');
   });
 
   it('skips KV persistence silently when KV is missing', async () => {
@@ -670,8 +705,9 @@ describe('D1 Updates', () => {
     const env = createEnv([{ id: 1, domain: 'd1.test', company_name: 'D1Test', source: 'hackernews' }]);
     await enrichBatch(env, {});
 
-    // DB.prepare: 1 SELECT (batch query) + 1 UPDATE (enrichment) + 1 UPDATE (sibling propagation)
-    expect(env.DB.prepare).toHaveBeenCalledTimes(3);
+    // DB.prepare: 1 SELECT (batch query) + 1 UPDATE (enrichment)
+    // + 1 UPDATE (sibling propagation) + 1 governance decision dual-write
+    expect(env.DB.prepare).toHaveBeenCalledTimes(4);
   });
 
   it('includes enriched_at timestamp in D1 update', async () => {

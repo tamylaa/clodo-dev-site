@@ -41,6 +41,17 @@ export function resolveAuthorityEnforcementMode(env = {}) {
     return _normalizeMode(env.OUTBOUND_AUTHORITY_ENFORCEMENT_MODE);
 }
 
+export function generateDecisionId() {
+    // crypto.randomUUID() is available in both Cloudflare Workers and Node >=18.
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    // Deterministic fallback for test environments that stub globalThis.crypto.
+    const ts = Date.now().toString(36);
+    const rnd = Math.random().toString(36).slice(2, 9);
+    return `${ts}-${rnd}`;
+}
+
 export function buildAuthorityContract(input = {}) {
     return {
         actorTenantId: _clean(input.actorTenantId),
@@ -49,7 +60,8 @@ export function buildAuthorityContract(input = {}) {
         policyVersion: _clean(input.policyVersion) || 'tenant-isolation-v1',
         consentMode: _clean(input.consentMode) || 'inherit_tenant_policy',
         approvedBy: _clean(input.approvedBy) || 'auto_policy',
-        decisionId: _clean(input.decisionId),
+        // Always ensure a stable decisionId on every contract.
+        decisionId: _clean(input.decisionId) || generateDecisionId(),
         issuedAt: _clean(input.issuedAt) || new Date().toISOString(),
     };
 }

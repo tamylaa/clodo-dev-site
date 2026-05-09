@@ -1,8 +1,8 @@
 # Outbound Campaign System — Architecture & Implementation Plan
 
-> **Status**: Phase 3 in progress — Phase 4 partially started  
+> **Status**: Phase 3 complete — Phase 4 active implementation (reconciled with code)  
 > **Created**: 2026-03-09  
-> **Last Updated**: 2026-03-14  
+> **Last Updated**: 2026-05-07  
 > **Workers**: `visibility-analytics`, `visibility-marketing`  
 > **Estimated Effort**: ~12 dev days across 4 phases
 >
@@ -11,8 +11,8 @@
 > |-------|-------------|:----------:|
 > | Phase 1 | Foundation (Analytics) | **100%** ✅ |
 > | Phase 2 | Outreach Engine (Marketing) | **100%** ✅ |
-> | Phase 3 | Tracking & Feedback (Both) | **75%** |
-> | Phase 4 | Intelligence & Scale (Both) | **20%** |
+> | Phase 3 | Tracking & Feedback (Both) | **100%** ✅ |
+> | Phase 4 | Intelligence & Scale (Both) | **Active (core paths live, ecosystem dependencies open)** |
 >
 > ### Recent Additions (undocumented in original plan)
 > | Feature | Location | Notes |
@@ -27,6 +27,38 @@
 > | Admin Outbound Health | `index-notification.mjs` | `/admin/outbound/health` — delivery metrics API |
 > | White-Label Branding | `constants.ts` + `prospect-report.mjs` | BRAND_* env overrides |
 > | Compliance Constants | `constants.ts` | Centralised thresholds, KV prefixes, messages |
+> | Explainable Scoring v2 | `src/outbound/prospect-scoring.mjs` | Versioned component-level scorecards for discovery + enrichment |
+> | AI Personalization Hook | `src/outbound/personalization-hook.mjs` | AI-first hooks with timeout and deterministic fallback |
+> | Manual Prospect Import | `src/outbound/prospect-import.mjs` | CSV/JSON import pipeline with dry-run, validation, dedupe |
+> | Variant Winners + Attribution | `packages/marketer/src/routes/admin/metrics.ts` | A/B winner rollups and campaign attribution metrics |
+
+### Implementation Reconciliation (As of 2026-05-07)
+
+This section supersedes older status assumptions in this document where code has moved ahead.
+
+| Area | Current state | Evidence path |
+|------|---------------|---------------|
+| Weekly ICP artifact generation | Implemented in analytics cron | `src/workers/scheduled-handler.mjs` (`_computeIcpPatternSummary`) |
+| ICP artifact persistence keying | Implemented with tenant-scoped outbound prefix | `src/config/outbound-constants.mjs` (`ICP_PATTERN_KV_PREFIX`) |
+| Enrichment-time ICP scoring boost | Implemented before conversion-rate boost | `src/outbound/prospect-enrichment.mjs`, `src/outbound/prospect-scoring.mjs` |
+| Admin ICP read endpoint | Implemented | `src/workers/index-notification.mjs` (`GET /admin/outbound/icp/pattern`) |
+| Suppression import endpoint | Implemented | `src/workers/index-notification.mjs` (`POST /admin/outbound/suppression/import`) |
+| DLQ drain endpoint | Implemented | `src/workers/index-notification.mjs` (`POST /admin/outbound/dlq/drain`) |
+| Rotation and cursor tenant namespacing | Implemented | `src/outbound/discovery-rotation.mjs` (`siteId`-scoped keys) |
+| Analytics -> Marketing authority envelope fields | Partially implemented: analytics forwards `_authorityDecisionId`, `_authorityDecisionToken`, and `data.authorityContext`; marketing ingress reads the top-level `authorityContext` shape — the canonical contract alignment is still pending (see dependency register) | `src/platform/event-bus.mjs`; `governance-worker/docs/IMPLEMENTATION_REPORT.md` |
+| Marketing governance ingress policy checks | Implemented (off/observe/enforce + source policy) | `visibility-marketing/packages/marketer/src/lib/governance-ingress.ts` |
+| Marketing service binding back to analytics | Implemented | `visibility-marketing/packages/marketer/wrangler.toml` (`[[services]] ANALYTICS`) |
+
+### Pending Issues and Dependencies (Outreach Ecosystem)
+
+| Dependency | Current risk | Owner | Mitigation / next validation |
+|------------|--------------|-------|------------------------------|
+| Authority token contract parity across workers | Medium: ingress supports canonical context shape with `source`/`allowed`; analytics currently forwards decision id/token/hash and canonical envelope but source/allowed semantics must stay aligned to avoid enforce-mode surprises | Analytics + Marketing | Add a shared contract test fixture for governance envelope parsing and enforce in CI |
+| Governance mode rollout from observe -> enforce | Medium: policy checks exist, but production safety depends on explicit mode, action allowlists, and tenant-target requirements | Marketing | Stage rollout by action type; validate with canary tenants before broad enforce |
+| Attribution closure for outbound engagement outcomes | Medium-high: open/click events exist in analytics taxonomy, but ecosystem value depends on complete and trusted reverse emission coverage from marketer delivery/webhooks | Marketing + Analytics | Add completeness dashboard: sent vs opened vs clicked vs reply attribution rate by tenant |
+| Skrip context envelope stabilization | Medium: strategy expects stable top-signals envelope; drift risk if payload evolves ad hoc | Marketing + Skrip | Freeze v1 schema (cluster_label, top_signals, message_parameters) and add versioned payload tests |
+| Matrikz dimension stability | Medium: strategy expects consistent dimensions; changing cluster/qualification names can break trendlines | Analytics + Matrikz | Version dimension map and publish migration notes before renaming dimensions |
+| Suppression/compliance operational controls | Low-medium: import path exists, but operating discipline (SLA, audit checks, periodic validation) determines safety | Ops + Marketing | Add weekly suppression integrity audit and alerting on miss rate |
 
 ---
 
@@ -1608,7 +1640,7 @@ Execution intent: these actions are ordered to progressively close governance ga
 
 ## Appendix J: Implementation Milestone Status (Phase 1)
 
-Status date: 2026-05-06
+Status date: 2026-05-06 (updated)
 
 Completed:
 - Added canonical authority contract module at `src/governance/authority-contract.mjs`.
@@ -1618,10 +1650,49 @@ Completed:
 - Added tenant-scoped event identity propagation for autonomous outbound emits (`tenantId` in identity/options).
 - Added payload-level authority audit context (`authorityContract`, `authorityValidation`) for downstream forensics.
 - Added tenant-scoped DB predicates in outbound tracking state transitions when tenant context is available in webhook payloads.
+- Added `generateDecisionId()` and auto-generation of immutable `decisionId` in every `buildAuthorityContract()` call.
+- Added KV-based centralized decision log (`src/governance/decision-log.mjs`): daily buckets, 8-day TTL, 500/day cap, non-fatal writes.
+- Decision logging wired into scheduler backfill sweep (`logAuthorityDecision(env, authority, 'backfill_sweep')`).
+- Decision logging wired into enrichment qualified emit path (`logAuthorityDecision(env, authority, 'enrichment_emit')`).
+- Added marketing ingress authority observation layer (`_observeIngressAuthority`) in `outbound-tracking.mjs`.
+  - Absent authority context (Brevo webhook): observed_violation logged, request always allowed.
+  - Forwarded invalid contract in observe mode: observed_violation logged, request allowed.
+  - Forwarded invalid contract in enforce mode: 403 returned.
+  - Forwarded valid contract: passed logged, request allowed.
+- Added comprehensive unit test suite: `authority-contract.test.mjs` (39 tests), `decision-log.test.mjs` (17 tests), `authority-enforcement.test.mjs` (10 tests).
 
 Open:
-- Add centralized decision log stream and metrics dimensions for authority outcomes.
+- Add D1 `governance_decisions` table (migration 0022) for persistent, queryable governance audit history (current KV-only log is ephemeral after 8 days).
+- Dual-write governance decisions to D1 + KV for long-term operator forensics.
+- Make discovery `siteId` mandatory in autonomous scheduler mode (H.4 #31) — currently nullable, no enforcement on autonomous runs.
 - Backfill authority decision IDs for deterministic traceability across worker mesh.
-- Add explicit authority contract validation in marketing ingress path before campaign execution.
-- Add integration tests for observe vs enforce mode behavior.
+- Authority contract validation in marketing worker event ingress (requires cross-repo work in visibility-marketing).
 - Add migration-safe dual-write strategy for any future strict-not-null tenant columns.
+
+Completed (session 2026-05-06 continuation):
+- Added D1 `governance_decisions` table via migration `0022_governance_decisions.sql` with indexes for SLO dashboards, tenant forensics, and chronological scans.
+- Added `src/governance/governance-decisions-store.mjs`: `persistGovernanceDecision`, `queryGovernanceDecisions`, `summarizeGovernanceDecisions` — full D1 CRUD with non-fatal error handling.
+- Wired D1 dual-write into `logAuthorityDecision` via lazy import of governance-decisions-store — both KV (fast, ephemeral) and D1 (durable, queryable) now written on every authority evaluation.
+- Made discovery `siteId` mandatory in autonomous scheduler mode: resolves `env.SITE_ID || 'default'`, evaluates authority contract, logs to `discovery_sweep`, and passes tenant scope to `runDiscovery(env, { siteId })` — all autonomously-stored prospects now have a non-null `site_id`.
+- Added authority gate for discovery path in scheduler (PEP inline, consistent with backfill and enrichment patterns).
+- Added deterministic decision-id backfill utility in `decision-log.mjs`: `backfillAuthorityDecisionIds(env, { daysBack, dryRun, persistD1 })`.
+- Added governance operator endpoints in `admin-routes.mjs`:
+  - `GET /admin/governance/decisions` (D1-backed decision stream query)
+  - `GET /admin/governance/slo` (governance outcome/rate summary)
+  - `POST /admin/governance/backfill-decision-ids` (historical KV patch + D1 persist)
+- Added migration-safe tenant-column rollout helpers in `src/governance/tenant-siteid-backfill.mjs`:
+  - `getMissingSiteIdCounts(env)`
+  - `backfillMissingSiteIds(env, { siteId, dryRun })`
+- Added tenant migration admin endpoints:
+  - `GET /admin/governance/tenant-migration-status`
+  - `POST /admin/governance/tenant-migration-backfill`
+- Added governance admin test coverage: `tests/unit/admin-routes-governance.test.mjs`.
+- Added cockpit governance SLO telemetry surface in Pulse view using server-side summary hydration from analytics pipeline.
+- Added authority hash propagation in platform event lineage (`event-bus.mjs` provenance + event journal metadata).
+- Added duplicate suppression by tenant + decisionId + actionType in platform event emission path.
+- Added end-to-end lineage query endpoint for auditors: `GET /admin/governance/lineage?decisionId=...` returning decision stream + correlated platform events timeline.
+
+Remaining open:
+- Align analytics -> marketing event envelope with the contract marketing actually validates (`authorityContext`), rather than only forwarding `_authorityDecisionId`, `_authorityDecisionToken`, and payload-level governance metadata.
+- Add central governance-worker caller integration in visibility-marketing for enrollment and other state-changing actions (`enroll_sequence`, `send_via_skrip`, campaign start/pause, contact pause, and subscribe flows).
+- Add signed decision-token verification and stale-policy enforcement in visibility-marketing after direct governance-worker calls are introduced.

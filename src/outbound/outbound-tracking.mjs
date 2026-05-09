@@ -6,7 +6,7 @@
  * This module:
  *
  *   1. Receives POST /api/events with tracking payload
- *   2. Updates lead_sources status based on delivery signals
+ *   2. Updates lead_claims status based on delivery signals
  *   3. Logs events for admin dashboard visibility
  *   4. Drives PQL scoring from engagement data
  *
@@ -26,6 +26,11 @@ import {
   PROSPECT_STATUS,
   REJECTION_REASONS,
 } from '../config/outbound-constants.mjs';
+import {
+  buildAuthorityContract,
+  evaluateAuthorityContract,
+} from '../governance/authority-contract.mjs';
+import { logAuthorityDecision } from '../governance/decision-log.mjs';
 
 // ── Event → Status Mapping ──────────────────────────────────────────────
 
@@ -60,13 +65,58 @@ function _extractTenantId(data = {}) {
   ).trim();
 }
 
-// ── Handler ─────────────────────────────────────────────────────────────
+/**
+ * Observe and optionally enforce authority contract forwarded with tracking events.
+ *
+ * Tracking events originate from Brevo webhooks via marketing and do not carry
+ * authority contracts today.  This layer:
+ *   1. Records presence/absence of forwarded authority context.
+ *   2. Validates the contract if present.
+ *   3. Enforces only when OUTBOUND_AUTHORITY_ENFORCEMENT_MODE=enforce AND contract
+ *      is present but invalid (never blocks when contract is simply absent).
+ *
+ * This safe default prevents breaking existing Brevo webhook flows while providing
+ * observability for the governance gap.
+ *
+ * @param {object} env
+ * @param {object} data - Parsed event data from the tracking payload.
+ * @returns {{ allowed: boolean, reason?: string }}
+ */
+async function _observeIngressAuthority(env, data = {}) {
+  const forwarded = data.authorityContract;
+
+  // No authority context in the event — observe the gap, never block.
+  if (!forwarded || typeof forwarded !== 'object') {
+    await logAuthorityDecision(
+      env,
+      {
+        allowed: true,
+        mode: 'observe',
+        contract: null,
+        validation: { ok: false, errors: ['no_authority_context'] },
+        enforcement: 'observed_violation',
+        reason: 'no_authority_context',
+      },
+      'tracking_ingress'
+    );
+    return { allowed: true };
+  }
+
+  // Authority context is present — validate and enforce per current mode.
+  const authority = evaluateAuthorityContract(env, buildAuthorityContract(forwarded));
+  await logAuthorityDecision(env, authority, 'tracking_ingress');
+
+  if (!authority.allowed) {
+    return { allowed: false, reason: authority.reason || 'authority_contract_invalid' };
+  }
+  return { allowed: true };
+}
 
 /**
  * Process an inbound tracking event from the marketing worker.
  *
  * @param {Request} request
- * @param {object}  env — Worker env with DB_ANALYTICS, KV_ANALYTICS
+ * @param {object}  env — Worker env with DB, KV_ANALYTICS
  * @returns {Response}
  */
 export async function handleOutboundTrackingEvent(request, env) {
@@ -105,11 +155,23 @@ export async function handleOutboundTrackingEvent(request, env) {
     });
   }
 
+  // Authority observation layer.
+  // Validates forwarded authority contracts (from outbound pipeline events).
+  // Absent authority context is logged as an observed gap but never blocks
+  // (Brevo webhook-originated tracking events won't carry contracts today).
+  const authorityCheck = await _observeIngressAuthority(env, data || {});
+  if (!authorityCheck.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'Authority contract invalid', reason: authorityCheck.reason }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
   try {
     const email = data.email.trim().toLowerCase();
     const tenantId = _extractTenantId(data);
 
-    // Update prospect status in lead_sources based on event type
+    // Update tenant claim status based on event type
     if (ENGAGEMENT_EVENTS.has(type)) {
       await updateProspectStatus(env, email, PROSPECT_STATUS.ENGAGED, type, data, tenantId);
       // Record engagement timestamp for decay protection
@@ -140,11 +202,28 @@ export async function handleOutboundTrackingEvent(request, env) {
 // ── Database Operations ─────────────────────────────────────────────────
 
 /**
- * Update a prospect's status in lead_sources.
+ * Update a tenant claim's status in lead_claims.
  * Only advances forward in the lifecycle (won't downgrade engaged → sent).
  */
 async function updateProspectStatus(env, email, newStatus, eventType, data, tenantId = '') {
   if (!env.DB) {
+    return;
+  }
+
+  // Claim lifecycle states. Pool states remain on lead_sources and are never
+  // mutated by tracking events.
+  const claimStatuses = new Set([
+    PROSPECT_STATUS.SENT,
+    PROSPECT_STATUS.ENGAGED,
+    PROSPECT_STATUS.CONVERTED,
+    PROSPECT_STATUS.REJECTED,
+  ]);
+  if (!claimStatuses.has(newStatus)) {
+    return;
+  }
+
+  if (!tenantId) {
+    // Tracking events must be tenant-scoped. Avoid cross-tenant mutation.
     return;
   }
 
@@ -159,16 +238,18 @@ async function updateProspectStatus(env, email, newStatus, eventType, data, tena
   };
 
   try {
-    // Get current status
-    const row = tenantId
-      ? await env.DB.prepare(
-        `SELECT status FROM lead_sources WHERE contact_email = ? AND site_id = ? LIMIT 1`
-      )
-        .bind(email, tenantId)
-        .first()
-      : await env.DB.prepare(`SELECT status FROM lead_sources WHERE contact_email = ? LIMIT 1`)
-        .bind(email)
-        .first();
+    // Get the most recent claim status for this tenant+email.
+    const row = await env.DB.prepare(
+      `SELECT lc.id AS claim_id, lc.status
+       FROM lead_claims lc
+       JOIN lead_sources ls ON ls.id = lc.prospect_id
+       WHERE lc.site_id = ?
+         AND lower(ls.contact_email) = ?
+       ORDER BY lc.id DESC
+       LIMIT 1`
+    )
+      .bind(tenantId, email)
+      .first();
 
     if (!row) {
       return;
@@ -179,17 +260,23 @@ async function updateProspectStatus(env, email, newStatus, eventType, data, tena
 
     // Only advance forward
     if (newRank > currentRank) {
-      if (tenantId) {
+      const nowExpr = `strftime('%Y-%m-%dT%H:%M:%SZ','now')`;
+      let timestampField = '';
+      if (newStatus === PROSPECT_STATUS.SENT) timestampField = 'sent_at';
+      else if (newStatus === PROSPECT_STATUS.ENGAGED) timestampField = 'engaged_at';
+      else if (newStatus === PROSPECT_STATUS.CONVERTED) timestampField = 'converted_at';
+
+      if (timestampField) {
         await env.DB.prepare(
-          `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ? AND site_id = ?`
+          `UPDATE lead_claims
+           SET status = ?, ${timestampField} = ${nowExpr}
+           WHERE id = ?`
         )
-          .bind(newStatus, email, tenantId)
+          .bind(newStatus, row.claim_id)
           .run();
       } else {
-        await env.DB.prepare(
-          `UPDATE lead_sources SET status = ?, updated_at = datetime('now') WHERE contact_email = ?`
-        )
-          .bind(newStatus, email)
+        await env.DB.prepare(`UPDATE lead_claims SET status = ? WHERE id = ?`)
+          .bind(newStatus, row.claim_id)
           .run();
       }
     }
@@ -199,59 +286,65 @@ async function updateProspectStatus(env, email, newStatus, eventType, data, tena
 }
 
 /**
- * Record when a prospect last engaged (opened/clicked).
- * Used by applyScoreDecay() to protect engaged prospects from decay.
+ * Record when a tenant claim last engaged (opened/clicked).
  */
 async function updateEngagementTimestamp(env, email, tenantId = '') {
   if (!env.DB) {
     return;
   }
 
+  if (!tenantId) {
+    return;
+  }
+
   try {
-    if (tenantId) {
-      await env.DB.prepare(
-        `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
-         WHERE contact_email = ? AND site_id = ?`
-      )
-        .bind(email, tenantId)
-        .run();
-    } else {
-      await env.DB.prepare(
-        `UPDATE lead_sources SET last_engaged_at = datetime('now'), updated_at = datetime('now')
-         WHERE contact_email = ?`
-      )
-        .bind(email)
-        .run();
-    }
+    await env.DB.prepare(
+      `UPDATE lead_claims
+       SET engaged_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+       WHERE id IN (
+         SELECT lc.id
+         FROM lead_claims lc
+         JOIN lead_sources ls ON ls.id = lc.prospect_id
+         WHERE lc.site_id = ?
+           AND lower(ls.contact_email) = ?
+       )`
+    )
+      .bind(tenantId, email)
+      .run();
   } catch (err) {
     console.error(`[OutboundTracking] Engagement timestamp update failed for ${email}:`, err);
   }
 }
 
 /**
- * Mark a prospect as rejected (bounced, unsubscribed, complained).
+ * Mark a tenant claim as rejected (bounced, unsubscribed, complained).
  */
 async function rejectProspect(env, email, reason, data, tenantId = '') {
   if (!env.DB) {
     return;
   }
 
+  if (!tenantId) {
+    return;
+  }
+
   try {
-    if (tenantId) {
-      await env.DB.prepare(
-        `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
-         WHERE contact_email = ? AND site_id = ? AND status != ?`
-      )
-        .bind(PROSPECT_STATUS.REJECTED, reason, email, tenantId, PROSPECT_STATUS.CONVERTED)
-        .run();
-    } else {
-      await env.DB.prepare(
-        `UPDATE lead_sources SET status = ?, rejected_reason = ?, updated_at = datetime('now')
-         WHERE contact_email = ? AND status != ?`
-      )
-        .bind(PROSPECT_STATUS.REJECTED, reason, email, PROSPECT_STATUS.CONVERTED)
-        .run();
-    }
+    await env.DB.prepare(
+      `UPDATE lead_claims
+       SET status = ?,
+           rejected_reason = ?,
+           rejected_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+       WHERE id IN (
+         SELECT lc.id
+         FROM lead_claims lc
+         JOIN lead_sources ls ON ls.id = lc.prospect_id
+         WHERE lc.site_id = ?
+           AND lower(ls.contact_email) = ?
+           AND lc.status != ?
+       )`
+    )
+      .bind(PROSPECT_STATUS.REJECTED, reason, tenantId, email, PROSPECT_STATUS.CONVERTED)
+      .run();
   } catch (err) {
     console.error(`[OutboundTracking] Rejection failed for ${email}:`, err);
   }

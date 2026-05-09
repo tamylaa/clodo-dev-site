@@ -23,8 +23,96 @@ import {
 } from '../../config/outbound-admin-config.mjs';
 import { APP_BRAND_DEFAULTS } from '../../config/app-brand.mjs';
 import { t } from '../../i18n/index.mjs';
+import {
+  ICP_PATTERN_KV_PREFIX,
+  MANUAL_SUPPRESSION_REASONS,
+} from '../../config/outbound-constants.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'admin-outbound-dashboard' });
+
+const SUPPRESSION_REASON_SET = new Set(Object.values(MANUAL_SUPPRESSION_REASONS));
+
+function _normalizeSuppressionEntries(body = {}) {
+  const entries = [];
+
+  if (Array.isArray(body.entries)) {
+    for (const row of body.entries) {
+      entries.push({ email: row?.email, reason: row?.reason });
+    }
+  }
+
+  if (Array.isArray(body.rows)) {
+    for (const row of body.rows) {
+      entries.push({ email: row?.email, reason: row?.reason });
+    }
+  }
+
+  if (Array.isArray(body.prospects)) {
+    for (const row of body.prospects) {
+      entries.push({ email: row?.email, reason: row?.reason });
+    }
+  }
+
+  if (typeof body.csv === 'string' && body.csv.trim()) {
+    const lines = body.csv
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      if (/^email\s*,\s*reason$/i.test(line)) {
+        continue;
+      }
+      const [email, reason] = line.split(',').map((part) => String(part || '').trim());
+      entries.push({ email, reason });
+    }
+  }
+
+  return entries;
+}
+
+async function _insertSuppressionRows(env, siteId, normalizedRows) {
+  if (!env?.DB) {
+    return { ok: false, error: 'DB not available', inserted: 0 };
+  }
+
+  const tableInfo = await env.DB.prepare('PRAGMA table_info(suppression_list)').all().catch(() => null);
+  const columns = new Set((tableInfo?.results || []).map((row) => String(row.name || '')));
+  if (columns.size === 0) {
+    return { ok: false, error: 'suppression_list table not found', inserted: 0 };
+  }
+
+  let inserted = 0;
+  for (const row of normalizedRows) {
+    const values = {
+      email: row.email,
+      reason: row.reason,
+      source: 'admin_suppression_import',
+      site_id: siteId,
+      tenant_id: siteId,
+      created_at: Math.floor(Date.now() / 1000),
+      updated_at: Math.floor(Date.now() / 1000),
+      metadata: JSON.stringify({ importedBy: 'admin-outbound', importedAt: new Date().toISOString() }),
+    };
+
+    const allowedEntries = Object.entries(values).filter(([key]) => columns.has(key));
+    if (allowedEntries.length === 0) {
+      continue;
+    }
+    const colSql = allowedEntries.map(([key]) => key).join(', ');
+    const placeholderSql = allowedEntries.map(() => '?').join(', ');
+    const bindValues = allowedEntries.map(([, value]) => value);
+
+    const result = await env.DB.prepare(
+      `INSERT OR IGNORE INTO suppression_list (${colSql}) VALUES (${placeholderSql})`
+    ).bind(...bindValues).run();
+
+    if ((result?.meta?.changes || 0) > 0) {
+      inserted++;
+    }
+  }
+
+  return { ok: true, inserted };
+}
 
 // ─── Format helpers ─────────────────────────────────────────────────────────
 
@@ -37,6 +125,105 @@ function _fmtMs(ms) {
     return (ms / 1000).toFixed(1) + 's';
   }
   return ms + 'ms';
+}
+
+/**
+ * POST /admin/outbound/suppression/import
+ * Accepts JSON payload with `entries`, `rows`, `prospects`, or `csv` body.
+ */
+export async function handleAdminOutboundSuppressionImport(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const siteId = String(body.siteId || body.site_id || c.get('tenant')?.siteId || c.env.SITE_ID || 'default').trim();
+  const rawEntries = _normalizeSuppressionEntries(body);
+
+  const normalizedRows = [];
+  const invalid = [];
+
+  for (const entry of rawEntries) {
+    const email = String(entry?.email || '').trim().toLowerCase();
+    const reason = String(entry?.reason || '').trim().toLowerCase();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (!isEmail || !SUPPRESSION_REASON_SET.has(reason)) {
+      invalid.push({ email, reason });
+      continue;
+    }
+    normalizedRows.push({ email, reason });
+  }
+
+  if (normalizedRows.length === 0) {
+    return c.json(
+      {
+        ok: false,
+        error: 'No valid suppression rows found',
+        acceptedReasons: Array.from(SUPPRESSION_REASON_SET),
+        invalid,
+      },
+      422
+    );
+  }
+
+  const inserted = await _insertSuppressionRows(c.env, siteId, normalizedRows);
+  if (!inserted.ok) {
+    return c.json({ ok: false, error: inserted.error }, 503);
+  }
+
+  return c.json({
+    ok: true,
+    siteId,
+    received: rawEntries.length,
+    valid: normalizedRows.length,
+    inserted: inserted.inserted,
+    ignored: normalizedRows.length - inserted.inserted,
+    invalid,
+  });
+}
+
+/**
+ * GET /admin/outbound/icp/pattern
+ * Reads tenant-scoped weekly ICP summary written by scheduled-handler.
+ */
+export async function handleAdminOutboundIcpPattern(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+
+  const url = new URL(c.req.url);
+  const siteId = String(
+    url.searchParams.get('siteId') || c.get('tenant')?.siteId || c.env.SITE_ID || 'default'
+  ).trim();
+
+  const key = `${ICP_PATTERN_KV_PREFIX}${siteId}`;
+  const data = await c.env.KV_ANALYTICS?.get(key, 'json').catch(() => null);
+  if (!data) {
+    return c.json({ ok: false, error: 'ICP pattern not found', siteId, key }, 404);
+  }
+
+  return c.json({ ok: true, siteId, key, pattern: data });
+}
+
+/**
+ * POST /admin/outbound/dlq/drain
+ * Runs the same replay logic used by weekly cron.
+ */
+export async function handleAdminOutboundDlqDrain(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+
+  const { _replayDLQ } = await import('../../workers/scheduled-handler.mjs');
+  const result = await _replayDLQ(c.env);
+  return c.json({
+    ok: true,
+    replayed: Number(result?.replayed || 0),
+    failed: Number(result?.failed || 0),
+    expired: Number(result?.deleted || 0),
+    mode: 'outbound-admin-drain',
+    drainedAt: new Date().toISOString(),
+  });
 }
 
 /**
@@ -231,6 +418,30 @@ export async function handleAdminOutboundEnrich(c) {
     ids: body.ids || undefined,
   });
   return c.json({ ok: true, ...result });
+}
+
+/**
+ * POST /admin/outbound/import — manual CSV/JSON import.
+ */
+export async function handleAdminOutboundImport(c) {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env)) {
+    return jsonError('Unauthorized — admin access required', 403, c.req.raw);
+  }
+
+  const { importManualProspects } = await import('../../outbound/prospect-import.mjs');
+  const body = await c.req.json().catch(() => ({}));
+  const result = await importManualProspects(c.env, {
+    format: body.format,
+    csv: body.csv,
+    prospects: body.prospects,
+    rows: body.rows,
+    strict: body.strict,
+    dryRun: body.dryRun,
+    siteId: body.siteId || body.site_id || null,
+  });
+
+  const status = result.ok ? 200 : 422;
+  return c.json(result, status);
 }
 
 /**

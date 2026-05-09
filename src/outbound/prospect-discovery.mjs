@@ -29,10 +29,15 @@ import {
   REDDIT_SUBS_PER_RUN,
   APOLLO_KEYWORD_GROUPS,
   APOLLO_MAX_PAGES,
+  CONVERSION_SUMMARY_KV_PREFIX,
   isPersonalEmail,
 } from '../config/outbound-constants.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { getAndAdvanceIndex, getRedditCursor, setRedditCursor } from './discovery-rotation.mjs';
+import {
+  scoreDiscoveryProspect,
+  mergeScoringIntoRawData,
+} from './prospect-scoring.mjs';
 
 // ── Main Orchestrator ───────────────────────────────────────────────────
 
@@ -56,6 +61,8 @@ export async function runDiscovery(env, options = {}) {
   const batchId = `disc-${Date.now()}`;
   const startTime = Date.now();
   const maxPerBatch = options.maxPerBatch || DISCOVERY_LIMITS.MAX_PER_BATCH;
+  const siteId =
+    typeof options.siteId === 'string' && options.siteId.trim() ? options.siteId.trim() : null;
 
   /** @type {DiscoveryResult} */
   const result = {
@@ -77,7 +84,7 @@ export async function runDiscovery(env, options = {}) {
   const sourceResults = await Promise.allSettled(
     enabledSources.map(async (source) => {
       const sourceStart = Date.now();
-      const prospects = await _scrapeSource(source, env);
+      const prospects = await _scrapeSource(source, env, siteId);
       return { source, prospects, durationMs: Date.now() - sourceStart };
     })
   );
@@ -88,10 +95,51 @@ export async function runDiscovery(env, options = {}) {
   // applies a small penalty to sources with very low conversion rates.
   let conversionRates = null;
   try {
-    conversionRates = await env.KV_ANALYTICS?.get('outbound:campaign:conversion-summary', 'json');
+    if (siteId) {
+      conversionRates = await env.KV_ANALYTICS?.get(
+        `${CONVERSION_SUMMARY_KV_PREFIX}${siteId}`,
+        'json'
+      );
+    }
+    if (!conversionRates) {
+      conversionRates = await env.KV_ANALYTICS?.get('outbound:campaign:conversion-summary', 'json');
+    }
   } catch {
     /* non-critical — scoring works without it */
   }
+
+  // ── Optional tenant ICP pattern weights (Phase B) ─────────────────────────
+  // When weekly ICP artifact confidence is medium/high, bias scores toward
+  // historically converting industries/tech and use the suggested threshold.
+  let icpPattern = null;
+  let qualificationFloor = DISCOVERY_LIMITS.MIN_SCORE;
+  try {
+    if (siteId) {
+      icpPattern = await env.KV_ANALYTICS?.get(`${ICP_PATTERN_KV_PREFIX}${siteId}`, 'json');
+      if (
+        icpPattern &&
+        typeof icpPattern.suggestedThreshold === 'number' &&
+        Number.isFinite(icpPattern.suggestedThreshold)
+      ) {
+        qualificationFloor = Math.max(35, Math.min(85, Math.round(icpPattern.suggestedThreshold)));
+      }
+    }
+  } catch {
+    icpPattern = null;
+  }
+
+  const icpConfidence = String(icpPattern?.confidence || '').toLowerCase();
+  const icpEnabled = icpConfidence === 'high' || icpConfidence === 'medium';
+  const preferredIndustries = new Set(
+    (Array.isArray(icpPattern?.topIndustries) ? icpPattern.topIndustries : [])
+      .map((row) => String(row?.value || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const preferredTech = new Set(
+    (Array.isArray(icpPattern?.topTechStack) ? icpPattern.topTechStack : [])
+      .map((row) => String(row?.value || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   for (const settled of sourceResults) {
     if (settled.status === 'rejected') {
@@ -112,9 +160,15 @@ export async function runDiscovery(env, options = {}) {
     result.totalFound += prospects.length;
 
     for (const prospect of prospects) {
-      prospect.score = _scoreProspect(prospect);
+      const scorecard = scoreDiscoveryProspect(prospect);
+      prospect.score = scorecard.score;
       prospect.source = source;
       prospect.discovery_batch = batchId;
+      prospect.raw_data = mergeScoringIntoRawData(
+        prospect.raw_data,
+        scorecard,
+        DISCOVERY_LIMITS.MAX_RAW_DATA
+      );
 
       // Apply source-level conversion signal from historical data.
       // +10 pts for sources converting >5%; -5 pts for sources converting <1%.
@@ -128,9 +182,27 @@ export async function runDiscovery(env, options = {}) {
           }
         }
       }
+
+      // Apply ICP pattern biases when we have enough confidence in weekly data.
+      if (icpEnabled) {
+        const industry = String(prospect.industry || '').toLowerCase();
+        if (industry && preferredIndustries.has(industry)) {
+          prospect.score = Math.min(100, prospect.score + 8);
+        }
+
+        const stack = String(prospect.tech_stack || prospect.techStack || '')
+          .toLowerCase()
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        const hasPreferredTech = stack.some((entry) => preferredTech.has(entry));
+        if (hasPreferredTech) {
+          prospect.score = Math.min(100, prospect.score + 5);
+        }
+      }
     }
 
-    const qualified = prospects.filter((p) => p.score >= DISCOVERY_LIMITS.MIN_SCORE);
+    const qualified = prospects.filter((p) => p.score >= qualificationFloor);
     allProspects.push(...qualified);
     result.sources[source] = sourceResult;
   }
@@ -145,16 +217,13 @@ export async function runDiscovery(env, options = {}) {
     // D1 has a 100-binding limit, so we chunk the pre-check.
     const existingDomains = new Set();
     const domainList = cappedProspects.map((p) => p.domain);
-    const siteId = options.siteId || null;
     for (let i = 0; i < domainList.length; i += 50) {
       const chunk = domainList.slice(i, i + 50);
       const placeholders = chunk.map(() => '?').join(',');
-      const siteFilter = siteId ? ' AND site_id = ?' : '';
-      const binds = siteId ? [...chunk, siteId] : chunk;
       const rows = await env.DB.prepare(
-        `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})${siteFilter}`
+        `SELECT domain FROM lead_sources WHERE domain IN (${placeholders})`
       )
-        .bind(...binds)
+        .bind(...chunk)
         .all();
       for (const row of rows?.results || []) {
         existingDomains.add(row.domain);
@@ -240,16 +309,16 @@ function _getEnabledSources(env) {
  * @param {object} env
  * @returns {Promise<Prospect[]>}
  */
-async function _scrapeSource(source, env) {
+async function _scrapeSource(source, env, siteId = null) {
   switch (source) {
     case OUTBOUND_SOURCES.PRODUCT_HUNT:
       return _scrapeProductHunt(env);
     case OUTBOUND_SOURCES.HACKER_NEWS:
-      return _scrapeHackerNews(env);
+      return _scrapeHackerNews(env, siteId);
     case OUTBOUND_SOURCES.REDDIT:
-      return _scrapeReddit(env);
+      return _scrapeReddit(env, siteId);
     case OUTBOUND_SOURCES.APOLLO:
-      return _scrapeApollo(env);
+      return _scrapeApollo(env, siteId);
     case OUTBOUND_SOURCES.GITHUB:
       return _scrapeGitHubTrending(env);
     default:
@@ -401,14 +470,19 @@ async function _scrapeProductHunt(env) {
  * @param {object} env
  * @returns {Promise<Prospect[]>}
  */
-async function _scrapeHackerNews(env) {
+async function _scrapeHackerNews(env, siteId = null) {
   const prospects = [];
 
   try {
     const weekAgo = Math.floor((Date.now() - 7 * 86400000) / 1000);
 
     // Rotate through query pool
-    const queryIndex = await getAndAdvanceIndex(env?.KV_ANALYTICS, 'hn', HN_QUERY_POOL.length);
+    const queryIndex = await getAndAdvanceIndex(
+      env?.KV_ANALYTICS,
+      'hn',
+      HN_QUERY_POOL.length,
+      siteId
+    );
     const { query: searchQuery, tag } = HN_QUERY_POOL[queryIndex] || HN_QUERY_POOL[0];
     const hitsPerPage = Math.min(DISCOVERY_LIMITS.HN_DAILY, 50);
 
@@ -482,14 +556,15 @@ async function _scrapeHackerNews(env) {
  * @param {object} env
  * @returns {Promise<Prospect[]>}
  */
-async function _scrapeReddit(env) {
+async function _scrapeReddit(env, siteId = null) {
   const prospects = [];
 
   // Pick subreddits for this run via rotation
   const startIdx = await getAndAdvanceIndex(
     env?.KV_ANALYTICS,
     'reddit',
-    Math.ceil(REDDIT_SUB_POOL.length / REDDIT_SUBS_PER_RUN)
+    Math.ceil(REDDIT_SUB_POOL.length / REDDIT_SUBS_PER_RUN),
+    siteId
   );
   const offset = startIdx * REDDIT_SUBS_PER_RUN;
   const subreddits = [];
@@ -502,7 +577,7 @@ async function _scrapeReddit(env) {
   for (const sub of subreddits) {
     try {
       // Get stored cursor for deeper pagination
-      const afterCursor = await getRedditCursor(env?.KV_ANALYTICS, sub);
+      const afterCursor = await getRedditCursor(env?.KV_ANALYTICS, sub, siteId);
       const cursorParam = afterCursor ? `&after=${afterCursor}` : '';
 
       const subResp = await fetch(
@@ -526,7 +601,7 @@ async function _scrapeReddit(env) {
 
       // Store cursor for next run
       const nextCursor = subData?.data?.after || null;
-      await setRedditCursor(env?.KV_ANALYTICS, sub, nextCursor);
+      await setRedditCursor(env?.KV_ANALYTICS, sub, nextCursor, siteId);
 
       for (const { data: post } of posts) {
         const SKIP_DOMAINS = new Set([
@@ -601,7 +676,7 @@ async function _scrapeReddit(env) {
  * @param {object} env
  * @returns {Promise<Prospect[]>}
  */
-async function _scrapeApollo(env) {
+async function _scrapeApollo(env, siteId = null) {
   if (!env?.APOLLO_API_KEY) {
     return [];
   }
@@ -613,7 +688,8 @@ async function _scrapeApollo(env) {
     const groupIndex = await getAndAdvanceIndex(
       env?.KV_ANALYTICS,
       'apollo',
-      APOLLO_KEYWORD_GROUPS.length
+      APOLLO_KEYWORD_GROUPS.length,
+      siteId
     );
     const keywords = APOLLO_KEYWORD_GROUPS[groupIndex] || APOLLO_KEYWORD_GROUPS[0];
     const perPage = Math.min(DISCOVERY_LIMITS.APOLLO_DAILY, 100);
@@ -813,59 +889,7 @@ async function _scrapeGitHubTrending(env) {
  * @returns {number}
  */
 export function _scoreProspect(prospect) {
-  let score = 0;
-
-  // Has a real domain (not blocked/parked)
-  if (prospect.domain && !_isBlockedDomain(prospect.domain)) {
-    score += SCORING_CRITERIA.HAS_WEBSITE;
-  }
-
-  // Is in target industry
-  const text =
-    `${prospect.company_name || ''} ${prospect.description || ''} ${prospect.industry || ''}`.toLowerCase();
-  if (TARGET_INDUSTRIES.some((kw) => text.includes(kw))) {
-    score += SCORING_CRITERIA.IS_SAAS_TECH;
-  }
-
-  // Sweet-spot company size
-  if (prospect.employee_range) {
-    const sweetSpots = ['1-10', '11-50', '51-200'];
-    if (sweetSpots.includes(prospect.employee_range)) {
-      score += SCORING_CRITERIA.SWEET_SPOT_SIZE;
-    }
-  }
-
-  // Has contact email (business, not personal)
-  if (prospect.contact_email && !isPersonalEmail(prospect.contact_email)) {
-    score += SCORING_CRITERIA.HAS_CONTACT_EMAIL;
-  }
-
-  // Recently active (has source_url and recent data)
-  if (prospect.source_url) {
-    score += SCORING_CRITERIA.RECENTLY_ACTIVE;
-  }
-
-  // Has content-related signals in description
-  const contentKeywords = [
-    'blog',
-    'content',
-    'article',
-    'guide',
-    'resource',
-    'documentation',
-    'docs',
-  ];
-  if (contentKeywords.some((kw) => text.includes(kw))) {
-    score += SCORING_CRITERIA.HAS_CONTENT;
-  }
-
-  // Uses SEO-relevant technology
-  const techText = `${prospect.tech_stack || ''} ${text}`.toLowerCase();
-  if (SEO_RELEVANT_TECH.some((tech) => techText.includes(tech))) {
-    score += SCORING_CRITERIA.SEO_TECH_STACK;
-  }
-
-  return Math.min(100, score);
+  return scoreDiscoveryProspect(prospect).score;
 }
 
 // ── D1 Persistence ──────────────────────────────────────────────────────
@@ -878,7 +902,10 @@ export function _scoreProspect(prospect) {
  * @param {Prospect} prospect
  * @returns {Promise<boolean>}
  */
-async function _storeProspect(env, prospect, siteId = null) {
+async function _storeProspect(env, prospect, _siteId = null) {
+  // Discovery always writes to the global pool (site_id = NULL).
+  // Tenant ownership is recorded in lead_claims, never on lead_sources.
+  // The _siteId parameter is intentionally ignored.
   const result = await env.DB.prepare(
     `
     INSERT OR IGNORE INTO lead_sources (
@@ -886,7 +913,7 @@ async function _storeProspect(env, prospect, siteId = null) {
       industry, employee_range, tech_stack, contact_email,
       contact_name, contact_title, linkedin_url, source_url,
       score, status, discovery_batch, raw_data, site_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
   `
   )
     .bind(
@@ -906,8 +933,7 @@ async function _storeProspect(env, prospect, siteId = null) {
       prospect.score || 0,
       PROSPECT_STATUS.NEW,
       prospect.discovery_batch || null,
-      prospect.raw_data || null,
-      siteId
+      prospect.raw_data || null
     )
     .run();
 

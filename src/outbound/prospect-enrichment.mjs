@@ -29,13 +29,27 @@ import {
   OUTBOUND_EVENTS,
   SCORE_DECAY,
   SEO_TOOLS,
+  ICP_PATTERN_KV_PREFIX,
 } from '../config/outbound-constants.mjs';
 import { PLATFORM_EVENTS, emitPlatformEvent } from '../platform/event-bus.mjs';
 import { TTL } from '../config/ttl.mjs';
 import { GRADE_THRESHOLDS } from '../config/audit-constants.mjs';
 import { storeProspectReport } from './prospect-report.mjs';
 import { pickCapabilityHook } from './capability-catalog.mjs';
+import {
+  scoreEnrichedProspect,
+  mergeScoringIntoRawData,
+  normalizeProspectTechStack,
+  applyConversionRateBoost,
+  applyIcpPatternBoost,
+} from './prospect-scoring.mjs';
+import { buildPersonalizationHints } from './personalization-hook.mjs';
 import { buildAuthorityContract, evaluateAuthorityContract } from '../governance/authority-contract.mjs';
+import { logAuthorityDecision } from '../governance/decision-log.mjs';
+import {
+  mapGovernanceDecisionToLocalLog,
+  requestGovernanceOutboundDecision,
+} from '../governance/governance-client.mjs';
 
 // ── Configuration ───────────────────────────────────────────────────────
 
@@ -398,16 +412,60 @@ async function _enrichSingleProspect(env, prospect) {
     angles.push(...techDelta.angles);
   }
 
-  // ── Compute enriched score with compound angle multiplier ──────────
-  const enrichedScore = _computeEnrichedScore(
+  // ── Compute enriched score with explainable scorecard ──────────────
+  const enrichedScorecard = scoreEnrichedProspect({
     audit,
     contacts,
     topics,
-    prospect,
-    angles.length,
-    techDelta.scoringBoost
+    angleCount: angles.length,
+    techDeltaBoost: techDelta.scoringBoost,
+  });
+
+  // ── Read ICP pattern for tenant-specific scoring boost ─────────────
+  let icpPattern = null;
+  try {
+    const siteId = String(prospect.site_id || 'default').trim();
+    icpPattern = env?.KV_ANALYTICS
+      ? await env.KV_ANALYTICS.get(`${ICP_PATTERN_KV_PREFIX}${siteId}`, 'json')
+      : null;
+  } catch {
+    /* non-critical — boost falls back to base score */
+  }
+
+  // Apply ICP pattern boost: if prospect matches learned ICP attributes
+  // (industry, tech stack), apply 1.1x (one match) or 1.2x (both match) multiplier.
+  let enrichedScore = applyIcpPatternBoost(enrichedScorecard.score, prospect, icpPattern);
+
+  // Apply ML-ready conversion feedback: boost/suppress score based on historical
+  // conversion rates for this prospect's discovery source (Phase 4.2).
+  let conversionSummary = null;
+  try {
+    const siteId = String(prospect.site_id || 'default').trim();
+    conversionSummary = env?.KV_ANALYTICS
+      ? await env.KV_ANALYTICS.get(`outbound:campaign:conversion-summary:${siteId}`, 'json')
+      : null;
+  } catch {
+    /* non-critical — score falls back to base */
+  }
+  enrichedScore = applyConversionRateBoost(
+    enrichedScore,
+    prospect.source,
+    conversionSummary
   );
   const qualified = enrichedScore >= QUALIFICATION_THRESHOLD;
+
+  const personalization = await buildPersonalizationHints(
+    env,
+    {
+      prospect,
+      audit,
+      topics,
+      angles,
+    },
+    {
+      timeoutMs: 2500,
+    }
+  );
 
   // ── Determine refined industry ─────────────────────────────────────
   const industry = _refineIndustry(topics, audit, prospect);
@@ -416,6 +474,24 @@ async function _enrichSingleProspect(env, prospect) {
   const description = _buildDescription(audit, topics, prospect);
 
   // ── Update D1 with all enriched data ───────────────────────────────
+  const baseRawData = {
+    auditScore: audit.score,
+    auditGrade: audit.grade || _scoreToGrade(audit.score),
+    issueCount: audit.issues?.length || 0,
+    passCount: audit.passes?.length || 0,
+    wordCount: audit.wordCount,
+    topicCount: topics.topics?.length || 0,
+    primaryTopic: topics.primaryTopic,
+    competitiveness: topics.competitiveness,
+    contactsFound: contacts.emails?.length || 0,
+    pagesScanned: contacts.pagesScanned || 0,
+    techStack,
+    angles: angles.slice(0, 3),
+    auditedPages,
+    auditedPagesCount: auditedPages.length,
+    personalization,
+  };
+
   const enrichmentData = {
     contact_email: contactEmail,
     contact_name: contactName || undefined, // Don't overwrite Apollo-provided name with null
@@ -427,22 +503,7 @@ async function _enrichSingleProspect(env, prospect) {
     status: qualified ? PROSPECT_STATUS.QUALIFIED : PROSPECT_STATUS.ENRICHED,
     enriched_at: new Date().toISOString(),
     qualified_at: qualified ? new Date().toISOString() : null,
-    raw_data: JSON.stringify({
-      auditScore: audit.score,
-      auditGrade: audit.grade || _scoreToGrade(audit.score),
-      issueCount: audit.issues?.length || 0,
-      passCount: audit.passes?.length || 0,
-      wordCount: audit.wordCount,
-      topicCount: topics.topics?.length || 0,
-      primaryTopic: topics.primaryTopic,
-      competitiveness: topics.competitiveness,
-      contactsFound: contacts.emails?.length || 0,
-      pagesScanned: contacts.pagesScanned || 0,
-      techStack,
-      angles: angles.slice(0, 3), // Keep top 3 angles in raw_data
-      auditedPages,
-      auditedPagesCount: auditedPages.length,
-    }).slice(0, 2048), // Cap at 2KB
+    raw_data: mergeScoringIntoRawData(baseRawData, enrichedScorecard, 2048),
   };
 
   await _updateProspectEnrichment(env, prospect.id, enrichmentData);
@@ -468,14 +529,7 @@ async function _enrichSingleProspect(env, prospect) {
   let reportUrl = null;
   if (qualified && contactEmail) {
     try {
-      const techStackArr = Array.isArray(techStack)
-        ? techStack
-        : techStack
-          ? String(techStack)
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean)
-          : [];
+      const techStackArr = normalizeProspectTechStack(techStack);
       const reportResult = await storeProspectReport(env, audit, {
         domain: prospect.domain,
         companyName: enrichmentData.description?.split(' — ')[0] || prospect.company_name,
@@ -500,26 +554,49 @@ async function _enrichSingleProspect(env, prospect) {
   // to never fire. Now correctly emits OUTBOUND_PROSPECT_ENRICHED.
   if (qualified && contactEmail) {
     try {
-      const techStackArr = Array.isArray(techStack)
-        ? techStack
-        : techStack
-          ? String(techStack)
-            .split(',')
-            .map((t) => t.trim())
-            .filter(Boolean)
-          : [];
+      const techStackArr = normalizeProspectTechStack(techStack);
 
       const tenantId = String(prospect.site_id || '').trim();
-      const authority = evaluateAuthorityContract(
+      const authorityContract = buildAuthorityContract({
+        actorTenantId: tenantId,
+        targetTenantId: tenantId,
+        authorityMode: 'system_autonomous',
+        policyVersion: 'tenant-isolation-v1',
+        consentMode: 'inherit_tenant_policy',
+        approvedBy: 'auto_policy',
+      });
+
+      let authority = evaluateAuthorityContract(env, authorityContract);
+      let governanceDecision = null;
+
+      try {
+        governanceDecision = await requestGovernanceOutboundDecision(env, {
+          scope: 'outbound',
+          actionType: 'outbound.prospect_enriched',
+          sourceWorker: 'visibility-analytics',
+          authority: authorityContract,
+          context: {
+            prospectId: prospect.id,
+            domain: prospect.domain,
+            contactEmail,
+            reportUrl,
+          },
+        });
+
+        if (governanceDecision) {
+          authority = mapGovernanceDecisionToLocalLog(governanceDecision, authorityContract);
+        }
+      } catch (governanceError) {
+        console.warn(
+          `[Enrichment] Governance worker unavailable for ${prospect.domain}: ${governanceError?.message}`
+        );
+      }
+
+      // Persist decision record for observability (non-fatal).
+      await logAuthorityDecision(
         env,
-        buildAuthorityContract({
-          actorTenantId: tenantId,
-          targetTenantId: tenantId,
-          authorityMode: 'system_autonomous',
-          policyVersion: 'tenant-isolation-v1',
-          consentMode: 'inherit_tenant_policy',
-          approvedBy: 'auto_policy',
-        })
+        authority,
+        governanceDecision ? 'enrichment_emit_governance' : 'enrichment_emit'
       );
 
       if (!authority.allowed) {
@@ -560,6 +637,8 @@ async function _enrichSingleProspect(env, prospect) {
           primaryTopic: topics.primaryTopic,
           industry,
           angles: angles.slice(0, 3),
+          personalizationHooks: personalization.hooks,
+          personalizationSource: personalization.source,
           wordCount: audit.wordCount || null,
           auditedPages,
           reportUrl,
@@ -575,10 +654,20 @@ async function _enrichSingleProspect(env, prospect) {
             primaryTopic: topics.primaryTopic,
             industry,
             angles: angles.slice(0, 3),
+            personalizationHooks: personalization.hooks,
+            personalizationSource: personalization.source,
             wordCount: audit.wordCount || null,
           }),
           batchId: `enrich-${Date.now()}`,
           authorityContract: authority.contract,
+          authorityDecision: governanceDecision
+            ? {
+              decisionId: governanceDecision.decisionId || authority.contract?.decisionId || null,
+              signedDecisionToken: governanceDecision.signedDecisionToken || null,
+              enforcement: governanceDecision.enforcement || authority.enforcement,
+              reason: governanceDecision.reason || authority.reason || null,
+            }
+            : null,
           authorityValidation: {
             mode: authority.mode,
             enforcement: authority.enforcement,
@@ -740,72 +829,14 @@ export function _computeEnrichedScore(
   angleCount = 0,
   techDeltaBoost = 0
 ) {
-  let score = 0;
-
-  // Has a working website with real content
-  if (audit.statusCode >= 200 && audit.statusCode < 400) {
-    score += 15; // HAS_WEBSITE
-  }
-
-  // Audit quality (higher audit score = more we can help, but not too high)
-  if (audit.score < 40) {
-    score += 15; // Lots of issues = big value prop
-  } else if (audit.score < 70) {
-    score += 20; // Sweet spot: enough issues to help, not hopeless
-  } else if (audit.score < 90) {
-    score += 10; // Good site, harder to sell
-  }
-
-  // Has extractable contact email (critical for outreach)
-  if (contacts.best && !isPersonalEmail(contacts.best)) {
-    score += 20; // Business email found
-  } else if (contacts.emails?.length > 0) {
-    score += 5; // Some email found, but personal
-  }
-
-  // Content depth and SEO maturity
-  if (audit.wordCount >= 500) {
-    score += 5;
-  }
-  if ((audit.schema || []).length > 0) {
-    score += 3;
-  } // Already has schema = SEO-aware
-  if (audit.headings?.h2 >= 2) {
-    score += 3;
-  } // Structured content
-
-  // Topic relevance for our product
-  if (topics.primaryTopic) {
-    score += 5;
-  }
-  if (topics.competitiveness === 'high' || topics.competitiveness === 'medium') {
-    score += 5; // Competitive niche = need for visibility tools
-  }
-
-  // Contact extraction depth
-  if (contacts.pagesScanned >= 2) {
-    score += 3;
-  } // Multiple contact pages = real business
-
-  // Missing topics = content strategy opportunity
-  if (topics.missingTopics?.length > 3) {
-    score += 5;
-  }
-
-  // ── Tech stack delta boost (SEO tool removal, CMS migration) ───────
-  score += techDeltaBoost;
-
-  // ── Compound angle multiplier ──────────────────────────────────────
-  // Multiple fixable problems = wider value proposition surface area.
-  // A prospect with critical_seo_issue + missing_schema + thin_content
-  // is more valuable than one with just one angle.
-  if (angleCount >= 3) {
-    score = Math.round(score * 1.3);
-  } else if (angleCount >= 2) {
-    score = Math.round(score * 1.15);
-  }
-
-  return Math.min(100, Math.max(0, score));
+  return scoreEnrichedProspect({
+    audit,
+    contacts,
+    topics,
+    prospect,
+    angleCount,
+    techDeltaBoost,
+  }).score;
 }
 
 // ── Industry Refinement ─────────────────────────────────────────────────

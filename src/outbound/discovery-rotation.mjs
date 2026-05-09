@@ -28,12 +28,13 @@ const ROTATION_TTL = TTL.OUTBOUND_DISCOVERY || 86400 * 30;
  * @param {number} poolSize — Total items in the rotation pool
  * @returns {Promise<number>} Index to use for this run
  */
-export async function getAndAdvanceIndex(kv, source, poolSize) {
+export async function getAndAdvanceIndex(kv, source, poolSize, siteId = null) {
   if (!kv || poolSize <= 0) {
     return 0;
   }
 
-  const key = `${KV_PREFIX}${source}`;
+  const scopedSiteId = typeof siteId === 'string' && siteId.trim() ? siteId.trim() : null;
+  const key = scopedSiteId ? `${KV_PREFIX}${source}:${scopedSiteId}` : `${KV_PREFIX}${source}`;
   let currentIndex = 0;
 
   try {
@@ -64,12 +65,16 @@ export async function getAndAdvanceIndex(kv, source, poolSize) {
  * @param {string} subreddit — Subreddit name
  * @returns {Promise<string|null>} The `after` cursor, or null for page 1
  */
-export async function getRedditCursor(kv, subreddit) {
+export async function getRedditCursor(kv, subreddit, siteId = null) {
   if (!kv) {
     return null;
   }
+  const scopedSiteId = typeof siteId === 'string' && siteId.trim() ? siteId.trim() : null;
+  const key = scopedSiteId
+    ? `${KV_PREFIX}reddit:cursor:${subreddit}:${scopedSiteId}`
+    : `${KV_PREFIX}reddit:cursor:${subreddit}`;
   try {
-    return await kv.get(`${KV_PREFIX}reddit:cursor:${subreddit}`);
+    return await kv.get(key);
   } catch {
     return null;
   }
@@ -82,11 +87,14 @@ export async function getRedditCursor(kv, subreddit) {
  * @param {string} subreddit — Subreddit name
  * @param {string|null} cursor — The `after` value from Reddit JSON response
  */
-export async function setRedditCursor(kv, subreddit, cursor) {
+export async function setRedditCursor(kv, subreddit, cursor, siteId = null) {
   if (!kv) {
     return;
   }
-  const key = `${KV_PREFIX}reddit:cursor:${subreddit}`;
+  const scopedSiteId = typeof siteId === 'string' && siteId.trim() ? siteId.trim() : null;
+  const key = scopedSiteId
+    ? `${KV_PREFIX}reddit:cursor:${subreddit}:${scopedSiteId}`
+    : `${KV_PREFIX}reddit:cursor:${subreddit}`;
   try {
     if (cursor) {
       await kv.put(key, cursor, { expirationTtl: 86400 * 7 }); // 7d TTL

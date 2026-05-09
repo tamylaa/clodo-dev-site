@@ -715,3 +715,86 @@ export function getRelevantPlatforms(prospectSignals = {}, limit = 8) {
 
   return matched.slice(0, limit);
 }
+
+// ── Qualification & Intent Bands (stable Matrikz contract dimensions) ──────
+
+/**
+ * Score → qualification band labels.
+ * Used as the `qualificationBand` field on OUTBOUND_PROSPECT_ENRICHED events.
+ * Marketer's materializeGrowthSignalsFromEvent() reads this to set signal evidence.
+ */
+export const QUALIFICATION_BANDS = Object.freeze({
+  HOT: 'hot',             // score >= 80
+  WARM: 'warm',           // score 60-79
+  QUALIFIED: 'qualified', // score 40-59
+  BELOW: 'below_threshold', // score < 40
+});
+
+/**
+ * Intent strength band labels.
+ * Derived from: tech-stack delta, recent launch signal, SEO engagement.
+ * Used as the `intentBand` field on OUTBOUND_PROSPECT_ENRICHED events.
+ */
+export const INTENT_BANDS = Object.freeze({
+  HIGH: 'high_intent',    // tool churn OR recent launch OR strong audit engagement
+  MODERATE: 'moderate_intent', // SEO tech present, content site
+  PASSIVE: 'passive',     // minimal signals detected
+});
+
+/**
+ * Derive a qualification band label from a numeric prospect score.
+ * @param {number|null|undefined} score
+ * @returns {string}
+ */
+export function deriveQualificationBandFromScore(score) {
+  const s = Number(score ?? 0);
+  if (s >= 80) return QUALIFICATION_BANDS.HOT;
+  if (s >= 60) return QUALIFICATION_BANDS.WARM;
+  if (s >= 40) return QUALIFICATION_BANDS.QUALIFIED;
+  return QUALIFICATION_BANDS.BELOW;
+}
+
+// ── ICP Pattern KV Keys (per-tenant) ─────────────────────────────────────────
+
+/**
+ * KV key prefix for per-tenant ICP pattern summaries.
+ * Full key: `ICP_PATTERN_KV_PREFIX + siteId`
+ * Written weekly by _computeIcpPatternSummary() in scheduled-handler.mjs.
+ */
+export const ICP_PATTERN_KV_PREFIX = 'outbound:icp:pattern:';
+
+/**
+ * KV key prefix for per-tenant conversion summaries.
+ * Full key: `CONVERSION_SUMMARY_KV_PREFIX + siteId`
+ * Replaces global `outbound:campaign:conversion-summary`.
+ */
+export const CONVERSION_SUMMARY_KV_PREFIX = 'outbound:campaign:conversion-summary:';
+
+// ── Matrikz / Growth-Agent Output Contract Dimensions ────────────────────────
+
+/**
+ * Stable, versioned dimension names exposed on OUTBOUND_PROSPECT_ENRICHED payloads
+ * for downstream growth-agent signal routing. Never add ML embeddings or raw vectors
+ * here — only human-readable categorical labels.
+ */
+export const MATRIKZ_CONTRACT_DIMENSIONS = Object.freeze({
+  CLUSTER_LABEL: 'cluster_label',
+  SOURCE: 'source',
+  QUALIFICATION_BAND: 'qualification_band',
+  INTENT_BAND: 'intent_band',
+  OUTCOME_STAGE: 'outcome_stage',
+});
+
+// ── Manual Suppression Reasons ────────────────────────────────────────────────
+
+/**
+ * Valid `reason` values for manual suppressions added via
+ * POST /admin/outbound/suppression/import.
+ * These extend the existing program-generated reasons
+ * ('bounced', 'unsubscribed', 'complained') that live in suppression_list.
+ */
+export const MANUAL_SUPPRESSION_REASONS = Object.freeze({
+  MANUAL_DNC: 'manual_dnc',             // Explicit do-not-contact from operator
+  COMPETITOR_CUSTOMER: 'competitor_customer', // Currently a competitor's customer
+  EXISTING_CUSTOMER: 'existing_customer', // Already a paying/active customer
+});

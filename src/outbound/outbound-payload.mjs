@@ -10,6 +10,7 @@
  */
 
 import { pickCapabilityHook } from './capability-catalog.mjs';
+import { deriveQualificationBand, deriveIntentBand } from './prospect-scoring.mjs';
 
 /**
  * Safe JSON.parse that returns a fallback on any error.
@@ -96,6 +97,20 @@ export function buildOutboundPayload(row, options = {}) {
 
     const capabilityHook = pickCapabilityHook(signals);
 
+    // Derive tech-stack delta boost: if prevTechStack is non-empty AND techStack differs,
+    // consider it a tool-churn signal (high intent).
+    const hasTechDelta =
+        prevTechStack.length > 0 &&
+        JSON.stringify(techStack.slice().sort()) !== JSON.stringify(prevTechStack.slice().sort());
+
+    const qualificationBand = deriveQualificationBand(row.score ?? null);
+    const intentBand = deriveIntentBand(
+        typeof rawParsed.scoring === 'object' && rawParsed.scoring !== null
+            ? rawParsed.scoring
+            : null,
+        hasTechDelta
+    );
+
     const batchId =
         typeof options.batchId === 'string' && options.batchId.length > 0
             ? options.batchId
@@ -125,8 +140,9 @@ export function buildOutboundPayload(row, options = {}) {
         reportUrl: rawParsed.reportUrl ?? row.reportUrl ?? null,
         contactForms: rawParsed.contactForms ?? row.contactForms ?? [],
         socialHandles: signals.socialHandles,
-        // NEW: single relevant capability the recipient learns about in the email.
         capabilityHook,
+        qualificationBand,
+        intentBand,
         batchId,
         authorityContract: options.authorityContract || null,
         authorityValidation: options.authorityValidation || null,
