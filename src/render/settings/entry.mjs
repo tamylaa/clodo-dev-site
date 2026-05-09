@@ -1,5 +1,5 @@
 ﻿/**
- * User Settings â€” pure render layer (large server-side settings page template).
+ * User Settings - pure render layer (large server-side settings page template).
  *
  * Extracted from src/workers/user-settings.mjs during P3c refactor.
  * Exports: buildSettingsPage (the DOCTYPE template composer).
@@ -23,6 +23,7 @@ import { renderDomainControlSection } from './domain-control-entry.mjs';
 import { renderAuthIdentitySection } from './auth-entry.mjs';
 import { renderCommunicationsSection } from './communications-entry.mjs';
 import { renderSettingsClientScript } from '../../assets/user-settings-client-script.mjs';
+import { renderOutboundCard } from './outbound-card-entry.mjs';
 import {
   canManageInstanceBranding,
   getPersonalBranding,
@@ -113,7 +114,7 @@ function _buildTimezoneOptions(selected) {
     .join('');
 }
 
-// â”€â”€â”€ Settings Page Template â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Settings Page Template
 
 export function buildSettingsPage(
   workerUrl,
@@ -187,6 +188,7 @@ export function buildSettingsPage(
     ? instanceOwnerEmails.map((email) => escapeHtml(email)).join(', ')
     : 'Not configured yet';
   const tenantSiteId = String(options.tenantSiteId || '');
+  const outboundSummary = options.outboundSummary || {};
   const tenantIsolationStrict =
     tenantIsolationModel.privacy.strictIsolation && !tenantIsolationModel.learning.enabled;
   const tenantIsolationRiskNotice = tenantIsolationModel.riskFlags.length
@@ -245,7 +247,7 @@ export function buildSettingsPage(
         return `<div style="display:flex;justify-content:space-between;gap:0.85rem;align-items:flex-start;padding:0.9rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);flex-wrap:wrap;">
           <div style="flex:1;min-width:240px;">
             <div style="font-size:0.85rem;font-weight:600;color:var(--text);">${escapeHtml(formatTimestampLabel(entry?.timestamp))}</div>
-            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.25rem;">By ${escapeHtml(entry?.actor || 'system')} Â· ${escapeHtml(formatStatusLabel(entry?.scope, 'Tenant config'))}${entry?.reason ? ` Â· ${escapeHtml(entry.reason)}` : ''}</div>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:0.25rem;">By ${escapeHtml(entry?.actor || 'system')} &middot; ${escapeHtml(formatStatusLabel(entry?.scope, 'Tenant config'))}${entry?.reason ? ` &middot; ${escapeHtml(entry.reason)}` : ''}</div>
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.55rem;">${changeSummary}</div>
             ${validationSummary}
           </div>
@@ -260,7 +262,7 @@ export function buildSettingsPage(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Settings â€” ${escapeHtml(siteDomain)} â€” ${escapeHtml(brand.productName)}</title>
+  <title>Settings - ${escapeHtml(siteDomain)} - ${escapeHtml(brand.productName)}</title>
   <script>try{if(localStorage.getItem('cockpit-theme')!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){}</script>
   <style>
     :root { --bg: #0c0f17; --bg-card: #151923; --bg-hover: #1c2233; --border: #262d3d; --text: #e8ecf4; --text-muted: #94a3b8; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
@@ -272,7 +274,9 @@ export function buildSettingsPage(
     .topbar-left a { color:var(--text-muted); text-decoration:none; font-size:0.9rem; display:flex; align-items:center; gap:0.4rem; transition:color 0.2s; }
     .topbar-left a:hover { color:var(--text); }
     .topbar-title { font-size:1.1rem; font-weight:700; color:var(--text); }
-    .topbar-user { font-size:0.85rem; color:var(--text-muted); }
+    .topbar-right { display:flex; align-items:center; gap:0.8rem; min-width:0; flex-wrap:wrap; justify-content:flex-end; }
+    .topbar-right a { min-width:0; }
+    .topbar-user { font-size:0.85rem; color:var(--text-muted); overflow-wrap:anywhere; }
     .container { max-width:800px; margin:0 auto; padding:2rem 1.5rem; }
     h2 { font-size:1.25rem; margin-bottom:1.5rem; color:var(--text); display:flex; align-items:center; gap:0.5rem; }
     .section { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
@@ -311,84 +315,83 @@ export function buildSettingsPage(
     .scope-card { border:1px solid var(--border); border-radius:10px; padding:0.85rem; background:var(--bg); }
     .scope-card strong { display:block; margin-bottom:0.35rem; color:var(--text); }
     .scope-card .meta { font-size:0.75rem; color:var(--text-muted); line-height:1.5; }
-    @media(max-width:640px) { .container { padding:1rem; } .overview-grid { grid-template-columns:1fr 1fr; } }
+    .settings-quick-nav { position:sticky; top:64px; z-index:20; display:flex; flex-wrap:wrap; gap:0.5rem; padding:0.75rem; margin-bottom:1rem; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; }
+    .settings-quick-nav a { text-decoration:none; color:var(--text-muted); border:1px solid var(--border); background:var(--bg); padding:0.35rem 0.65rem; border-radius:999px; font-size:0.78rem; font-weight:600; }
+    .settings-quick-nav a:hover { color:var(--text); border-color:var(--accent); }
+    .settings-group { margin-bottom:1.25rem; }
+    .settings-group-header { margin:0 0 0.9rem; }
+    .settings-group-title { font-size:0.95rem; font-weight:700; color:var(--text); letter-spacing:0.02em; text-transform:uppercase; }
+    .settings-group-help { margin-top:0.25rem; font-size:0.8rem; color:var(--text-muted); }
+    .stack { display:grid; gap:1rem; }
+    details.settings-fold { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; margin-bottom:1rem; }
+    details.settings-fold > summary { list-style:none; cursor:pointer; padding:0.85rem 1rem; font-size:0.86rem; font-weight:700; color:var(--text); border-bottom:1px solid transparent; }
+    details.settings-fold[open] > summary { border-bottom-color:var(--border); }
+    details.settings-fold > summary::-webkit-details-marker { display:none; }
+    details.settings-fold .fold-body { padding:1rem 1rem 0.25rem; }
+    .source-connector { border:1px solid var(--border); border-radius:12px; margin-bottom:0.5rem; overflow:hidden; background:var(--bg-card); }
+    .source-connector > summary { list-style:none; cursor:pointer; padding:0.75rem 1rem; display:flex; align-items:center; gap:0.75rem; }
+    .source-connector > summary::-webkit-details-marker { display:none; }
+    .source-connector[open] > summary { border-bottom:1px solid var(--border); }
+    .source-connector .connector-body { padding:1.25rem 1rem 1rem; }
+    .connector-name { font-size:0.88rem; font-weight:600; color:var(--text); flex:0 0 auto; }
+    .connector-tagline { font-size:0.78rem; color:var(--text-muted); flex:1; min-width:0; }
+    .connector-group-label { font-size:0.7rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); margin:1.25rem 0 0.5rem 0.1rem; }
+    .subsection-label { font-size:0.7rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); margin:1.75rem 0 0.6rem 0.1rem; }
+    @media(max-width:640px) {
+      .topbar { padding:0.65rem 0.9rem; flex-direction:column; align-items:flex-start; gap:0.5rem; }
+      .topbar-left { width:100%; justify-content:flex-start; }
+      .topbar-right { width:100%; justify-content:flex-start; gap:0.5rem; }
+      .topbar-user { font-size:0.78rem; }
+      .container { padding:1rem; }
+      .overview-grid { grid-template-columns:1fr 1fr; }
+    }
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="topbar-left">
-      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}">â† Back to Cockpit</a>
+      <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}">&#x2190; Back to Cockpit</a>
       <span style="color:#334155">|</span>
-      <span class="topbar-title">âš™ï¸ Settings</span>
+      <span class="topbar-title">Settings</span>
     </div>
-    <div style="display:flex;align-items:center;gap:0.8rem;">
+    <div class="topbar-right">
       ${buildNavLinks({ workerUrl, activePath: '/my/settings', authenticated: true, items: ['shares', 'billing', 'refer'] }).join('\n      ')}
-      <span class="topbar-user">ðŸ‘¤ ${escapeHtml(userEmail)}</span>
+      <span class="topbar-user">Account: ${escapeHtml(userEmail)}</span>
     </div>
   </div>
 
   <div class="container">
-    <h2>ðŸ“Š Data Source Configuration</h2>
-    <p style="color:var(--text-muted); margin-bottom:1.5rem; font-size:0.9rem;">
-      The more data sources you connect, the richer your Cockpit insights become.
-      Each source unlocks specific sections of the dashboard.
-    </p>
+    <nav class="settings-quick-nav" aria-label="Settings sections">
+      <a href="#data-sources">Data Sources</a>
+      <a href="#preferences">Preferences</a>
+      <a href="#outbound-section">Outbound</a>
+      <a href="#brand-delivery">Instance Settings</a>
+      <a href="#support-dev">Help</a>
+    </nav>
 
-    <!-- Overview Grid -->
-    <div class="overview-grid">
-      <div class="overview-card">
-        <div class="icon">ðŸ”</div>
-        <div class="label">Search Console</div>
-        <div class="status on">âœ“ Connected</div>
-      </div>
-      <div class="overview-card">
-        <div class="icon">â˜ï¸</div>
-        <div class="label">Cloudflare</div>
-        <div class="status off">Not configured</div>
-      </div>
-      <div class="overview-card">
-        <div class="icon">ðŸ¤–</div>
-        <div class="label">AI Engine</div>
-        <div class="status off">Not configured</div>
-      </div>
-      <div class="overview-card">
-        <div class="icon">âš¡</div>
-        <div class="label">PageSpeed</div>
-        <div class="status off">Not configured</div>
-      </div>
-      <div class="overview-card">
-        <div class="icon">ðŸ”Ž</div>
-        <div class="label">Bing Webmaster</div>
-        <div class="status off">Not configured</div>
-      </div>
-      <div class="overview-card">
-        <div class="icon">ðŸ“</div>
-        <div class="label">Content Audit</div>
-        <div class="status off">Not configured</div>
-      </div>
-    </div>
+    <section class="settings-group" id="core-setup">
 
-    <!-- GSC Section (Connected) -->
+    <!-- ── Data Sources ─────────────────────────────────────────── -->
+    <div class="subsection-label" id="data-sources">Data Sources</div>
+
+    <!-- GSC: connected — shown open, anchors the page with existing value -->
     <div class="section">
       <div class="section-header">
-        <span class="section-title">ðŸ” Google Search Console</span>
-        <span class="badge on">âœ“ Connected</span>
+        <span class="section-title">Google Search Console</span>
+        <span class="badge on">&#10003; Connected</span>
       </div>
-      <div class="source-desc">
-        Your primary data source. Provides keyword rankings, impressions, clicks, CTR, and position data for your site.
-      </div>
-      <div style="display:flex; gap:1rem; flex-wrap:wrap;">
-        <div style="flex:1; min-width:150px;">
-          <div style="font-size:0.8rem; color:var(--text-muted);">Site</div>
-          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(siteDomain)}</div>
+      <div style="display:flex; gap:1.25rem; flex-wrap:wrap; margin-bottom:1rem;">
+        <div style="flex:1; min-width:130px;">
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.2rem;">Site</div>
+          <div style="font-size:0.9rem; font-weight:500;">${escapeHtml(siteDomain)}</div>
         </div>
-        <div style="flex:1; min-width:150px;">
-          <div style="font-size:0.8rem; color:var(--text-muted);">Account</div>
-          <div style="font-size:0.95rem; font-weight:500;">${escapeHtml(userEmail)}</div>
+        <div style="flex:1; min-width:130px;">
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.2rem;">Account</div>
+          <div style="font-size:0.9rem; font-weight:500;">${escapeHtml(userEmail)}</div>
         </div>
       </div>
-      <div class="source-impact" style="margin-top:1rem;">
-        <strong>Unlocks:</strong> Pulse KPIs, keyword trends, position tracking, top queries, top pages, device breakdown, geo breakdown, daily trend charts.
+      <div class="source-impact">
+        <strong>Unlocks:</strong> Pulse KPIs, keyword trends, position tracking, top queries &amp; pages, device &amp; geo breakdown.
       </div>
       <div class="actions">
         <a href="${workerUrl}/my${siteUrl ? '?site=' + encodeURIComponent(siteUrl) : ''}" class="btn btn-outline">View Cockpit</a>
@@ -396,268 +399,225 @@ export function buildSettingsPage(
       </div>
     </div>
 
-    <!-- Cloudflare Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">â˜ï¸ Cloudflare Analytics</span>
-        <span class="badge off">Not configured</span>
-      </div>
-      <div class="source-desc">
-        Adds direct visitor counts, page views, cache metrics, and country-level traffic data that GSC doesn't provide.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Direct Visitors KPI, page view counts, cache hit rate, Cloudflare-sourced geo breakdown, richer daily trends.
-      </div>
-      <div class="field-group">
-        <label>Cloudflare API Token</label>
-        <input type="password" id="cf-token" placeholder="Your Cloudflare API token" value="${escapeHtml(settings.cloudflareToken || '')}" />
-        <div class="hint">Create a token with <em>Analytics Read</em> permission at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" style="color:var(--accent)">dash.cloudflare.com</a></div>
-      </div>
-      <div class="field-group">
-        <label>Zone ID</label>
-        <input type="text" id="cf-zone" placeholder="Your Cloudflare Zone ID" value="${escapeHtml(settings.cloudflareZoneId || '')}" />
-        <div class="hint">Found on your domain's Overview page in Cloudflare Dashboard</div>
-      </div>
-    </div>
+    <!-- Recommended add-ons: collapsed until clicked — one-line value prop visible at a glance -->
+    <div class="connector-group-label">Recommended add-ons</div>
 
-    <!-- AI Engine Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">ðŸ¤– AI Engine</span>
-        <span class="badge off">Not configured</span>
+    <details class="source-connector" ${settings.cloudflareToken ? 'open' : ''}>
+      <summary>
+        <span class="badge ${settings.cloudflareToken ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.cloudflareToken ? '&#10003;' : '+'}</span>
+        <span class="connector-name">Cloudflare Analytics</span>
+        <span class="connector-tagline">Direct visitors, cache rate &amp; richer geo data</span>
+      </summary>
+      <div class="connector-body">
+        <div class="source-impact" style="margin-bottom:1rem;"><strong>Unlocks:</strong> Direct Visitors KPI, page view counts, cache hit rate, Cloudflare-sourced geo breakdown.</div>
+        <div class="field-group">
+          <label>API Token</label>
+          <input type="password" id="cf-token" placeholder="Your Cloudflare API token" value="${escapeHtml(settings.cloudflareToken || '')}" />
+          <div class="hint">Create a token with <em>Analytics Read</em> permission at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" style="color:var(--accent)">dash.cloudflare.com</a></div>
+        </div>
+        <div class="field-group">
+          <label>Zone ID</label>
+          <input type="text" id="cf-zone" placeholder="Your Cloudflare Zone ID" value="${escapeHtml(settings.cloudflareZoneId || '')}" />
+          <div class="hint">Found on your domain's Overview page in Cloudflare Dashboard</div>
+        </div>
       </div>
-      <div class="source-desc">
-        Enables AI-powered features: conversational chat about your data, content rewrite suggestions, SEO forecasts, and schema markup generation.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> AI tab (chat, rewrites, forecasts), AI-generated recommendations in Action tab, predictive insights in Pulse.
-      </div>
-      <div class="data-note">
-        The AI Engine is a separate service. Contact the administrator to get access, or provide your own OpenAI-compatible API key below.
-      </div>
-      <div class="field-group" style="margin-top:1rem;">
-        <label>AI API Key (OpenAI-compatible)</label>
-        <input type="password" id="ai-key" placeholder="sk-..." value="${escapeHtml(settings.aiApiKey || '')}" />
-        <div class="hint">Optional. If blank, the system's built-in AI engine will be used (when available).</div>
-      </div>
-    </div>
+    </details>
 
-    <!-- PageSpeed Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">âš¡ PageSpeed Insights</span>
-        <span class="badge off">Not configured</span>
+    <details class="source-connector" ${settings.ga4PropertyId ? 'open' : ''}>
+      <summary>
+        <span class="badge ${settings.ga4PropertyId ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.ga4PropertyId ? '&#10003;' : '+'}</span>
+        <span class="connector-name">GA4 / Firebase</span>
+        <span class="connector-tagline">Sessions, bounce rate &amp; AI-agent referral traffic</span>
+      </summary>
+      <div class="connector-body">
+        <div class="source-impact" style="margin-bottom:1rem;"><strong>Unlocks:</strong> Session &amp; engagement KPIs, traffic source breakdown (organic / AI / social / direct), event tracking.</div>
+        <div class="field-group">
+          <label>GA4 Property ID</label>
+          <input type="text" id="ga4-property" placeholder="properties/123456789" value="${escapeHtml(settings.ga4PropertyId || '')}" />
+          <div class="hint">Found in GA4 &rarr; Admin &rarr; Property Details. Format: <code>properties/123456789</code></div>
+        </div>
+        <div class="data-note" style="margin-top:0.5rem;">Uses the same Google OAuth token as Search Console — no extra login needed.</div>
       </div>
-      <div class="source-desc">
-        Runs Google's PageSpeed Insights on your pages to measure Core Web Vitals (LCP, FID, CLS) and provide speed optimization suggestions.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Health Score (CWV component), Speed Score KPI, PageSpeed history trends, Core Web Vitals card in Explore.
-      </div>
-      <div class="field-group">
-        <label>PageSpeed API Key</label>
-        <input type="text" id="psi-key" placeholder="AIzaSy..." value="${escapeHtml(settings.pageSpeedApiKey || '')}" />
-        <div class="hint">Get a free key from <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" style="color:var(--accent)">Google Developers Console</a></div>
-      </div>
-    </div>
+    </details>
 
-    <!-- Bing Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">ðŸ”Ž Bing Webmaster Tools</span>
-        <span class="badge off">Not configured</span>
+    <details class="source-connector" ${settings.pageSpeedApiKey ? 'open' : ''}>
+      <summary>
+        <span class="badge ${settings.pageSpeedApiKey ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.pageSpeedApiKey ? '&#10003;' : '+'}</span>
+        <span class="connector-name">PageSpeed Insights</span>
+        <span class="connector-tagline">Core Web Vitals — LCP, FID, CLS scores</span>
+      </summary>
+      <div class="connector-body">
+        <div class="source-impact" style="margin-bottom:1rem;"><strong>Unlocks:</strong> Health Score (CWV), Speed Score KPI, PageSpeed history, Core Web Vitals card in Explore.</div>
+        <div class="field-group">
+          <label>PageSpeed API Key</label>
+          <input type="text" id="psi-key" placeholder="AIzaSy..." value="${escapeHtml(settings.pageSpeedApiKey || '')}" />
+          <div class="hint">Free key from <a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" style="color:var(--accent)">Google Developers Console</a></div>
+        </div>
       </div>
-      <div class="source-desc">
-        Adds Bing search data which is merged with Google's to give a complete picture of your organic search visibility.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Bing keyword data merged into queries, broader search visibility picture, Bing-specific ranking insights.
-      </div>
-      <div class="field-group">
-        <label>Bing API Key</label>
-        <input type="password" id="bing-key" placeholder="Your Bing Webmaster API key" value="${escapeHtml(settings.bingApiKey || '')}" />
-        <div class="hint">Get your key from <a href="https://www.bing.com/webmasters" target="_blank" style="color:var(--accent)">Bing Webmaster Tools</a> â†’ API Access</div>
-      </div>
-    </div>
+    </details>
 
-    <!-- Firebase / GA4 Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">ðŸ”¥ Firebase / GA4</span>
-        <span class="badge ${settings.ga4PropertyId ? 'on' : 'off'}">${settings.ga4PropertyId ? 'Connected' : 'Not configured'}</span>
+    <details class="source-connector" ${settings.aiApiKey ? 'open' : ''}>
+      <summary>
+        <span class="badge ${settings.aiApiKey ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.aiApiKey ? '&#10003;' : '+'}</span>
+        <span class="connector-name">AI Engine</span>
+        <span class="connector-tagline">Chat, content rewrites &amp; SEO forecasts</span>
+      </summary>
+      <div class="connector-body">
+        <div class="source-impact" style="margin-bottom:1rem;"><strong>Unlocks:</strong> AI tab (chat, rewrites, forecasts), AI-generated recommendations in Action tab, predictive insights in Pulse.</div>
+        <div class="data-note" style="margin-bottom:1rem;">Leave blank to use the platform's built-in AI engine automatically when available.</div>
+        <div class="field-group">
+          <label>AI API Key <span style="font-weight:400;color:var(--text-muted);">(OpenAI-compatible, optional)</span></label>
+          <input type="password" id="ai-key" placeholder="sk-..." value="${escapeHtml(settings.aiApiKey || '')}" />
+        </div>
       </div>
-      <div class="source-desc">
-        Captures user behaviour analytics â€” sessions, pageviews, bounce rate, events, conversions, and traffic sources including AI-agent referrals that GSC misses.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Session &amp; engagement KPIs, traffic source breakdown (organic / AI / social / direct), event tracking, conversion data.
-      </div>
-      <div class="field-group">
-        <label>GA4 Property ID</label>
-        <input type="text" id="ga4-property" placeholder="properties/123456789" value="${escapeHtml(settings.ga4PropertyId || '')}" />
-        <div class="hint">Found in GA4 â†’ Admin â†’ Property Details. Format: <code>properties/123456789</code></div>
-      </div>
-      <div class="data-note">
-        <span class="warning-icon">â„¹</span> Uses the same Google OAuth token as GSC â€” no extra authentication needed.
-      </div>
-    </div>
+    </details>
 
-    <!-- Vercel Analytics Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">â–² Vercel Analytics</span>
-        <span class="badge ${settings.vercelToken && settings.vercelProjectId ? 'on' : 'off'}">${settings.vercelToken && settings.vercelProjectId ? 'Connected' : 'Not configured'}</span>
-      </div>
-      <div class="source-desc">
-        Edge analytics from Vercel â€” server-side visitor counts, Web Vitals, and referrer data captured before JavaScript loads. Detects bot and AI-agent visits GSC never sees.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Edge visitor counts, Web Vitals (LCP, CLS), AI-agent traffic detection, top referrers, country breakdown.
-      </div>
-      <div class="field-group">
-        <label>Vercel API Token</label>
-        <input type="password" id="vercel-token" placeholder="Your Vercel API token" value="${escapeHtml(settings.vercelToken || '')}" />
-        <div class="hint">Create at <a href="https://vercel.com/account/tokens" target="_blank" style="color:var(--accent)">vercel.com â†’ Settings â†’ Tokens</a></div>
-      </div>
-      <div class="field-group">
-        <label>Project ID</label>
-        <input type="text" id="vercel-project" placeholder="prj_..." value="${escapeHtml(settings.vercelProjectId || '')}" />
-        <div class="hint">Found in your Vercel project settings page</div>
-      </div>
-      <div class="field-group">
-        <label>Team ID (optional)</label>
-        <input type="text" id="vercel-team" placeholder="team_..." value="${escapeHtml(settings.vercelTeamId || '')}" />
-        <div class="hint">Only needed for team-owned projects</div>
-      </div>
-    </div>
+    <!-- More connectors: niche / platform-specific — behind one extra fold -->
+    <details class="settings-fold" style="margin-top:0.25rem;">
+      <summary>More connectors &mdash; Bing, Vercel, Netlify, Shopify</summary>
+      <div class="fold-body">
 
-    <!-- Netlify Analytics Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">â—† Netlify Analytics</span>
-        <span class="badge ${settings.netlifyToken && settings.netlifySiteId ? 'on' : 'off'}">${settings.netlifyToken && settings.netlifySiteId ? 'Connected' : 'Not configured'}</span>
-      </div>
-      <div class="source-desc">
-        Pure server-side analytics â€” counts every HTTP request at the CDN edge including bots, AI scrapers, RSS readers, and API consumers that never execute JavaScript.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Server-side pageviews &amp; visitors, bandwidth usage, 404 detection, status code breakdown, AI-agent traffic.
-      </div>
-      <div class="field-group">
-        <label>Personal Access Token</label>
-        <input type="password" id="netlify-token" placeholder="Your Netlify access token" value="${escapeHtml(settings.netlifyToken || '')}" />
-        <div class="hint">Create at <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" style="color:var(--accent)">app.netlify.com â†’ User Settings â†’ Applications</a></div>
-      </div>
-      <div class="field-group">
-        <label>Site ID</label>
-        <input type="text" id="netlify-site" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escapeHtml(settings.netlifySiteId || '')}" />
-        <div class="hint">Found in Site Settings â†’ General â†’ Site ID</div>
-      </div>
-    </div>
+        <details class="source-connector" ${settings.bingApiKey ? 'open' : ''}>
+          <summary>
+            <span class="badge ${settings.bingApiKey ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.bingApiKey ? '&#10003;' : '+'}</span>
+            <span class="connector-name">Bing Webmaster Tools</span>
+            <span class="connector-tagline">Bing keyword data merged with Google results</span>
+          </summary>
+          <div class="connector-body">
+            <div class="field-group">
+              <label>Bing API Key</label>
+              <input type="password" id="bing-key" placeholder="Your Bing Webmaster API key" value="${escapeHtml(settings.bingApiKey || '')}" />
+              <div class="hint">Get your key from <a href="https://www.bing.com/webmasters" target="_blank" style="color:var(--accent)">Bing Webmaster Tools</a> &rarr; API Access</div>
+            </div>
+          </div>
+        </details>
 
-    <!-- Shopify Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">ðŸ›’ Shopify</span>
-        <span class="badge ${settings.shopifyDomain && settings.shopifyAccessToken ? 'on' : 'off'}">${settings.shopifyDomain && settings.shopifyAccessToken ? 'Connected' : 'Not configured'}</span>
-      </div>
-      <div class="source-desc">
-        Connects to your Shopify storeâ€™s Admin API to pull product catalog data, page content, collections, and blog posts for SEO analysis.
-      </div>
-      <div class="source-impact">
-        <strong>Unlocks:</strong> Product catalog SEO audit, collection/page content analysis, thin content detection, schema markup generation for products.
-      </div>
-      <div class="field-group">
-        <label>Store Domain</label>
-        <input type="text" id="shopify-domain" placeholder="your-store.myshopify.com" value="${escapeHtml(settings.shopifyDomain || '')}" />
-        <div class="hint">Your Shopify store domain (e.g. <code>my-store.myshopify.com</code>)</div>
-      </div>
-      <div class="field-group">
-        <label>Admin API Access Token</label>
-        <input type="password" id="shopify-token" placeholder="shpat_xxxxx" value="${escapeHtml(settings.shopifyAccessToken || '')}" />
-        <div class="hint">Create a custom app in Shopify Admin â†’ Settings â†’ Apps â†’ Develop apps. Needs <code>read_products</code>, <code>read_content</code>, <code>read_themes</code> scopes.</div>
-      </div>
-      <div class="data-note">
-        <span class="warning-icon">!</span> Only store read-only tokens. We never modify your Shopify store data.
-      </div>
-    </div>
+        <details class="source-connector" ${settings.vercelToken && settings.vercelProjectId ? 'open' : ''}>
+          <summary>
+            <span class="badge ${settings.vercelToken && settings.vercelProjectId ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.vercelToken && settings.vercelProjectId ? '&#10003;' : '+'}</span>
+            <span class="connector-name">Vercel Analytics</span>
+            <span class="connector-tagline">Edge visitor counts &amp; AI-agent traffic detection</span>
+          </summary>
+          <div class="connector-body">
+            <div class="field-group">
+              <label>API Token</label>
+              <input type="password" id="vercel-token" placeholder="Your Vercel API token" value="${escapeHtml(settings.vercelToken || '')}" />
+              <div class="hint">Create at <a href="https://vercel.com/account/tokens" target="_blank" style="color:var(--accent)">vercel.com &rarr; Settings &rarr; Tokens</a></div>
+            </div>
+            <div class="field-group">
+              <label>Project ID</label>
+              <input type="text" id="vercel-project" placeholder="prj_..." value="${escapeHtml(settings.vercelProjectId || '')}" />
+              <div class="hint">Found in your Vercel project settings page</div>
+            </div>
+            <div class="field-group">
+              <label>Team ID <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+              <input type="text" id="vercel-team" placeholder="team_..." value="${escapeHtml(settings.vercelTeamId || '')}" />
+              <div class="hint">Only needed for team-owned projects</div>
+            </div>
+          </div>
+        </details>
 
-    <!-- Schedule & Timezone Section -->
-    <div class="section">
-      <div class="section-header">
-        <span class="section-title">ðŸ• Report Schedule</span>
-        <span class="badge ${settings.timezone ? 'on' : 'off'}">${settings.timezone ? escapeHtml(settings.timezone) : 'UTC (default)'}</span>
+        <details class="source-connector" ${settings.netlifyToken && settings.netlifySiteId ? 'open' : ''}>
+          <summary>
+            <span class="badge ${settings.netlifyToken && settings.netlifySiteId ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.netlifyToken && settings.netlifySiteId ? '&#10003;' : '+'}</span>
+            <span class="connector-name">Netlify Analytics</span>
+            <span class="connector-tagline">Server-side requests, 404s &amp; bot traffic</span>
+          </summary>
+          <div class="connector-body">
+            <div class="field-group">
+              <label>Personal Access Token</label>
+              <input type="password" id="netlify-token" placeholder="Your Netlify access token" value="${escapeHtml(settings.netlifyToken || '')}" />
+              <div class="hint">Create at <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" style="color:var(--accent)">app.netlify.com &rarr; User Settings &rarr; Applications</a></div>
+            </div>
+            <div class="field-group">
+              <label>Site ID</label>
+              <input type="text" id="netlify-site" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escapeHtml(settings.netlifySiteId || '')}" />
+              <div class="hint">Found in Site Settings &rarr; General &rarr; Site ID</div>
+            </div>
+          </div>
+        </details>
+
+        <details class="source-connector" ${settings.shopifyDomain && settings.shopifyAccessToken ? 'open' : ''}>
+          <summary>
+            <span class="badge ${settings.shopifyDomain && settings.shopifyAccessToken ? 'on' : 'off'}" style="flex:0 0 auto;min-width:22px;text-align:center;">${settings.shopifyDomain && settings.shopifyAccessToken ? '&#10003;' : '+'}</span>
+            <span class="connector-name">Shopify</span>
+            <span class="connector-tagline">Product catalog SEO audit &amp; schema markup</span>
+          </summary>
+          <div class="connector-body">
+            <div class="field-group">
+              <label>Store Domain</label>
+              <input type="text" id="shopify-domain" placeholder="your-store.myshopify.com" value="${escapeHtml(settings.shopifyDomain || '')}" />
+              <div class="hint">Your Shopify store domain (e.g. <code>my-store.myshopify.com</code>)</div>
+            </div>
+            <div class="field-group">
+              <label>Admin API Access Token</label>
+              <input type="password" id="shopify-token" placeholder="shpat_xxxxx" value="${escapeHtml(settings.shopifyAccessToken || '')}" />
+              <div class="hint">Create a custom app: Shopify Admin &rarr; Settings &rarr; Apps &rarr; Develop apps. Needs <code>read_products</code>, <code>read_content</code>, <code>read_themes</code>.</div>
+            </div>
+            <div class="data-note">Read-only tokens only. We never modify your Shopify data.</div>
+          </div>
+        </details>
+
       </div>
-      <div class="source-desc">
-        Choose when you receive your daily analytics report. The system runs your pipeline at the selected hour in your timezone.
-      </div>
-      <div class="field-group">
-        <label>Timezone</label>
-        <select id="sched-tz">
-          ${_buildTimezoneOptions(settings.timezone || 'UTC')}
-        </select>
-        <div class="hint">Your daily report runs at the hour below, in this timezone.</div>
-      </div>
-      <div class="field-group">
-        <label>Report Hour (0â€“23)</label>
-        <select id="sched-hour">
-          ${Array.from({ length: 24 }, (_, h) => {
+    </details>
+
+    <!-- ── Preferences ──────────────────────────────────────────── -->
+    <div class="subsection-label" id="preferences">Preferences</div>
+    <div class="section" id="email-prefs">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; align-items:start;">
+        <div>
+          <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.65rem;">Daily report time</div>
+          <div class="field-group" style="margin-bottom:0.6rem;">
+            <select id="sched-tz" style="width:100%; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.85rem;">
+              ${_buildTimezoneOptions(settings.timezone || 'UTC')}
+            </select>
+            <div class="hint">Timezone</div>
+          </div>
+          <div class="field-group">
+            <select id="sched-hour" style="width:100%; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:0.85rem;">
+              ${Array.from({ length: 24 }, (_, h) => {
     const selected = h === (settings.reportHour ?? 9) ? 'selected' : '';
-    const label =
-      h === 0
-        ? '12 AM (midnight)'
-        : h < 12
-          ? h + ' AM'
-          : h === 12
-            ? '12 PM (noon)'
-            : h - 12 + ' PM';
+    const label = h === 0 ? '12 AM (midnight)' : h < 12 ? h + ' AM' : h === 12 ? '12 PM (noon)' : (h - 12) + ' PM';
     return '<option value="' + h + '" ' + selected + '>' + label + '</option>';
   }).join('')}
-        </select>
-        <div class="hint">Default: 9 AM. Your daily SEO report will be generated and emailed at this hour.</div>
+            </select>
+            <div class="hint">Delivery hour</div>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.65rem;">Email subscriptions</div>
+          <div style="display:flex; flex-direction:column; gap:0.4rem;">
+            <label style="display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="pref-lifecycle" ${settings.emailPrefs?.lifecycle !== false ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;" />
+              <span>Onboarding &amp; weekly recaps</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="pref-product" ${settings.emailPrefs?.productUpdates !== false ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;" />
+              <span>Product updates &amp; changelog</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="pref-seo" ${settings.emailPrefs?.seoTips !== false ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;" />
+              <span>SEO tips tailored to your site</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.65rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="pref-credits" ${settings.emailPrefs?.creditAlerts !== false ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;" />
+              <span>Billing &amp; credit alerts</span>
+            </label>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Email Preferences Section -->
-    <div class="section" id="email-prefs">
-      <div class="section-header">
-        <span class="section-title">ðŸ“§ Email Preferences</span>
-        <span class="badge on">Manage</span>
+    <!-- ── Outbound ──────────────────────────────────────────────── -->
+    <div class="subsection-label" id="outbound-section">Outbound</div>
+    ${renderOutboundCard({ summary: outboundSummary, workerUrl, siteParam: siteUrl })}
+    </section>
+
+    <section class="settings-group" id="brand-delivery">
+      <div class="settings-group-header">
+        <div class="settings-group-title">Instance Settings</div>
+        <div class="settings-group-help">Branding, domain delivery, tenant isolation and auth controls for this deployment. Most fields here are admin-only.</div>
       </div>
-      <div class="source-desc">
-        Choose which emails you'd like to receive. We respect your inbox.
-      </div>
-      <div style="display:flex; flex-direction:column; gap:0.75rem;">
-        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-lifecycle" ${settings.emailPrefs?.lifecycle !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
-          <div>
-            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">ðŸš€ Onboarding & Lifecycle</div>
-            <div style="font-size:0.8rem;color:var(--text-muted);">Welcome email, quick-start tips, weekly recaps, trial reminders</div>
-          </div>
-        </label>
-        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-product" ${settings.emailPrefs?.productUpdates !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
-          <div>
-            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">ðŸ“¦ Product Updates</div>
-            <div style="font-size:0.8rem;color:var(--text-muted);">New features, improvements, and changelog highlights</div>
-          </div>
-        </label>
-        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-seo" ${settings.emailPrefs?.seoTips !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
-          <div>
-            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">ðŸ’¡ SEO Tips & Insights</div>
-            <div style="font-size:0.8rem;color:var(--text-muted);">Actionable SEO advice tailored to your site data</div>
-          </div>
-        </label>
-        <label style="display:flex; align-items:center; gap:0.75rem; padding:0.75rem; background:var(--bg); border:1px solid var(--border); border-radius:8px; cursor:pointer; transition:border-color 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <input type="checkbox" id="pref-credits" ${settings.emailPrefs?.creditAlerts !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
-          <div>
-            <div style="font-weight:600;font-size:0.9rem;color:var(--text);">Credit & Billing Alerts</div>
-            <div style="font-size:0.8rem;color:var(--text-muted);">Low credit warnings, trial expiry notices, payment confirmations</div>
-          </div>
-        </label>
-      </div>
-    </div>
 
     ${renderBrandingSection({
     brand,
@@ -672,6 +632,9 @@ export function buildSettingsPage(
     ownerSummary,
   })}
 
+    <details class="settings-fold">
+      <summary>Domain and Delivery Controls</summary>
+      <div class="fold-body">
     ${renderDomainControlSection({
     domainControlReady,
     domainControlSummary,
@@ -682,10 +645,19 @@ export function buildSettingsPage(
     nextStepItems,
     dnsPreviewRecords,
   })}
+      </div>
+    </details>
+    </section>
+
+    <!-- tenant / security folds follow within brand-delivery section -->
+
+    <details class="settings-fold" open>
+      <summary>Tenant Hierarchy and Isolation</summary>
+      <div class="fold-body">
 
     <div class="section" id="tenant-isolation-section">
       <div class="section-header">
-        <span class="section-title">ðŸ›¡ï¸ Tenant Hierarchy &amp; Data Isolation</span>
+        <span class="section-title">Tenant Hierarchy &amp; Data Isolation</span>
         <span class="badge ${tenantIsolationStrict ? 'on' : 'off'}">${tenantIsolationStrict ? 'Strict default' : 'Custom policy'}</span>
       </div>
       <div class="source-desc">
@@ -767,6 +739,12 @@ export function buildSettingsPage(
         <div class="hint">Use this to capture customer-specific privacy obligations before turning on any shared learning mode.</div>
       </div>
     </div>
+      </div>
+    </details>
+
+    <details class="settings-fold">
+      <summary>Auth and Identity Controls</summary>
+      <div class="fold-body">
 
     ${renderAuthIdentitySection({
     authIdentityModel,
@@ -778,6 +756,12 @@ export function buildSettingsPage(
     authIdentityCustomPermissionsText,
     tenantSiteId,
   })}
+      </div>
+    </details>
+
+    <details class="settings-fold">
+      <summary>Communications and Notification Controls</summary>
+      <div class="fold-body">
 
     ${renderCommunicationsSection({
     brandProductName: brand.productName,
@@ -787,12 +771,17 @@ export function buildSettingsPage(
     communicationsRiskNotice,
     communicationsNextStepItems,
   })}
+      </div>
+    </details>
 
     ${canManageInstanceBranding
       ? `
-    <div class="section" id="config-history-section">
+    <details class="settings-fold">
+      <summary>Configuration History and Rollback</summary>
+      <div class="fold-body">
+    <div class="section" id="config-history-section" style="margin-bottom:0;">
       <div class="section-header">
-        <span class="section-title">ðŸ•˜ Configuration History &amp; Rollback</span>
+        <span class="section-title">Configuration History &amp; Rollback</span>
         <span class="badge ${configHistory.length ? 'on' : 'off'}">${configHistory.length ? `${configHistory.length} recent change${configHistory.length === 1 ? '' : 's'}` : 'No history yet'}</span>
       </div>
       <div class="source-desc">
@@ -804,42 +793,49 @@ export function buildSettingsPage(
       <div style="display:grid;gap:0.75rem;">
         ${configHistoryItems}
       </div>
-    </div>`
+    </div>
+      </div>
+    </details>`
       : ''
     }
+    </section>
+
+    </section>
+
+    <section class="settings-group" id="support-dev">
 
     <!-- Community & Support Section -->
     <div class="section">
       <div class="section-header">
-        <span class="section-title">ðŸ¤ Community & Support</span>
+        <span class="section-title">Community & Support</span>
       </div>
       <div class="source-desc">
         Get help, share feedback, and stay connected.
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
         <a href="${brand.socialUrl}" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <span style="font-size:1.2rem;">ð•</span>
+          <span style="font-size:1.2rem;">X</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Follow ${escapeHtml(brand.socialHandle)}</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">SEO tips & product updates</div>
           </div>
         </a>
         <a href="${brand.docsUrl}" target="_blank" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <span style="font-size:1.2rem;">ðŸ“š</span>
+          <span style="font-size:1.2rem;">&#128218;</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Documentation</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">Guides & API reference</div>
           </div>
         </a>
         <a href="mailto:${brand.supportEmail}" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <span style="font-size:1.2rem;">ðŸ“§</span>
+          <span style="font-size:1.2rem;">&#9993;</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Email Support</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(brand.supportEmail)}</div>
           </div>
         </a>
         <a href="mailto:${brand.feedbackEmail}?subject=${encodeURIComponent(brand.productName + ' Feedback')}" style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--text);transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
-          <span style="font-size:1.2rem;">ðŸ’¬</span>
+          <span style="font-size:1.2rem;">&#128172;</span>
           <div>
             <div style="font-weight:600;font-size:0.85rem;">Send Feedback</div>
             <div style="font-size:0.75rem;color:var(--text-muted);">We read every message</div>
@@ -848,8 +844,11 @@ export function buildSettingsPage(
       </div>
     </div>
 
+    <details class="settings-fold">
+      <summary>Developer and Agents</summary>
+      <div class="fold-body">
     <!-- Developer & Agents Section -->
-    <div class="section" id="developer-agents-section">
+    <div class="section" id="developer-agents-section" style="margin-bottom:0;">
       <div class="section-header">
         <span class="section-title">&#x1F916; Developer &amp; Agents</span>
       </div>
@@ -865,7 +864,7 @@ export function buildSettingsPage(
           </div>
           <div id="agent-key-display" style="display:none;margin-bottom:0.75rem;">
             <code id="agent-key-value" style="display:block;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:0.6rem;font-size:0.78rem;word-break:break-all;user-select:all;"></code>
-            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.4rem;">&#x26A0;&#xFE0F; Copy this key now — it will not be shown again.</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.4rem;">&#x26A0;&#xFE0F; Copy this key now; it will not be shown again.</div>
           </div>
           <button class="btn btn-outline" id="gen-key-btn" onclick="generateAgentKey()" style="font-size:0.82rem;">Generate API Key</button>
         </div>
@@ -887,6 +886,9 @@ export function buildSettingsPage(
         </div>
       </div>
     </div>
+      </div>
+    </details>
+    </section>
 
     <!-- Save Actions -->
     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem;">

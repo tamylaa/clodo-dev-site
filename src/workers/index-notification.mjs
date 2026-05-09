@@ -43,6 +43,16 @@ import { buildExploreView } from '../visualization/cockpit/components/explore-vi
 import { buildGrowthView } from '../visualization/cockpit/components/growth-view.mjs';
 import { handleCockpitCSS, handleCockpitJS } from '../assets/cockpit-assets.mjs';
 import { handleUserSettings, handleSaveUserSettings } from '../api/user-settings-handler.mjs';
+import {
+  handleGetOutboundSummary,
+  handleActivateOutbound,
+  handlePauseOutbound,
+  handleOutboundSettings,
+  handleApproveProspect,
+  handleRejectProspect,
+  handleGetProspectDetail,
+  handleGetPendingPage,
+} from '../api/user-outbound-handler.mjs';
 import { handleEnterpriseInquiry } from '../render/shared/user-pages.mjs';
 import { handleAIRequest } from '../auth/ai-gate.mjs';
 import { handleOAuthRoutes } from '../auth/oauth-handler.mjs';
@@ -908,6 +918,32 @@ app.get('/my/settings', async (c) => {
 });
 app.post('/my/settings', async (c) => {
   return handleSaveUserSettings(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
+});
+
+// Outbound prospecting
+app.get('/my/outbound/summary', async (c) => {
+  return handleGetOutboundSummary(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/activate', async (c) => {
+  return handleActivateOutbound(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/pause', async (c) => {
+  return handlePauseOutbound(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/settings', async (c) => {
+  return handleOutboundSettings(c.req.raw, c.env, c.get('tenant'));
+});
+app.get('/my/outbound/pending', async (c) => {
+  return handleGetPendingPage(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/approve', async (c) => {
+  return handleApproveProspect(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/reject', async (c) => {
+  return handleRejectProspect(c.req.raw, c.env, c.get('tenant'));
+});
+app.get('/my/outbound/record/:id', async (c) => {
+  return handleGetProspectDetail(c.req.raw, c.env, c.get('tenant'), c.req.param('id'));
 });
 
 // Logout — destroy session only, keep remember cookie so user sees "Welcome back"

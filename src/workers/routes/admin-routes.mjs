@@ -341,6 +341,251 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
       }
     }
 
+    // GET /admin/governance/decisions — durable governance decision stream (D1)
+    if (method === 'GET' && path === '/admin/governance/decisions') {
+      try {
+        const { queryGovernanceDecisions } = await import(
+          '../../governance/governance-decisions-store.mjs'
+        );
+
+        const source = url.searchParams.get('source') || undefined;
+        const enforcement = url.searchParams.get('enforcement') || undefined;
+        const since = url.searchParams.get('since') || undefined;
+        const until = url.searchParams.get('until') || undefined;
+        const limit = Number(url.searchParams.get('limit') || 100);
+
+        // Fail-closed default: scope reads to current tenant unless explicitly overridden.
+        const actorTenantId =
+          url.searchParams.get('actorTenantId') || tenant?.siteId || undefined;
+
+        const decisions = await queryGovernanceDecisions(env, {
+          source,
+          enforcement,
+          actorTenantId,
+          since,
+          until,
+          limit,
+        });
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            filters: { source, enforcement, actorTenantId, since, until, limit },
+            count: decisions.length,
+            decisions,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[GovernanceDecisions] Error:', err.message);
+        return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // GET /admin/governance/slo — governance outcome rates and source distribution
+    if (method === 'GET' && path === '/admin/governance/slo') {
+      try {
+        const { summarizeGovernanceDecisions } = await import(
+          '../../governance/governance-decisions-store.mjs'
+        );
+
+        const since = url.searchParams.get('since') || undefined;
+        const until = url.searchParams.get('until') || undefined;
+
+        const summary = await summarizeGovernanceDecisions(env, { since, until });
+        const total = summary.total || 0;
+        const pct = (n) => (total > 0 ? Number(((n / total) * 100).toFixed(2)) : 0);
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            window: { since: since || null, until: until || null },
+            totals: summary,
+            rates: {
+              passRatePct: pct(summary.passed),
+              observedViolationRatePct: pct(summary.observed_violation),
+              blockedRatePct: pct(summary.blocked),
+              bypassedRatePct: pct(summary.bypassed),
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[GovernanceSLO] Error:', err.message);
+        return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // GET /admin/governance/lineage?decisionId=... — end-to-end decision/event lineage for auditors
+    if (method === 'GET' && path === '/admin/governance/lineage') {
+      try {
+        const decisionId = (url.searchParams.get('decisionId') || '').trim();
+        if (!decisionId) {
+          return new Response(JSON.stringify({ ok: false, error: 'decisionId is required' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+
+        const actorTenantId =
+          url.searchParams.get('actorTenantId') || tenant?.siteId || undefined;
+        const eventLimit = Math.min(Number(url.searchParams.get('eventLimit') || 250) || 250, 500);
+
+        const [{ queryGovernanceDecisions }, { getEventJournal }] = await Promise.all([
+          import('../../governance/governance-decisions-store.mjs'),
+          import('../../platform/event-bus.mjs'),
+        ]);
+
+        const decisions = await queryGovernanceDecisions(env, {
+          decisionId,
+          actorTenantId,
+          limit: 10,
+        });
+
+        const journal = await getEventJournal(env, {
+          tenantId: tenant?.siteId || '',
+          decisionId,
+          limit: eventLimit,
+        });
+
+        const timeline = [
+          ...decisions.map((d) => ({
+            ts: d.ts,
+            kind: 'governance_decision',
+            decisionId: d.decisionId,
+            source: d.source,
+            enforcement: d.enforcement,
+            mode: d.mode,
+            actorTenantId: d.actorTenantId,
+            targetTenantId: d.targetTenantId,
+            reason: d.reason,
+          })),
+          ...journal.events.map((e) => ({
+            ts: e.timestamp,
+            kind: 'platform_event',
+            eventId: e.id,
+            event: e.event,
+            source: e.source,
+            decisionId: e.decisionId || null,
+            actionType: e.actionType || null,
+          })),
+        ].sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            decisionId,
+            actorTenantId: actorTenantId || null,
+            decisionsCount: decisions.length,
+            eventsCount: journal.events.length,
+            decision: decisions[0] || null,
+            events: journal.events,
+            timeline,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[GovernanceLineage] Error:', err.message);
+        return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // POST /admin/governance/backfill-decision-ids — patch historical KV records lacking decisionId
+    if (method === 'POST' && path === '/admin/governance/backfill-decision-ids') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const daysBack = Number(body.daysBack || url.searchParams.get('daysBack') || 8);
+        const dryRun =
+          body.dryRun === true ||
+          url.searchParams.get('dryRun') === '1' ||
+          url.searchParams.get('dryRun') === 'true';
+
+        const { backfillAuthorityDecisionIds } = await import('../../governance/decision-log.mjs');
+        const result = await backfillAuthorityDecisionIds(env, {
+          daysBack,
+          dryRun,
+          persistD1: true,
+        });
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            ...result,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[GovernanceBackfill] Error:', err.message);
+        return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // GET /admin/governance/tenant-migration-status — preflight counts before strict-not-null rollouts
+    if (method === 'GET' && path === '/admin/governance/tenant-migration-status') {
+      try {
+        const { getMissingSiteIdCounts } = await import('../../governance/tenant-siteid-backfill.mjs');
+        const counts = await getMissingSiteIdCounts(env);
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            tenant: tenant?.siteId || null,
+            ...counts,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[TenantMigrationStatus] Error:', err.message);
+        return new Response(JSON.stringify({ ok: false, error: 'Internal server error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // POST /admin/governance/tenant-migration-backfill — fill NULL/blank site_id rows for current tenant
+    if (method === 'POST' && path === '/admin/governance/tenant-migration-backfill') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const dryRun =
+          body.dryRun === true ||
+          url.searchParams.get('dryRun') === '1' ||
+          url.searchParams.get('dryRun') === 'true';
+
+        const { backfillMissingSiteIds } = await import('../../governance/tenant-siteid-backfill.mjs');
+        const result = await backfillMissingSiteIds(env, {
+          siteId: tenant?.siteId,
+          dryRun,
+        });
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            ...result,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      } catch (err) {
+        logger.error('[TenantMigrationBackfill] Error:', err.message);
+        const status = /siteId is required/i.test(err.message) ? 400 : 500;
+        return new Response(JSON.stringify({ ok: false, error: err.message || 'Internal server error' }), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     /**
      * Render the enriched /admin/cron-status HTML dashboard.
      */
@@ -384,11 +629,11 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           <div class="stat-card"><div class="stat-num">${stats.successRate}%</div><div class="stat-label">Success Rate</div></div>
           <div class="stat-card"><div class="stat-num">${stats.avgDurationMs > 1000 ? (stats.avgDurationMs / 1000).toFixed(1) + 's' : stats.avgDurationMs + 'ms'}</div><div class="stat-label">Avg Duration</div></div>
           ${Object.entries(stats.sourceBreakdown)
-            .map(
-              ([src, count]) =>
-                `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
-            )
-            .join('')}
+          .map(
+            ([src, count]) =>
+              `<div class="stat-card"><div class="stat-num" style="color:${srcColor(src)}">${count}</div><div class="stat-label">${_escapeHtml(src)} runs</div></div>`
+          )
+          .join('')}
         </div>`;
 
       // Pipeline history table
@@ -511,12 +756,12 @@ export async function handleDataManagementRoutes(request, env, verifyAdminToken,
           const insightBadge =
             s.insightCount > 0
               ? `<span class="proof-badge${s.insightHighCount > 0 ? ' proof-clicks' : ''}" title="${Object.entries(
-                  s.insightTypes || {}
-                )
-                  .map(([t, c]) => t + ':' + c)
-                  .join(
-                    ', '
-                  )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
+                s.insightTypes || {}
+              )
+                .map(([t, c]) => t + ':' + c)
+                .join(
+                  ', '
+                )}">${s.insightCount} insight${s.insightCount !== 1 ? 's' : ''}${s.insightHighCount > 0 ? ' (' + s.insightHighCount + ' high)' : ''}</span>`
               : '<span style="color:#6b7280;font-size:0.75rem">none</span>';
 
           return `<tr>

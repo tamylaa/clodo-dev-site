@@ -43,6 +43,10 @@ import {
   normalizeContentAuditForRead,
   stampContentAuditSchemaVersion,
 } from '../analysis/content-audit-compat.mjs';
+import {
+  CONVERSION_SUMMARY_KV_PREFIX,
+  ICP_PATTERN_KV_PREFIX,
+} from '../config/outbound-constants.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
@@ -190,7 +194,7 @@ async function _sendPipelineAlert(env, summary) {
  * @param {object} env — Worker env with KV_ANALYTICS, MARKETING
  * @returns {{ replayed: number, failed: number, deleted: number }}
  */
-async function _replayDLQ(env) {
+export async function _replayDLQ(env) {
   if (!env?.KV_ANALYTICS || !env?.MARKETING) {
     return { replayed: 0, failed: 0, deleted: 0 };
   }
@@ -276,15 +280,24 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
 
   const limit = Math.max(1, Math.min(options.limit || 25, 100));
 
-  // Pull a pool slightly larger than `limit` so that prospects already flagged
-  // (emit:outbound:<id>) don't starve the sweep — we filter the flag per row.
+  // Query via lead_claims JOIN lead_sources.
+  // Only claims with status='reserved' and not yet emitted are eligible.
+  // JOIN against outbound_tenant_config ensures paused/inactive tenants are skipped.
   const rows = await env.DB.prepare(
-    `SELECT id, domain, company_name, contact_email, contact_name, contact_title,
-            source, score, industry, employee_range,
-            raw_data, tech_stack, prev_tech_stack, description, site_id
-     FROM lead_sources
-     WHERE status = 'qualified' AND contact_email IS NOT NULL
-     ORDER BY score DESC, id ASC
+    `SELECT ls.id, ls.domain, ls.company_name, ls.contact_email, ls.contact_name, ls.contact_title,
+            ls.source, ls.score, ls.industry, ls.employee_range,
+            ls.raw_data, ls.tech_stack, ls.prev_tech_stack, ls.description,
+            lc.site_id, lc.id AS claim_id,
+            COALESCE(otc.require_approval, 0) AS require_approval
+     FROM lead_claims lc
+     JOIN lead_sources ls ON ls.id = lc.prospect_id
+     JOIN outbound_tenant_config otc ON otc.site_id = lc.site_id
+     WHERE lc.status = 'reserved'
+       AND lc.emitted_at IS NULL
+       AND ls.status = 'qualified'
+       AND ls.contact_email IS NOT NULL
+       AND otc.status = 'active'
+     ORDER BY ls.score DESC, lc.id ASC
      LIMIT ?`
   ).bind(limit * 4).all();
 
@@ -296,11 +309,13 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
   const { buildAuthorityContract, evaluateAuthorityContract } = await import(
     '../governance/authority-contract.mjs'
   );
+  const { logAuthorityDecision } = await import('../governance/decision-log.mjs');
+  const { enqueueForApproval } = await import('../outbound/outbound-funnel-query.mjs');
 
   for (const p of pool) {
     if (out.emitted + out.errors >= limit) break;
 
-    const flagKey = `emit:outbound:${p.id}`;
+    const flagKey = `emit:outbound:${p.claim_id}`;
     let alreadyFlagged = null;
     try {
       alreadyFlagged = await env.KV_ANALYTICS.get(flagKey);
@@ -327,6 +342,9 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
       })
     );
 
+    // Persist decision record for observability (non-fatal).
+    await logAuthorityDecision(env, authority, 'backfill_sweep');
+
     if (!authority.allowed) {
       out.errors++;
       log.warn(
@@ -346,6 +364,20 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
     });
 
     try {
+      // ── Approval-queue mode ──────────────────────────────────────────
+      if (p.require_approval) {
+        await enqueueForApproval(env.DB, p.site_id, p);
+        // Mark as flagged so the sweep doesn't keep re-queuing the same prospect.
+        try {
+          await env.KV_ANALYTICS.put(flagKey, String(Date.now()), {
+            expirationTtl: 90 * 24 * 3600,
+          });
+        } catch { /* non-fatal */ }
+        out.skipped++; // counted as "held for approval", not emitted
+        continue;
+      }
+
+      // ── Auto-send mode (require_approval = 0) ───────────────────────
       const eventResult = await emitPlatformEvent(
         env,
         PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
@@ -367,6 +399,14 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
           });
         } catch {
           /* non-fatal */
+        }
+        // Stamp emitted_at on the claim so the sweep query naturally skips it next time.
+        try {
+          await env.DB.prepare(
+            `UPDATE lead_claims SET emitted_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), status = 'sent', sent_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?`
+          ).bind(p.claim_id).run();
+        } catch {
+          /* non-fatal — KV flag is the primary dedup guard */
         }
       }
     } catch (err) {
@@ -395,54 +435,215 @@ async function _sweepQualifiedUnemitted(env, options = {}) {
  */
 async function _computeOutboundBatchStats(env) {
   if (!env?.DB || !env?.KV_ANALYTICS) {
-    return;
+    return [];
   }
 
-  const [batchRows, sourceRows] = await Promise.all([
+  const [siteRows, batchRows, sourceRows] = await Promise.all([
     env.DB.prepare(
-      `SELECT discovery_batch,
+      `SELECT DISTINCT COALESCE(NULLIF(TRIM(site_id), ''), 'default') AS site_id
+       FROM lead_sources`
+    ).all(),
+    env.DB.prepare(
+      `SELECT COALESCE(NULLIF(TRIM(site_id), ''), 'default') AS site_id,
+              discovery_batch,
               COUNT(*) as total,
               SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted,
               MIN(created_at) as first_seen
        FROM lead_sources
-       GROUP BY discovery_batch
+       GROUP BY COALESCE(NULLIF(TRIM(site_id), ''), 'default'), discovery_batch
        ORDER BY first_seen DESC
-       LIMIT 50`
+       LIMIT 200`
     ).all(),
     env.DB.prepare(
-      `SELECT source,
+      `SELECT COALESCE(NULLIF(TRIM(site_id), ''), 'default') AS site_id,
+              source,
               COUNT(*) as total,
               SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted
        FROM lead_sources
-       GROUP BY source`
+       GROUP BY COALESCE(NULLIF(TRIM(site_id), ''), 'default'), source`
     ).all(),
   ]);
 
-  // Per-batch stats for the dashboard (stored separately)
-  const batchStats = (batchRows.results || []).map((r) => ({
-    batch: r.discovery_batch || '(unknown)',
-    total: r.total,
-    converted: r.converted,
-    rate: r.total > 0 ? r.converted / r.total : 0,
-    firstSeen: r.first_seen,
-  }));
+  const allSites = (siteRows.results || []).map((r) => String(r.site_id || 'default'));
+  const siteIds = allSites.length ? allSites : ['default'];
 
-  // Per-source conversion rates for the scoring pipeline
-  // Rate is stored as a float (0-1) so the scorer can apply it as a multiplier.
-  const conversionSummary = Object.fromEntries(
-    (sourceRows.results || []).map((r) => [r.source, r.total > 0 ? r.converted / r.total : 0])
+  const batchBySite = new Map();
+  for (const row of batchRows.results || []) {
+    const siteId = String(row.site_id || 'default');
+    const current = batchBySite.get(siteId) || [];
+    current.push({
+      batch: row.discovery_batch || '(unknown)',
+      total: row.total,
+      converted: row.converted,
+      rate: row.total > 0 ? row.converted / row.total : 0,
+      firstSeen: row.first_seen,
+    });
+    batchBySite.set(siteId, current);
+  }
+
+  const sourceBySite = new Map();
+  for (const row of sourceRows.results || []) {
+    const siteId = String(row.site_id || 'default');
+    const current = sourceBySite.get(siteId) || {};
+    current[row.source] = row.total > 0 ? row.converted / row.total : 0;
+    sourceBySite.set(siteId, current);
+  }
+
+  const writes = [];
+  for (const siteId of siteIds) {
+    const conversionSummary = sourceBySite.get(siteId) || {};
+    const batchStats = (batchBySite.get(siteId) || []).slice(0, 50);
+
+    writes.push(
+      env.KV_ANALYTICS.put(
+        `${CONVERSION_SUMMARY_KV_PREFIX}${siteId}`,
+        JSON.stringify(conversionSummary),
+        { expirationTtl: TTL.OUTBOUND_WARMUP }
+      )
+    );
+    writes.push(
+      env.KV_ANALYTICS.put(
+        `outbound:campaign:batch-stats:${siteId}`,
+        JSON.stringify(batchStats),
+        { expirationTtl: TTL.OUTBOUND_WARMUP }
+      )
+    );
+  }
+
+  // Backward-compatible global fallback key for callers that have not yet
+  // migrated to per-tenant reads.
+  const legacyGlobal = Object.fromEntries(
+    (sourceRows.results || [])
+      .filter((r) => String(r.site_id || 'default') === 'default')
+      .map((r) => [r.source, r.total > 0 ? r.converted / r.total : 0])
   );
 
-  await Promise.all([
-    env.KV_ANALYTICS.put(
-      'outbound:campaign:conversion-summary',
-      JSON.stringify(conversionSummary),
-      { expirationTtl: TTL.OUTBOUND_WARMUP }
-    ),
-    env.KV_ANALYTICS.put('outbound:campaign:batch-stats', JSON.stringify(batchStats), {
+  writes.push(
+    env.KV_ANALYTICS.put('outbound:campaign:conversion-summary', JSON.stringify(legacyGlobal), {
       expirationTtl: TTL.OUTBOUND_WARMUP,
-    }),
+    })
+  );
+  writes.push(
+    env.KV_ANALYTICS.put(
+      'outbound:campaign:batch-stats',
+      JSON.stringify((batchBySite.get('default') || []).slice(0, 50)),
+      {
+        expirationTtl: TTL.OUTBOUND_WARMUP,
+      }
+    )
+  );
+
+  await Promise.all(writes);
+  return siteIds;
+}
+
+function _rankTop(rows, keyName, minCount = 1, topN = 8) {
+  const map = new Map();
+  for (const row of rows || []) {
+    const key = String(row?.[keyName] || '').trim().toLowerCase();
+    if (!key || key === 'null' || key === 'undefined') continue;
+    const current = map.get(key) || { value: key, contacted: 0, engaged: 0, converted: 0 };
+    current.contacted += Number(row.contacted || 0);
+    current.engaged += Number(row.engaged || 0);
+    current.converted += Number(row.converted || 0);
+    map.set(key, current);
+  }
+
+  return Array.from(map.values())
+    .filter((item) => item.contacted >= minCount)
+    .map((item) => ({
+      ...item,
+      rate: item.contacted > 0 ? item.converted / item.contacted : 0,
+    }))
+    .sort((a, b) => b.rate - a.rate || b.converted - a.converted || b.contacted - a.contacted)
+    .slice(0, topN);
+}
+
+async function _computeIcpPatternSummary(env, siteId) {
+  if (!env?.DB || !env?.KV_ANALYTICS || !siteId) {
+    return null;
+  }
+
+  const [rowsRes, techRowsRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT industry, source, employee_range,
+              COUNT(*) as contacted,
+              SUM(CASE WHEN status IN ('engaged', 'converted') THEN 1 ELSE 0 END) as engaged,
+              SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) as converted
+       FROM lead_sources
+       WHERE site_id = ? AND status NOT IN ('new', 'enriched')
+       GROUP BY industry, source, employee_range
+       HAVING COUNT(*) >= 3
+       ORDER BY converted DESC, engaged DESC
+       LIMIT 50`
+    ).bind(siteId).all(),
+    env.DB.prepare(
+      `SELECT tech_stack, status
+       FROM lead_sources
+       WHERE site_id = ? AND status NOT IN ('new')
+       ORDER BY id DESC
+       LIMIT 300`
+    ).bind(siteId).all(),
   ]);
+
+  const rows = rowsRes.results || [];
+  const sampleSize = rows.reduce((sum, row) => sum + Number(row.contacted || 0), 0);
+  const minSampleReached = sampleSize >= 30;
+
+  const topIndustries = _rankTop(rows, 'industry', 3, 8);
+  const topSources = _rankTop(rows, 'source', 3, 8);
+  const topEmployeeRanges = _rankTop(rows, 'employee_range', 3, 8);
+
+  const techMap = new Map();
+  for (const row of techRowsRes.results || []) {
+    let parsed = [];
+    try {
+      parsed = Array.isArray(row.tech_stack)
+        ? row.tech_stack
+        : JSON.parse(String(row.tech_stack || '[]'));
+    } catch {
+      parsed = [];
+    }
+    const convertedBoost = row.status === 'converted' ? 1 : row.status === 'engaged' ? 0.5 : 0;
+    for (const raw of parsed) {
+      const value = String(raw || '').trim().toLowerCase();
+      if (!value) continue;
+      const current = techMap.get(value) || { value, contacted: 0, engaged: 0, converted: 0 };
+      current.contacted += 1;
+      if (row.status === 'engaged' || row.status === 'converted') current.engaged += 1;
+      current.converted += convertedBoost;
+      techMap.set(value, current);
+    }
+  }
+  const topTechStack = Array.from(techMap.values())
+    .map((item) => ({
+      ...item,
+      rate: item.contacted > 0 ? item.converted / item.contacted : 0,
+    }))
+    .sort((a, b) => b.rate - a.rate || b.converted - a.converted || b.contacted - a.contacted)
+    .slice(0, 10);
+
+  const suggestedThreshold = minSampleReached ? 55 : 50;
+  const confidence = sampleSize >= 120 ? 'high' : sampleSize >= 50 ? 'medium' : 'low';
+
+  const artifact = {
+    generatedAt: new Date().toISOString(),
+    siteId,
+    sampleSize,
+    minSampleReached,
+    topIndustries,
+    topSources,
+    topEmployeeRanges,
+    topTechStack,
+    suggestedThreshold,
+    confidence,
+  };
+
+  await env.KV_ANALYTICS.put(`${ICP_PATTERN_KV_PREFIX}${siteId}`, JSON.stringify(artifact), {
+    expirationTtl: TTL.OUTBOUND_WARMUP,
+  });
+
+  return artifact;
 }
 
 /**
@@ -699,10 +900,39 @@ export async function scheduled(event, env, ctx) {
     // Runs hourly alongside the tenant pipeline. Stores in D1 lead_sources
     // and emits outbound.prospect_discovered events to marketing worker.
     try {
-      const discoveryResult = await runDiscovery(env);
-      log.log(
-        `[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`
+      // Resolve the tenant scope for this autonomous discovery run.
+      // In dedicated mode env.SITE_ID is the operator-configured tenant; falls back to 'default'.
+      const discoverySiteId = (env.SITE_ID || 'default').trim();
+
+      // Authority gate: evaluate before any external scraping starts.
+      const { buildAuthorityContract, evaluateAuthorityContract } = await import(
+        '../governance/authority-contract.mjs'
       );
+      const { logAuthorityDecision } = await import('../governance/decision-log.mjs');
+      const discoveryAuthority = evaluateAuthorityContract(
+        env,
+        buildAuthorityContract({
+          actorTenantId: discoverySiteId,
+          targetTenantId: discoverySiteId,
+          authorityMode: 'system_autonomous',
+          policyVersion: 'tenant-isolation-v1',
+          consentMode: 'inherit_tenant_policy',
+          approvedBy: 'auto_policy',
+          action: 'outbound_discovery',
+        })
+      );
+      await logAuthorityDecision(env, discoveryAuthority, 'discovery_sweep');
+      if (!discoveryAuthority.allowed) {
+        log.error(
+          `[Scheduled] Discovery blocked by authority gate: ${discoveryAuthority.reason}`
+        );
+        summary.errors.push({ phase: 'outbound-discovery', error: `authority_blocked:${discoveryAuthority.reason}` });
+      } else {
+        const discoveryResult = await runDiscovery(env, { siteId: discoverySiteId });
+        log.log(
+          `[Scheduled] Discovery: found=${discoveryResult.totalFound}, stored=${discoveryResult.totalStored}, dupes=${discoveryResult.totalDuplicates}`
+        );
+      }
     } catch (err) {
       log.error(`[Scheduled] Prospect discovery failed: ${err.message}`);
       summary.errors.push({ phase: 'outbound-discovery', error: err.message });
@@ -779,8 +1009,25 @@ export async function scheduled(event, env, ctx) {
       // Writes outbound:campaign:conversion-summary to KV so the scoring pipeline
       // can apply source-level multipliers to newly discovered prospects next run.
       try {
-        await _computeOutboundBatchStats(env);
-        log.log('[Scheduled] Campaign batch stats computed');
+        const siteIds = await _computeOutboundBatchStats(env);
+        log.log(`[Scheduled] Campaign batch stats computed for ${siteIds.length} site(s)`);
+
+        for (const siteId of siteIds) {
+          try {
+            const artifact = await _computeIcpPatternSummary(env, siteId);
+            if (artifact) {
+              log.log(
+                `[Scheduled] ICP pattern computed for ${siteId}: sample=${artifact.sampleSize}, confidence=${artifact.confidence}`
+              );
+            }
+          } catch (icpErr) {
+            log.warn(`[Scheduled] ICP pattern computation failed for ${siteId}: ${icpErr.message}`);
+            summary.errors.push({
+              phase: 'outbound-icp-pattern',
+              error: `${siteId}:${icpErr.message}`,
+            });
+          }
+        }
       } catch (err) {
         log.error(`[Scheduled] Batch stats computation failed: ${err.message}`);
         summary.errors.push({ phase: 'outbound-batch-stats', error: err.message });
@@ -1632,6 +1879,28 @@ async function _runScheduledForTenant(tenant, cron, executionId, logger) {
       }
     } catch (ieErr) {
       log.warn(`[Scheduled:${tenant.siteId}] Insights engine failed (non-fatal):`, ieErr.message);
+    }
+
+    // ── Agent orchestrator: propose + auto-approve actions from latest insights ──
+    try {
+      const kv = tenant.env?.KV_ANALYTICS;
+      if (kv) {
+        const latestInsights = await tenant.kvGet(`insights:${tenant.siteId}`, 'json');
+        const { runOrchestrator } = await import('../agent/orchestrator.mjs');
+        const orchestratorResult = await runOrchestrator(tenant.env, {
+          scope: tenant.siteId || 'default-site',
+          insights: latestInsights?.insights || latestInsights,
+          siteUrl: tenant.getSiteUrl(),
+          siteName: tenant.config?.name || tenant.siteId,
+        });
+        if (orchestratorResult.proposed > 0 || orchestratorResult.autoApproved > 0) {
+          log.log(
+            `[Scheduled:${tenant.siteId}] Agent: proposed=${orchestratorResult.proposed}, autoApproved=${orchestratorResult.autoApproved}, executed=${orchestratorResult.executed}, pending=${orchestratorResult.pendingApproval}`
+          );
+        }
+      }
+    } catch (agentErr) {
+      log.warn(`[Scheduled:${tenant.siteId}] Agent orchestrator failed (non-fatal):`, agentErr.message);
     }
 
     // ── Snapshot enrichments to R2 for durability (KV keys have 7d TTL, R2 persists) ──

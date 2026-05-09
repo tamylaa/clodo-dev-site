@@ -412,7 +412,7 @@ The following requested documents were **not found** in the workspace:
 
 ## CATEGORY 13: Link Building / Prospecting
 
-### Planned (from docs/LINK_PROSPECT_ARCHITECTURE.md)
+### Planned (from docs/outbound/LINK_PROSPECT_ARCHITECTURE.md)
 - `src/extractors/link-prospects.mjs` — NEW module
 - 5-step heuristic prospect discovery
 - Phase 2: Ahrefs/Moz API enrichment

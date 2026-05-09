@@ -282,7 +282,7 @@ let _eventSeq = 0;
  * @param {string} [identity.planId] — User's current plan
  * @param {object} [options] — Emission options
  * @param {boolean} [options.kvPersist=true] — If false, skip KV journal/stream/profile writes (saves 3 KV ops per event). Marketing forwarding still runs.
- * @returns {Promise<{ eventId: string, persisted: boolean, forwarded: boolean }>}
+ * @returns {Promise<{ eventId: string, persisted: boolean, forwarded: boolean, duplicateSuppressed?: boolean }>}
  */
 export async function emitPlatformEvent(env, eventType, payload, identity = {}, options = {}) {
   const timestamp = new Date().toISOString();
@@ -305,6 +305,16 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const freshnessMs = Number.isFinite(occurredAtMs) ? Math.max(0, Date.now() - occurredAtMs) : null;
   const publicEventName =
     options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
+  const decisionId =
+    options.decisionId || payload?.authorityContract?.decisionId || payload?.decisionId || null;
+  const decisionToken =
+    options.decisionToken ||
+    payload?.authorityDecision?.signedDecisionToken ||
+    payload?.signedDecisionToken ||
+    null;
+  const actionType =
+    options.actionType || payload?.actionType || payload?.action || payload?.type || eventType;
+  const authorityHash = decisionId ? await hashKVKey('authority', decisionId) : null;
 
   const event = {
     id: eventId,
@@ -326,11 +336,15 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
       sourceEventId: stableSourcePart || null,
       sourceOccurredAt: occurredAt || null,
       freshnessMs,
+      decisionId: decisionId || null,
+      authorityHash,
+      actionType,
     },
   };
 
   let persisted = false;
   let forwarded = false;
+  let duplicateSuppressed = false;
 
   // Accumulate metrics in-memory; flush at end to save KV ops
   const metrics = { emitted: 1 };
@@ -362,6 +376,29 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
       } catch {
         // Duplicate signal is observational only.
       }
+    }
+
+    // Suppress duplicate side effects by tenant + decisionId + actionType when available.
+    if (decisionId) {
+      try {
+        const dedupeKey = `${kvPrefix}event-dedupe:decision:${decisionId}:${String(actionType).slice(0, 80)}`;
+        const seen = await env.KV_ANALYTICS.get(dedupeKey);
+        if (seen) {
+          duplicateSuppressed = true;
+          metrics.duplicate_events = 1;
+        } else {
+          await env.KV_ANALYTICS.put(dedupeKey, timestamp, {
+            expirationTtl: EVENT_JOURNAL_TTL,
+          });
+        }
+      } catch {
+        // If duplicate suppression cannot be checked, continue fail-open for delivery.
+      }
+    }
+
+    if (duplicateSuppressed) {
+      _flushMetrics(env, metrics).catch(() => { });
+      return { eventId, persisted: false, forwarded: false, duplicateSuppressed: true };
     }
 
     try {
@@ -398,6 +435,21 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   // All events flow through this analytics engine, so we are always the source from
   // marketing's perspective. The originating node is preserved in data._sourceNode.
   if (env?.MARKETING) {
+    // Build the authority context envelope (canonical shape)
+    const authorityContext = decisionId
+      ? {
+        decisionId,
+        source: 'visibility-analytics', // required by governance-ingress validateAuthorityContext
+        allowed: true,                   // analytics only emits when the decision was approved
+        actorTenantId: tenantId || null, // tenant analytics is acting on behalf of (audit trail)
+        targetTenantId: tenantId || null,
+        signedDecisionToken: decisionToken || null,
+        actionType,
+        hash: authorityHash,
+        issuedAt: timestamp,
+      }
+      : null;
+
     // Build the envelope the marketing worker expects: { event, source, timestamp, data }
     const marketingEnvelope = {
       event: event.event,
@@ -406,6 +458,7 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
       timestamp: event.timestamp,
       data: {
         ...event.data,
+        tenantId: tenantId || null, // guarantee always present for governance targetTenantId resolution
         _sourceNode: node, // preserve originating node for attribution
         _pqlDelta: event.pqlDelta,
         _plgStage: event.plgStage,
@@ -413,6 +466,12 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         _publicEventName: event.publicEvent,
         _sourceEventId: stableSourcePart || null,
         _pipelineFreshnessMs: freshnessMs,
+        _authorityDecisionId: decisionId || null,
+        _authorityDecisionToken: decisionToken,
+        _authorityHash: authorityHash,
+        _actionType: actionType,
+        // Canonical authority context (preferred shape for new code)
+        authorityContext,
       },
       schemaVersion,
     };
@@ -746,6 +805,9 @@ async function _appendToRecentStream(env, event, tenantId = '') {
     source: event.source,
     timestamp: event.timestamp,
     plgStage: event.plgStage,
+    decisionId: event.provenance?.decisionId || null,
+    authorityHash: event.provenance?.authorityHash || null,
+    actionType: event.provenance?.actionType || null,
     identity: {
       email: event.identity.email,
       shop: event.identity.shop,
@@ -771,6 +833,8 @@ async function _appendToRecentStream(env, event, tenantId = '') {
  * @param {string} [options.afterId] — cursor: return events after this ID
  * @param {string} [options.source] — filter by source node
  * @param {string} [options.plgStage] — filter by PLG stage
+ * @param {string} [options.decisionId] - filter by governance decision correlation id
+ * @param {string} [options.actionType] - filter by action type
  * @returns {Promise<{ events: object[], cursor: string|null }>}
  */
 export async function getEventJournal(env, options = {}) {
@@ -778,7 +842,7 @@ export async function getEventJournal(env, options = {}) {
     return { events: [], cursor: null };
   }
 
-  const { limit = 50, afterId, source, plgStage, tenantId = '' } = options;
+  const { limit = 50, afterId, source, plgStage, decisionId, actionType, tenantId = '' } = options;
   const kvPrefix = tenantId ? `${tenantId}:platform:evt:` : 'platform:evt:';
 
   // List all event keys — KV list returns keys in lexicographic order,
@@ -791,8 +855,42 @@ export async function getEventJournal(env, options = {}) {
   }
 
   const keys = listResult?.keys || [];
-  // Extract events from metadata (no extra get() calls needed)
-  const stream = keys.map((k) => k.metadata).filter(Boolean);
+
+  // Extract events from metadata when available; fall back to evt:<id> payloads
+  // for backward compatibility with environments/tests that don't return metadata.
+  const stream = (
+    await Promise.all(
+      keys.map(async (k) => {
+        if (k.metadata) {
+          return k.metadata;
+        }
+        const keyName = String(k.name || '');
+        const eventId = keyName.split(':').pop();
+        if (!eventId) {
+          return null;
+        }
+        const evtKey = tenantId ? `${tenantId}:evt:${eventId}` : `evt:${eventId}`;
+        const fullEvent = await env.KV_ANALYTICS.get(evtKey, 'json').catch(() => null);
+        if (!fullEvent) {
+          return null;
+        }
+        return {
+          id: fullEvent.id,
+          event: fullEvent.event,
+          source: fullEvent.source,
+          timestamp: fullEvent.timestamp,
+          plgStage: fullEvent.plgStage,
+          decisionId: fullEvent.provenance?.decisionId || null,
+          authorityHash: fullEvent.provenance?.authorityHash || null,
+          actionType: fullEvent.provenance?.actionType || null,
+          identity: {
+            email: fullEvent.identity?.email || null,
+            shop: fullEvent.identity?.shop || null,
+          },
+        };
+      })
+    )
+  ).filter(Boolean);
 
   // Apply cursor
   let filtered = stream;
@@ -809,6 +907,12 @@ export async function getEventJournal(env, options = {}) {
   }
   if (plgStage) {
     filtered = filtered.filter((e) => e.plgStage === plgStage);
+  }
+  if (decisionId) {
+    filtered = filtered.filter((e) => e.decisionId === decisionId);
+  }
+  if (actionType) {
+    filtered = filtered.filter((e) => e.actionType === actionType);
   }
 
   const page = filtered.slice(0, limit);

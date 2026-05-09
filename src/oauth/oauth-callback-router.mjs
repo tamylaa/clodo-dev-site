@@ -251,28 +251,44 @@ export async function handleOAuthCallback(request, env, tenant) {
     console.log(`[OAuth] ✓ Tokens stored for ${tenant.siteId}/${provider}`);
 
     // ── 1. Update D1 lead records on outbound-attributed conversion ──────────
-    // Marks lead_sources and audit_leads as 'converted' so both tables reflect
-    // ground truth and the funnel dashboard shows accurate conversion rates.
+    // Tenant lifecycle is claim-scoped. Mark lead_claims converted for this
+    // tenant/email pair, while keeping audit_leads synchronized for attribution.
     if (extractedEmail && storedState.outboundRef?.startsWith(OUTBOUND_TOKEN_PREFIX)) {
       try {
         const siteId = tenant?.siteId;
-        const siteFilter = siteId ? ' AND site_id = ?' : '';
-        const bindLead = siteId ? [extractedEmail, siteId] : [extractedEmail];
         const bindAudit = siteId ? [extractedEmail, siteId] : [extractedEmail];
-        await Promise.all([
+        const writes = [];
+
+        if (siteId) {
+          writes.push(
+            env.DB?.prepare(
+              `UPDATE lead_claims
+               SET status = 'converted',
+                   converted_at = datetime('now'),
+                   updated_at = datetime('now')
+               WHERE site_id = ?
+                 AND status != 'converted'
+                 AND lead_id IN (
+                   SELECT id FROM lead_sources WHERE contact_email = ?
+                 )`
+            )
+              .bind(siteId, extractedEmail)
+              .run()
+          );
+        }
+
+        writes.push(
           env.DB?.prepare(
-            `UPDATE lead_sources SET status = 'converted', updated_at = datetime('now')
-             WHERE contact_email = ? AND status != 'converted'${siteFilter}`
-          )
-            .bind(...bindLead)
-            .run(),
-          env.DB?.prepare(
-            `UPDATE audit_leads SET status = 'converted', converted_at = datetime('now'),
-             updated_at = datetime('now') WHERE email = ? AND status != 'converted'${siteFilter}`
+            `UPDATE audit_leads
+             SET status = 'converted', converted_at = datetime('now'),
+                 updated_at = datetime('now')
+             WHERE email = ? AND status != 'converted'${siteId ? ' AND site_id = ?' : ''}`
           )
             .bind(...bindAudit)
-            .run(),
-        ]);
+            .run()
+        );
+
+        await Promise.all(writes);
         console.log(`[OAuth] ✓ D1 lead records marked converted for ${extractedEmail}`);
       } catch (dbErr) {
         console.warn('[OAuth] D1 conversion update failed (non-critical):', dbErr?.message);
@@ -334,7 +350,7 @@ export async function handleOAuthCallback(request, env, tenant) {
             siteId: tenant.siteId,
           },
           { email: extractedEmail }
-        ).catch(() => {});
+        ).catch(() => { });
       } catch {
         /* non-critical — telemetry only */
       }
@@ -349,7 +365,7 @@ export async function handleOAuthCallback(request, env, tenant) {
           email: extractedEmail || null,
           token: storedState.outboundRef || null,
           domain: tenant.siteId || null,
-        }).catch(() => {});
+        }).catch(() => { });
       } catch {
         /* non-critical */
       }

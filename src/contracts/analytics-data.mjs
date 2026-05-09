@@ -194,6 +194,7 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * @property {Object|null} aeoReadiness                - AEO readiness scorecard and evidence
  * @property {Object|null} discoverySignals            - robots/sitemap/llms discovery probe state
  * @property {Object|null} mentionCitationTelemetry    - Mention vs citation split telemetry
+ * @property {Object|null} governanceSlo               - Governance outcome summary for recent decisions
  *
  * ── UI context ────────────────────────────────────────────────────
  * @property {boolean} cockpitLazyViewsEnabled         - Enables lazy SSR placeholders for heavy tabs
@@ -345,6 +346,7 @@ export function defaultAnalyticsData() {
     linkProspects: null,
     ownershipTrendline: null,
     outboundStats: null,
+    governanceSlo: null,
     shareMetadata: null,
 
     // AEO / ownership overlays

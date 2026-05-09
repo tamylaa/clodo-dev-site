@@ -394,6 +394,7 @@ export function computeCockpitData(analyticsData = {}) {
     linkProspects = null,
     ownershipTrendline = null,
     outboundStats = null,
+    governanceSlo = null,
     agentQueue = [],
     agentLedger = [],
     agentCumulativeImpact = null,
@@ -823,6 +824,7 @@ export function computeCockpitData(analyticsData = {}) {
     linkProspects: linkProspects || null,
     ownershipTrendline: ownershipTrendline || null,
     outboundStats: outboundStats || null,
+    governanceSlo: governanceSlo || null,
     agentQueue: agentQueue || [],
     agentLedger: agentLedger || [],
     agentCumulativeImpact: agentCumulativeImpact || null,
@@ -914,6 +916,7 @@ export function streamRenderCockpit(analyticsData = {}, precomputed = null, opti
     return {
       ...computed,
       recStatusMap,
+      cspNonce,
       authContext: earlyMeta.authContext,
       injections: earlyMeta.injections,
       t: (analyticsData || {}).t || defaultT,

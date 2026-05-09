@@ -45,6 +45,7 @@ import { buildAuthIdentitySummary } from '../tenancy/auth-identity-service.mjs';
 import { buildCommunicationsSummary } from '../tenancy/communications-service.mjs';
 import { enforceBrandingSecurityPolicy } from '../config/branding-security-policy.mjs';
 import { buildSettingsPage } from '../render/settings/entry.mjs';
+import { getOutboundSummary } from '../outbound/outbound-funnel-query.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-settings' });
 
@@ -96,7 +97,7 @@ export async function handleUserSettings(request, env, tenant) {
       if (raw) {
         userSettings = raw;
       }
-    } catch {} /* silent: KV read failure â€” proceed with default settings */
+    } catch { } /* silent: KV read failure â€” proceed with default settings */
 
     const allowInstancePublishing = canManageInstanceBranding(sessionUser, env, tenant);
     const personalBranding = getPersonalBranding(userSettings);
@@ -147,8 +148,15 @@ export async function handleUserSettings(request, env, tenant) {
     }
 
     logJourneyEvent(env, userEmail, JOURNEY_EVENTS.SETTINGS_VIEWED, { page: '/my/settings' }).catch(
-      () => {}
+      () => { }
     ); /* silent: telemetry */
+
+    let outboundSummary = {};
+    if (env.DB) {
+      try {
+        outboundSummary = await getOutboundSummary(env.DB, tenant?.siteId || env.SITE_ID || 'default');
+      } catch { } /* silent: outbound card degrades gracefully */
+    }
 
     const html = buildSettingsPage(workerUrl, siteUrl, siteDomain, userEmail, userSettings, brand, {
       instanceBranding: tenant?.getBranding?.() || tenant?.config?.branding || {},
@@ -164,6 +172,7 @@ export async function handleUserSettings(request, env, tenant) {
       instanceOwnerEmails: listInstanceOwnerEmails(env, tenant),
       tenantSiteId: tenant?.siteId || '',
       configHistory,
+      outboundSummary,
     });
     return new Response(html, {
       headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-cache' },
@@ -259,7 +268,7 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       if (raw) {
         previousSettings = raw;
       }
-    } catch {} /* silent: KV read failure â€” proceed with empty previous settings */
+    } catch { } /* silent: KV read failure â€” proceed with empty previous settings */
 
     if (requestedBrandingScope === 'instance') {
       const tenantConfig = tenant?.config || {};
@@ -267,9 +276,9 @@ export async function handleSaveUserSettings(request, env, tenant, ctx) {
       const domainLayers = buildDomainControlConfigLayers(
         normalizedDomainControl
           ? {
-              ...currentDomainControl,
-              ...normalizedDomainControl,
-            }
+            ...currentDomainControl,
+            ...normalizedDomainControl,
+          }
           : currentDomainControl
       );
 

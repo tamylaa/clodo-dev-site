@@ -1415,6 +1415,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let ownershipTrendline = null;
     let discoverySignals = null;
     let outboundStats = null;
+    let governanceSlo = null;
     let agentQueue = [];
     let agentLedger = [];
     let agentCumulativeImpact = null;
@@ -1673,6 +1674,22 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           }
         } catch (e) {
           logger.warn('[UserCockpit] Outbound stats query failed (non-fatal):', e.message);
+        }
+
+        // Load governance SLO summary from D1 for Pulse visibility.
+        try {
+          const { summarizeGovernanceDecisions } = await import(
+            '../governance/governance-decisions-store.mjs'
+          );
+          const until = new Date().toISOString().slice(0, 10);
+          const sinceDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+          const since = sinceDate.toISOString();
+          const summary = await summarizeGovernanceDecisions(env, { since, until });
+          if (summary && Number(summary.total) > 0) {
+            governanceSlo = summary;
+          }
+        } catch (e) {
+          logger.warn('[UserCockpit] Governance SLO query failed (non-fatal):', e.message);
         }
       }
 
@@ -2039,6 +2056,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ownershipTrendline,
       discoverySignals,
       outboundStats,
+      governanceSlo,
       outcomeScores,
       agentQueue,
       agentLedger,

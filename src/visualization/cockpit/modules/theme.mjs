@@ -113,7 +113,15 @@ export function getThemeCode() {
   window.toggleOverflowMenu = function() {
     const menu = document.getElementById('overflow-menu');
     if (!menu) return;
-    const show = menu.style.display === 'none';
+    const isHiddenByClass = menu.classList.contains('is-hidden');
+    const isHiddenByStyle = (menu.style.display || '').toLowerCase() === 'none';
+    const isHiddenByComputed =
+      !isHiddenByStyle && typeof window.getComputedStyle === 'function'
+        ? window.getComputedStyle(menu).display === 'none'
+        : false;
+    const show = isHiddenByClass || isHiddenByStyle || isHiddenByComputed;
+
+    menu.classList.toggle('is-hidden', !show);
     menu.style.display = show ? 'block' : 'none';
     if (show && window.trackCockpitNav) {
       window.trackCockpitNav('overflow-menu', 'opened', 'overflow');
@@ -123,6 +131,7 @@ export function getThemeCode() {
       setTimeout(() => {
         document.addEventListener('click', function closeOverflow(e) {
           if (!e.target.closest('.topbar-overflow')) {
+            menu.classList.add('is-hidden');
             menu.style.display = 'none';
             document.removeEventListener('click', closeOverflow);
           }

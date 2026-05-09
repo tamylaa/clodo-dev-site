@@ -114,6 +114,7 @@ export function createAnalyticsData(raw = {}) {
     linkProspects: r.linkProspects ?? null,
     ownershipTrendline: r.ownershipTrendline ?? null,
     outboundStats: r.outboundStats ?? null,
+    governanceSlo: r.governanceSlo ?? null,
     shareMetadata: r.shareMetadata ?? null,
 
     // AEO / ownership overlays

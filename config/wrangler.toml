@@ -92,12 +92,17 @@ service = "ai-engine"
 binding = "MARKETING"
 service = "visibility-marketing"
 
+[[services]]
+binding = "GOVERNANCE"
+service = "visibility-governance"
+
 # Environment variables (set in Cloudflare dashboard)
 [vars]
 ANALYTICS_RETENTION_DAYS = "90"
 CACHE_TTL_SECONDS = "3600"
 EXTRACTION_TIMEOUT = "30000"
 AI_ANALYSIS_ENABLED = "true"
+GOVERNANCE_URL = ""
 NOTIFICATION_FREQUENCY = "daily"
 NOTIFY_EMAIL = "true"
 WEBMASTER_EMAIL = "product@clodo.dev"

@@ -83,6 +83,8 @@ export function buildPulseView(d) {
     sessionState = null,
     // Outbound pipeline stats
     outboundStats = null,
+    // Governance decision SLO summary
+    governanceSlo = null,
     // Ownership trendline rollups (geo/aeo/aio)
     ownershipTrendline = null,
     // AEO readiness scorecard
@@ -503,6 +505,8 @@ export function buildPulseView(d) {
     ${_buildOwnershipTrendlineSummary(ownershipTrendline)}
 
     ${_buildAeoReadinessSummary(aeoReadiness, discoverySignals, mentionCitationTelemetry)}
+
+    ${_buildGovernanceSloSummary(governanceSlo)}
 
     ${_buildOutboundSummary(outboundStats)}
 
@@ -955,6 +959,49 @@ function _buildOutboundSummary(outboundStats) {
   return `<details class="pulse-detail-card">
     <summary class="pdc-summary"><span class="pdc-icon">📤</span><div class="pdc-info"><span class="pdc-title">Outbound Pipeline</span><span class="pdc-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="pdc-chevron">▸</span></summary>
     <div class="pdc-body"><div class="ob-funnel">${bars}</div></div>
+  </details>`;
+}
+
+function _buildGovernanceSloSummary(governanceSlo) {
+  const total = Number(governanceSlo?.total || 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    return '';
+  }
+
+  const passed = Number(governanceSlo?.passed || 0);
+  const observed = Number(governanceSlo?.observed_violation || 0);
+  const blocked = Number(governanceSlo?.blocked || 0);
+  const bypassed = Number(governanceSlo?.bypassed || 0);
+  const enforced = passed + blocked;
+  const enforcementRate = Math.round((enforced / total) * 100);
+  const blockRate = Math.round((blocked / total) * 100);
+
+  const rows = [
+    { label: 'Passed', count: passed },
+    { label: 'Observed Violation', count: observed },
+    { label: 'Blocked', count: blocked },
+    { label: 'Bypassed', count: bypassed },
+  ]
+    .filter((row) => row.count > 0)
+    .map((row) => {
+      const pct = Math.round((row.count / total) * 100);
+      return `<div class="ob-stage"><span class="ob-label">${row.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${row.count}</span></div>`;
+    })
+    .join('');
+
+  const sources = Object.entries(governanceSlo?.sources || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([source, count]) => `${source}: ${count}`)
+    .join(' · ');
+
+  return `<details class="pulse-detail-card">
+    <summary class="pdc-summary"><span class="pdc-icon">🛡️</span><div class="pdc-info"><span class="pdc-title">Governance SLO</span><span class="pdc-hook">${enforcementRate}% enforced · ${blockRate}% blocked · ${total} decisions</span></div><span class="pdc-chevron">▸</span></summary>
+    <div class="pdc-body">
+      <div class="ob-funnel">${rows}</div>
+      ${sources ? `<p class="section-desc">Top sources: ${esc(sources)}</p>` : ''}
+      <p class="section-desc">Coverage reflects decisions observed in the last 30 days.</p>
+    </div>
   </details>`;
 }
 

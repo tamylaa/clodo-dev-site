@@ -505,9 +505,9 @@ function _buildPolicySection(policy) {
 
 // ── Client-side JavaScript ───────────────────────────────────────────────
 
-function _buildAgentScript() {
+function _buildAgentScript(nonceAttr = '') {
   return `
-  <script>
+  <script${nonceAttr}>
   (function() {
     function _agentFetch(path, method, body) {
       var opts = { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' };
@@ -1200,6 +1200,8 @@ export function buildAgentView(d) {
   const impact = d.agentCumulativeImpact || null;
   const policy = d.automationPolicy || null;
   const meta = d.meta || null;
+  const cspNonce = d?.cspNonce || null;
+  const nonceAttr = cspNonce ? ` nonce="${esc(cspNonce)}"` : '';
 
   const pending = queue.filter((i) => i.status === 'pending_approval');
   const inFlight = queue.filter((i) =>
@@ -1217,7 +1219,7 @@ export function buildAgentView(d) {
       ${_buildAgentStyles()}
 
       ${notificationCount > 0
-      ? `<script>
+      ? `<script${nonceAttr}>
       (function() {
         var dot = document.getElementById('agent-notification-dot-footer');
         if (dot) { dot.style.display = 'inline-block'; dot.textContent = '${notificationCount}'; }
@@ -1292,6 +1294,6 @@ export function buildAgentView(d) {
 
       </div>
 
-      ${_buildAgentScript()}
+      ${_buildAgentScript(nonceAttr)}
     </main>`;
 }
