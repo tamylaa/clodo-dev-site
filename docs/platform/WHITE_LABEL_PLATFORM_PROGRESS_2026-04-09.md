@@ -5,8 +5,8 @@
 This document captures the current progress of the **white-label / domain-control / multi-tenancy hardening** workstream for future reference.
 
 It should be read alongside:
-- `docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md`
-- `docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md`
+- `docs/platform/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md`
+- `docs/platform/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md`
 
 ---
 
@@ -201,8 +201,8 @@ This should be treated as the last confirmed milestone for that implementation p
 
 ## Reference documents
 
-- `docs/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md` — explains why custom-hostname/SSL/email automation is inherently a control-plane problem
-- `docs/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md` — assesses the repo against the 5 multi-tenancy prompts and gives a concrete TODO list
+- `docs/platform/DOMAIN_CONTROL_AUTOMATION_EXPLAINER.md` — explains why custom-hostname/SSL/email automation is inherently a control-plane problem
+- `docs/platform/MULTI_TENANCY_ISOLATION_RESEARCH_TODO.md` — assesses the repo against the 5 multi-tenancy prompts and gives a concrete TODO list
 
 ---
 

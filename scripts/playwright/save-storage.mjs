@@ -40,6 +40,7 @@ function getCliFlagValue(flagName) {
 const EMAIL = process.env.EMAIL || getCliFlagValue('email') || process.argv[2];
 const STORAGE = process.env.STORAGE || 'tests/e2e/storageState.json';
 const BASE_URL = process.env.BASE_URL || 'https://visibility.clodo.dev';
+const AUTH_VALIDATE_PATH = process.env.AUTH_VALIDATE_PATH || '/my/settings';
 const VALIDATE_AUTH = process.env.VALIDATE_AUTH !== '0';
 
 if (!EMAIL) {
@@ -53,22 +54,26 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(EMAIL)) {
   process.exit(2);
 }
 
-async function validateAuthenticatedMy(baseUrl, sessionId) {
-  const url = `${baseUrl.replace(/\/$/, '')}/my?auth_check=${Date.now()}`;
+async function validateAuthenticatedSession(baseUrl, sessionId) {
+  const url = `${baseUrl.replace(/\/$/, '')}${AUTH_VALIDATE_PATH}?auth_check=${Date.now()}`;
   const response = await fetch(url, {
     headers: { Cookie: `__session=${sessionId}` },
   });
   const html = await response.text();
 
-  const hasAuthContextTrue = /"authContext"\s*:\s*\{\s*"isAuthenticated"\s*:\s*true/.test(html);
-  const hasConnectGate = html.includes('Connect Google Account');
+  const hasSettingsTitle = /<title>\s*Settings\b/i.test(html);
+  const hasSettingsSurface =
+    html.includes('id="outbound-card"') ||
+    html.includes('/my/outbound/summary') ||
+    html.includes('tenantSiteId');
 
   if (!response.ok) {
-    throw new Error(`Auth validation failed: GET /my returned ${response.status}`);
+    throw new Error(`Auth validation failed: GET ${AUTH_VALIDATE_PATH} returned ${response.status}`);
   }
-  if (!hasAuthContextTrue || hasConnectGate) {
+  if (!hasSettingsTitle && !hasSettingsSurface) {
     throw new Error(
-      `Auth validation failed: authenticated cockpit markers missing (authContext=${hasAuthContextTrue}, connectGate=${hasConnectGate})`
+      `Auth validation failed: authenticated settings markers missing ` +
+      `(title=${hasSettingsTitle}, surface=${hasSettingsSurface}, path=${AUTH_VALIDATE_PATH})`
     );
   }
 }
@@ -115,9 +120,9 @@ try {
   console.log('Wrote storage state to', STORAGE);
 
   if (VALIDATE_AUTH) {
-    console.log('Validating authenticated /my rendering...');
-    await validateAuthenticatedMy(BASE_URL, sessionId);
-    console.log('✓ Auth validation passed (/my rendered authenticated cockpit)');
+    console.log(`Validating authenticated ${AUTH_VALIDATE_PATH} rendering...`);
+    await validateAuthenticatedSession(BASE_URL, sessionId);
+    console.log(`✓ Auth validation passed (${AUTH_VALIDATE_PATH} rendered authenticated settings)`);
   }
 } catch (err) {
   console.error('Failed to create test session:', err.message);

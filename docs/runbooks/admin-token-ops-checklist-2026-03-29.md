@@ -20,7 +20,7 @@ Purpose: provide a comprehensive, executable checklist for admin token diagnosti
 - Script: scripts/check-admin-token-status.mjs
 - NPM command: package.json -> `check:admin-token`
 - Ops guide update: SECRETS_OPERATIONS.md (admin token troubleshooting section)
-- Access model clarification: docs/ADMIN_ACCESS_CONTROL.md
+- Access model clarification: docs/auth/ADMIN_ACCESS_CONTROL.md
 
 ## Validation Evidence
 

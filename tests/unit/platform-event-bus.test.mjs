@@ -139,6 +139,28 @@ describe('emitPlatformEvent', () => {
     expect(body.data).toBeDefined();
   });
 
+  it('forwards governance decision id and token to MARKETING', async () => {
+    const mockMarketing = {
+      fetch: vi.fn(async () => new Response('ok', { status: 200 })),
+    };
+    const env = createEnv({ MARKETING: mockMarketing });
+
+    await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      {
+        authorityContract: { decisionId: 'dec-forward-1' },
+        authorityDecision: { signedDecisionToken: 'token-abc' },
+      },
+      { tenantId: 'tenant-a', node: 'visibility-analytics' }
+    );
+
+    const req = mockMarketing.fetch.mock.calls[0][0];
+    const body = await req.json();
+    expect(body.data._authorityDecisionId).toBe('dec-forward-1');
+    expect(body.data._authorityDecisionToken).toBe('token-abc');
+  });
+
   it('handles MARKETING binding failure gracefully', async () => {
     const mockMarketing = {
       fetch: vi.fn(async () => { throw new Error('Service down'); }),
@@ -222,6 +244,55 @@ describe('emitPlatformEvent', () => {
     const putCalls = env.KV_ANALYTICS.put.mock.calls.map(c => c[0]);
     expect(putCalls.some(k => k.startsWith('identity:shop:'))).toBe(true);
     expect(putCalls.some(k => k.startsWith('identity:email:'))).toBe(true);
+  });
+
+  it('records decision provenance and authority hash in event journal metadata', async () => {
+    const env = createEnv();
+    await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      {
+        authorityContract: {
+          decisionId: 'dec-provenance-1',
+        },
+      },
+      { node: 'visibility-analytics', tenantId: 'tenant-a' }
+    );
+
+    const journal = await getEventJournal(env, { tenantId: 'tenant-a' });
+    expect(journal.events.length).toBe(1);
+    expect(journal.events[0].decisionId).toBe('dec-provenance-1');
+    expect(journal.events[0].authorityHash).toBeTruthy();
+    expect(journal.events[0].actionType).toBe('outbound.prospect_enriched');
+  });
+
+  it('suppresses duplicate emits by tenant + decisionId + actionType', async () => {
+    const env = createEnv();
+
+    const identity = { node: 'visibility-analytics', tenantId: 'tenant-a' };
+    const payload = {
+      authorityContract: { decisionId: 'dec-dup-1' },
+      actionType: 'outbound_emit',
+    };
+
+    const first = await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      payload,
+      identity
+    );
+    const second = await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      payload,
+      identity
+    );
+
+    expect(first.persisted).toBe(true);
+    expect(second.duplicateSuppressed).toBe(true);
+
+    const journal = await getEventJournal(env, { tenantId: 'tenant-a' });
+    expect(journal.events.length).toBe(1);
   });
 });
 
@@ -390,6 +461,31 @@ describe('getEventJournal', () => {
     const filtered = await getEventJournal(env, { source: 'shopify-app' });
     expect(filtered.events.length).toBe(1);
     expect(filtered.events[0].source).toBe('shopify-app');
+  });
+
+  it('supports decisionId filtering', async () => {
+    const env = createEnv();
+
+    await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      { authorityContract: { decisionId: 'dec-a' } },
+      { tenantId: 'tenant-a' }
+    );
+    await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_PROSPECT_ENRICHED,
+      { authorityContract: { decisionId: 'dec-b' } },
+      { tenantId: 'tenant-a' }
+    );
+
+    const filtered = await getEventJournal(env, {
+      tenantId: 'tenant-a',
+      decisionId: 'dec-b',
+    });
+
+    expect(filtered.events.length).toBe(1);
+    expect(filtered.events[0].decisionId).toBe('dec-b');
   });
 
   it('returns empty for no events', async () => {

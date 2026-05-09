@@ -428,6 +428,41 @@ describe('Pulse view integration with new data fields', () => {
     expect(html).not.toContain('Trendline not available yet')
     expect(html).not.toContain('Daily ownership rollups are still warming up')
   })
+
+  it('renders governance SLO summary card when decision totals exist', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      governanceSlo: {
+        total: 100,
+        passed: 72,
+        observed_violation: 18,
+        blocked: 8,
+        bypassed: 2,
+        sources: {
+          discovery_sweep: 60,
+          enrichment_emit: 25,
+          tracking_forward: 15,
+        },
+      },
+    })
+
+    expect(html).toContain('Governance SLO')
+    expect(html).toContain('80% enforced')
+    expect(html).toContain('8% blocked')
+    expect(html).toContain('100 decisions')
+    expect(html).toContain('Observed Violation')
+    expect(html).toContain('Top sources: discovery_sweep: 60')
+  })
+
+  it('hides governance SLO card when no decisions exist', () => {
+    const html = buildPulseView({
+      ...makePulseData(),
+      governanceSlo: { total: 0, passed: 0, observed_violation: 0, blocked: 0, bypassed: 0, sources: {} },
+    })
+
+    expect(html).not.toContain('Governance SLO')
+    expect(html).not.toContain('Coverage reflects decisions observed in the last 30 days.')
+  })
 })
 
 // ═══════════════════════════════════════════════════════════════
