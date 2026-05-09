@@ -59,6 +59,8 @@ vtest-run-2.txt
 deploy-output*.txt
 e2e-output*.txt
 smoke-*.txt
+_vr-settings*.txt
+_deploy-config-wrangler.txt
 untracked-files-current.txt
 .testlog_analytics.txt
 uiux-filtered-list.txt
