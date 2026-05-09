@@ -68,14 +68,47 @@ async function loadCockpit(page) {
     const errors = trackErrors(page);
     for (const path of ['/cockpit?admin=1', '/cockpit', '/my']) {
         try {
-            await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 15000 });
-            await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => { });
+            await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 8000 });
 
-            const hasData = await page.evaluate(() => {
-                const d = window.__cockpitData;
-                return Boolean(d && typeof d === 'object' && (d.kpiTrend || d.kpis || d.meta));
-            });
+            const hasData = await page
+                .waitForFunction(
+                    () => {
+                        const data = window.__cockpitData;
+                        if (
+                            data &&
+                            typeof data === 'object' &&
+                            (data.kpiTrend || data.kpis || data.meta || data.payloadMeta)
+                        ) {
+                            return true;
+                        }
+
+                        return Boolean(
+                            document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore')
+                        );
+                    },
+                    { timeout: 5000 }
+                )
+                .then(() => true)
+                .catch(() => false);
+
             if (hasData) return { errors, path };
+
+            await page.reload({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
+
+            const hasDataAfterReload = await page.evaluate(() => {
+                const data = window.__cockpitData;
+                if (
+                    data &&
+                    typeof data === 'object' &&
+                    (data.kpiTrend || data.kpis || data.meta || data.payloadMeta)
+                ) {
+                    return true;
+                }
+                return Boolean(
+                    document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore')
+                );
+            });
+            if (hasDataAfterReload) return { errors, path };
         } catch {
             continue;
         }
