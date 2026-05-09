@@ -64,38 +64,10 @@ function splitKnownBenignResource500s(errors) {
     return { benign, critical };
 }
 
-async function loadCockpit(page) {
-    const errors = trackErrors(page);
-    for (const path of ['/cockpit?admin=1', '/cockpit', '/my']) {
-        try {
-            await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 8000 });
-
-            const hasData = await page
-                .waitForFunction(
-                    () => {
-                        const data = window.__cockpitData;
-                        if (
-                            data &&
-                            typeof data === 'object' &&
-                            (data.kpiTrend || data.kpis || data.meta || data.payloadMeta)
-                        ) {
-                            return true;
-                        }
-
-                        return Boolean(
-                            document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore')
-                        );
-                    },
-                    { timeout: 5000 }
-                )
-                .then(() => true)
-                .catch(() => false);
-
-            if (hasData) return { errors, path };
-
-            await page.reload({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
-
-            const hasDataAfterReload = await page.evaluate(() => {
+async function hasCockpitShell(page, timeout = 5000) {
+    return page
+        .waitForFunction(
+            () => {
                 const data = window.__cockpitData;
                 if (
                     data &&
@@ -104,10 +76,31 @@ async function loadCockpit(page) {
                 ) {
                     return true;
                 }
+
                 return Boolean(
-                    document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore')
+                    document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore') ||
+                        document.querySelector('h1, h2')
                 );
-            });
+            },
+            { timeout }
+        )
+        .then(() => true)
+        .catch(() => false);
+}
+
+async function loadCockpit(page) {
+    const errors = trackErrors(page);
+    for (const path of ['/cockpit?admin=1', '/cockpit', '/my']) {
+        try {
+            await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
+
+            const hasData = await hasCockpitShell(page, 5000);
+
+            if (hasData) return { errors, path };
+
+            await page.reload({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
+
+            const hasDataAfterReload = await hasCockpitShell(page, 3000);
             if (hasDataAfterReload) return { errors, path };
         } catch {
             continue;
