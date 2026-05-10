@@ -65,7 +65,7 @@ test.describe('Outbound workspace v2', () => {
 
     test('cadence chips - button structure and visibility', async ({ page }) => {
         const cadenceChipsGroup = page.locator('.cadence-chips__group');
-        
+
         if (await cadenceChipsGroup.isVisible()) {
             // Verify all cadence chip buttons exist (10, 25, 50, 100)
             const chips = page.locator('.cadence-chip');
@@ -91,7 +91,7 @@ test.describe('Outbound workspace v2', () => {
 
     test('pool preview - renders matching prospects and capacity metrics', async ({ page }) => {
         const poolPreview = page.locator('.pool-preview');
-        
+
         // Pool preview should be visible if there's data
         if (await poolPreview.isVisible()) {
             // Verify header exists
@@ -119,7 +119,7 @@ test.describe('Outbound workspace v2', () => {
 
     test('funnel gradient - visualizes prospect journey stages', async ({ page }) => {
         const funnelGradient = page.locator('.funnel-gradient');
-        
+
         if (await funnelGradient.isVisible()) {
             // Verify heading
             await expect(funnelGradient.locator('.funnel-gradient__title')).toContainText('journey');
@@ -145,7 +145,7 @@ test.describe('Outbound workspace v2', () => {
 
     test('active state display - shows progress and timing when active', async ({ page }) => {
         const activeState = page.locator('.active-state');
-        
+
         if (await activeState.isVisible()) {
             // Verify header with status pill
             await expect(activeState.locator('.status-pill')).toBeVisible();
@@ -193,7 +193,7 @@ test.describe('Outbound workspace v2', () => {
 
     test('approval toggle - structure and attributes', async ({ page }) => {
         const approvalToggle = page.locator('#outbound-approval-toggle');
-        
+
         if (await approvalToggle.count() > 0) {
             // Verify it's a checkbox
             await expect(approvalToggle).toHaveAttribute('type', 'checkbox');
@@ -216,14 +216,14 @@ test.describe('Outbound workspace v2', () => {
 
     test('next steps footer - quick links to queue and results', async ({ page }) => {
         const nextSteps = page.locator('.next-steps');
-        
+
         if (await nextSteps.isVisible()) {
             // Verify heading
             await expect(nextSteps.locator('.next-steps__title')).toContainText(/next/i);
 
             // Verify links section
             const links = nextSteps.locator('.step-link');
-            
+
             // Should have at least 1 link (pending queue)
             await expect(links).toHaveCount(2); // pending queue and results
 
