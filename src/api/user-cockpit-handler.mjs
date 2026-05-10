@@ -1645,33 +1645,34 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         /* non-critical */
       }
 
-      // Load outbound pipeline stats from D1 (prospect funnel counts)
+      // Load outbound pipeline stats from D1 using shared summary query.
       if (env.DB) {
         try {
-          const row = await env.DB.prepare(
-            `SELECT
-              COUNT(*) AS total,
-              SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS discovered,
-              SUM(CASE WHEN status = 'enriched' THEN 1 ELSE 0 END) AS enriched,
-              SUM(CASE WHEN status = 'qualified' THEN 1 ELSE 0 END) AS qualified,
-              SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
-              SUM(CASE WHEN status = 'engaged' THEN 1 ELSE 0 END) AS engaged,
-              SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) AS converted
-            FROM lead_sources`
-          ).first();
-          if (row && row.total > 0) {
-            outboundStats = {
-              total: row.total,
-              funnel: {
-                discovered: row.discovered || 0,
-                enriched: row.enriched || 0,
-                qualified: row.qualified || 0,
-                sent: row.sent || 0,
-                engaged: row.engaged || 0,
-                converted: row.converted || 0,
-              },
-            };
-          }
+          const { getOutboundSummary } = await import('../outbound/outbound-funnel-query.mjs');
+          const outboundSiteId = analyticsTenant?.siteId || siteDomain || userEmail || 'default';
+          const summary = await getOutboundSummary(env.DB, outboundSiteId);
+          const discovered = Number(summary?.discovered || 0);
+          const qualified = Number(summary?.qualified || 0);
+          const sent = Number(summary?.sent || 0);
+          const engaged = Number(summary?.engaged || 0);
+          const converted = Number(summary?.converted || 0);
+          const total = discovered + sent + engaged + converted;
+
+          outboundStats = {
+            status: summary?.status || 'inactive',
+            discovery_mode: summary?.discovery_mode || 'default',
+            require_approval: Number(summary?.require_approval || 0),
+            pending_approvals: Number(summary?.pending_approvals || 0),
+            pool_qualified: Number(summary?.pool_qualified || 0),
+            total,
+            funnel: {
+              discovered,
+              qualified,
+              sent,
+              engaged,
+              converted,
+            },
+          };
         } catch (e) {
           logger.warn('[UserCockpit] Outbound stats query failed (non-fatal):', e.message);
         }

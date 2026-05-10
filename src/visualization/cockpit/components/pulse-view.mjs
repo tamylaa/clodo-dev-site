@@ -938,13 +938,20 @@ function _finiteNumber(value) {
 }
 
 function _buildOutboundSummary(outboundStats) {
-  if (!outboundStats?.total) {
+  if (!outboundStats) {
     return '';
   }
+  const status = String(outboundStats.status || 'inactive').toLowerCase();
+  const approvalOn = Number(outboundStats.require_approval || 0) === 1;
+  const pendingApprovals = Number(outboundStats.pending_approvals || 0);
+  const poolQualified = Number(outboundStats.pool_qualified || 0);
+  const statusLabel =
+    status === 'active' ? 'Active' : status === 'paused' ? 'Paused' : 'Not active';
+  const statusClass =
+    status === 'active' ? 'positive' : status === 'paused' ? 'warning' : 'neutral';
   const f = outboundStats.funnel || {};
   const stages = [
     { label: 'Discovered', count: f.discovered || 0 },
-    { label: 'Enriched', count: f.enriched || 0 },
     { label: 'Qualified', count: f.qualified || 0 },
     { label: 'Sent', count: f.sent || 0 },
     { label: 'Engaged', count: f.engaged || 0 },
@@ -956,9 +963,29 @@ function _buildOutboundSummary(outboundStats) {
       return `<div class="ob-stage"><span class="ob-label">${s.label}</span><div class="ob-bar-track"><div class="ob-bar-fill" style="width:${pct}%"></div></div><span class="ob-count">${s.count}</span></div>`;
     })
     .join('');
+
+  const actionButton =
+    status === 'active'
+      ? '<button class="btn-secondary" data-action="callFn" data-fn="outboundPause">Pause</button>'
+      : '<button class="btn-primary" data-action="callFn" data-fn="outboundActivate">Activate</button>';
+
   return `<details class="pulse-detail-card">
     <summary class="pdc-summary"><span class="pdc-icon">📤</span><div class="pdc-info"><span class="pdc-title">Outbound Pipeline</span><span class="pdc-hook">${outboundStats.total} prospects · ${f.converted || 0} converted</span></div><span class="pdc-chevron">▸</span></summary>
-    <div class="pdc-body"><div class="ob-funnel">${bars}</div></div>
+    <div class="pdc-body">
+      <div class="outbound-control-row">
+        <span class="outbound-status-pill outbound-status-${statusClass}">${statusLabel}</span>
+        <span class="outbound-meta-text">Pool qualified: ${poolQualified} · Pending approvals: ${pendingApprovals}</span>
+      </div>
+      <div class="outbound-control-row outbound-control-row-actions">
+        ${actionButton}
+        <button class="btn-secondary" data-action="callFn" data-fn="openOutboundPending">Pending queue</button>
+      </div>
+      <label class="outbound-approval-toggle-wrap">
+        <input type="checkbox" ${approvalOn ? 'checked' : ''} data-change-action="callFnWithEl" data-fn="outboundSetApprovalFromToggle">
+        <span>Require approval before send</span>
+      </label>
+      <div class="ob-funnel">${bars}</div>
+    </div>
   </details>`;
 }
 

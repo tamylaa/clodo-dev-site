@@ -100,6 +100,58 @@ export function getActionsModule() {
     return '/s/' + encodeURIComponent(D.authContext.shareToken) + '/actions/' + encodeURIComponent(actionId) + '/done';
   }
 
+  // ── Outbound controls (Pulse inline) ─────────────────────────
+  window.outboundActivate = async function() {
+    try {
+      var res = await fetch('/my/outbound/activate', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ discovery_mode: 'default' })
+      });
+      if (!res.ok) throw new Error('activate_failed');
+      window.showToast('Outbound activated', 'success');
+      window.location.reload();
+    } catch (e) {
+      window.showToast('Could not activate outbound', 'error');
+    }
+  };
+
+  window.outboundPause = async function() {
+    try {
+      var res = await fetch('/my/outbound/pause', {
+        method: 'POST',
+        credentials: 'same-origin'
+      });
+      if (!res.ok) throw new Error('pause_failed');
+      window.showToast('Outbound paused', 'info');
+      window.location.reload();
+    } catch (e) {
+      window.showToast('Could not pause outbound', 'error');
+    }
+  };
+
+  window.openOutboundPending = function() {
+    window.location.href = '/my/outbound/pending';
+  };
+
+  window.outboundSetApprovalFromToggle = async function(el) {
+    try {
+      var enabled = Boolean(el && el.checked);
+      var res = await fetch('/my/outbound/settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ require_approval: enabled })
+      });
+      if (!res.ok) throw new Error('approval_failed');
+      window.showToast(enabled ? 'Approval enabled' : 'Approval disabled', 'success');
+    } catch (e) {
+      window.showToast('Could not update approval setting', 'error');
+      window.location.reload();
+    }
+  };
+
   var contentRewrites = D.contentRewrites || {};
   var rewritesByUrl = {};
   (function buildRewriteIndex() {

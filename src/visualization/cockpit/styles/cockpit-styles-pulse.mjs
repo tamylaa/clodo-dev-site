@@ -1431,6 +1431,94 @@ export function getPulseCSS() {
   color: var(--text-secondary);
 }
 
+.outbound-control-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-sm);
+}
+
+.outbound-control-row-actions {
+  margin-bottom: var(--space-xs);
+}
+
+.outbound-control-row-actions .btn-primary,
+.outbound-control-row-actions .btn-secondary {
+  white-space: normal;
+}
+
+.outbound-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  padding: 0.2rem 0.55rem;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.outbound-status-positive {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+.outbound-status-warning {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+.outbound-status-neutral {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+.outbound-meta-text {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.outbound-inline-link {
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.outbound-inline-link:hover {
+  text-decoration: underline;
+}
+
+.outbound-approval-toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-sm);
+}
+
+@media (max-width: 640px) {
+  .outbound-control-row-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .outbound-control-row-actions .btn-primary,
+  .outbound-control-row-actions .btn-secondary {
+    width: 100%;
+  }
+
+  .outbound-meta-text {
+    width: 100%;
+  }
+}
+
 /* ═════════════════════════════════════════════════════════════ */
 /* NARRATIVE STACK (Phase D1) — diagnosis + lede + health + streak */
 /* ═════════════════════════════════════════════════════════════ */
