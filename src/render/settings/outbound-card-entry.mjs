@@ -59,6 +59,7 @@ function _funnelStep(label, count, pct, color) {
 
 function _renderInactiveCard(summary, workerUrl, siteParam) {
     const { discovered = 0, qualified = 0, sent = 0, engaged = 0 } = summary;
+  const workspaceHref = `${escapeHtml(workerUrl)}/my/outbound${siteParam ? `?site=${encodeURIComponent(siteParam)}` : ''}`;
     return `
   <div class="settings-section" id="outbound-card" style="border:1px solid var(--border);border-radius:12px;padding:1.5rem;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem;">
@@ -84,6 +85,11 @@ function _renderInactiveCard(summary, workerUrl, siteParam) {
     </div>
 
     <div style="text-align:right;">
+      <a
+        href="${workspaceHref}"
+        style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.82rem;font-weight:600;color:#1d4ed8;text-decoration:none;margin-right:0.85rem;">
+        Open Outbound Workspace
+      </a>
       <button
         class="btn btn-primary"
         id="outbound-activate-btn"
@@ -102,6 +108,7 @@ function _renderActiveCard(summary, workerUrl, siteParam) {
         require_approval = 0, pending_approvals = 0 } = summary;
     const isPaused = status === 'paused';
     const approvalOn = require_approval === 1;
+  const workspaceHref = `${escapeHtml(workerUrl)}/my/outbound${siteParam ? `?site=${encodeURIComponent(siteParam)}` : ''}`;
 
     const primaryBtn = isPaused
         ? `<button class="btn btn-primary" onclick="activateOutbound('${escapeHtml(workerUrl)}','${escapeHtml(siteParam)}')" style="font-size:0.85rem;padding:0.45rem 1.2rem;">Resume</button>`
@@ -151,7 +158,12 @@ function _renderActiveCard(summary, workerUrl, siteParam) {
 
     ${approvalToggle}
 
-    <div style="display:flex;justify-content:flex-end;margin-top:1.25rem;">
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:0.85rem;margin-top:1.25rem;">
+      <a
+        href="${workspaceHref}"
+        style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.82rem;font-weight:600;color:#1d4ed8;text-decoration:none;">
+        Open Outbound Workspace
+      </a>
       ${primaryBtn}
     </div>
   </div>`;
