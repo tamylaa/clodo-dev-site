@@ -87,7 +87,7 @@ const REQUIRED_ANCHORS = [
  * Returns the raw HTML string for text-level assertions.
  */
 async function loadSettingsPage(page) {
-    await page.goto('/my/settings', { waitUntil: 'networkidle', timeout: 30_000 });
+    await page.goto('/my/settings', { waitUntil: 'domcontentloaded', timeout: 30_000 });
     // Guard: must be the real settings page, not a redirect to login
     const url = page.url();
     if (url.includes('/login') || url.includes('/auth')) {
@@ -96,6 +96,7 @@ async function loadSettingsPage(page) {
             `Run: npm run test:e2e:refresh-session\nRedirected to: ${url}`
         );
     }
+    await expect(page.locator('nav.settings-quick-nav')).toBeVisible({ timeout: 15_000 });
     // Let any client-side hydration scripts settle
     await page.waitForTimeout(600);
     return page.content();
