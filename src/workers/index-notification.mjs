@@ -45,6 +45,7 @@ import { handleCockpitCSS, handleCockpitJS } from '../assets/cockpit-assets.mjs'
 import { handleUserSettings, handleSaveUserSettings } from '../api/user-settings-handler.mjs';
 import {
   handleGetOutboundSummary,
+  handleGetOutboundPage,
   handleActivateOutbound,
   handlePauseOutbound,
   handleOutboundSettings,
@@ -921,6 +922,9 @@ app.post('/my/settings', async (c) => {
 });
 
 // Outbound prospecting
+app.get('/my/outbound', async (c) => {
+  return handleGetOutboundPage(c.req.raw, c.env, c.get('tenant'));
+});
 app.get('/my/outbound/summary', async (c) => {
   return handleGetOutboundSummary(c.req.raw, c.env, c.get('tenant'));
 });

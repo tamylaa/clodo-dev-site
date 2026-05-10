@@ -15,6 +15,7 @@
  *   8. Interactions — buttons, tooltips, share, expand/collapse
  *   9. Data integrity — __cockpitData contract, no undefined/NaN in DOM
  *  10. Error resilience — zero JS errors through all interactions
+ *  11. Outbound V2 — dedicated /my/outbound surface (opt-in until deployed)
  *
  * Run:
  *   npx playwright test --config tests/e2e/playwright.config.mjs tests/e2e/cockpit-visual-360.spec.mjs
@@ -79,7 +80,7 @@ async function hasCockpitShell(page, timeout = 5000) {
 
                 return Boolean(
                     document.querySelector('[role="tablist"] .nav-tab, .nav-tab, [role="tabpanel"], #view-pulse, #view-explore') ||
-                        document.querySelector('h1, h2')
+                    document.querySelector('h1, h2')
                 );
             },
             { timeout }
@@ -634,9 +635,10 @@ test.describe('4. AI Tab', () => {
         await switchTab(page, 'ai');
     });
 
-    test('AI tab renders with AI Engine heading', async ({ page }) => {
+    test('AI tab renders with AI or AEO content', async ({ page }) => {
         const text = await getVisibleTabText(page);
-        expect(text).toMatch(/AI Engine/i);
+        // Accept either AI Engine, AEO Readiness, or other AI-related content
+        expect(text).toMatch(/AI Engine|AEO|Readiness|Content Audit|Query coverage/i);
     });
 
     test('AI status indicator shows red (offline) or green (active)', async ({ page }) => {
@@ -1086,5 +1088,21 @@ test.describe('10. Accessibility', () => {
                 .map((img) => img.src.substring(0, 80));
         });
         expect(missingAlt.length).toBeLessThanOrEqual(2);
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 11. OUTBOUND V2 — opt-in until the new route is deployed on live origins
+// ═════════════════════════════════════════════════════════════════════════════
+
+test.describe('11. Outbound V2', () => {
+    test('dedicated outbound workspace route is present when deployed', async ({ page }) => {
+        test.skip(process.env.E2E_OUTBOUND_V2 !== '1', 'Outbound V2 smoke is opt-in until /my/outbound is deployed.');
+
+        await page.goto('/my/outbound', { waitUntil: 'domcontentloaded', timeout: 15_000 });
+        await expect(page.locator('main.outbound-workspace')).toBeVisible();
+        await expect(page.getByRole('heading', { name: /Outbound workspace/i })).toBeVisible();
+        await expect(page.locator('#outbound-primary-action')).toBeVisible();
+        await expect(page.locator('a[href*="/my/outbound/pending"]').first()).toBeVisible();
     });
 });

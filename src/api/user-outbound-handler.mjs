@@ -141,6 +141,41 @@ export async function handlePauseOutbound(request, env, tenant) {
     }
 }
 
+// ── GET /my/outbound ───────────────────────────────────────────────────
+// Render the dedicated V2 outbound workspace page (HTML)
+
+export async function handleGetOutboundPage(request, env, tenant) {
+    try {
+        const sessionUser = await getSessionUser(request, env);
+        if (!sessionUser) {
+            return serveAuthGatePage(request, env, 'Outbound Workspace');
+        }
+
+        const siteId = tenant?.siteId || env.SITE_ID || 'default';
+        if (!env.DB) {
+            return new Response('Database unavailable', { status: 503 });
+        }
+
+        const url = new URL(request.url);
+        const siteParam = url.searchParams.get('site') ?? '';
+        const summary = await getOutboundSummary(env.DB, siteId);
+
+        const { renderOutboundWorkspacePage } = await import('../render/outbound/outbound-workspace-entry.mjs');
+        const workerUrl = new URL(request.url).origin;
+        const html = renderOutboundWorkspacePage({ summary, workerUrl, siteParam });
+
+        return new Response(html, {
+            headers: {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'private, no-cache',
+            },
+        });
+    } catch (err) {
+        logger.error('[UserOutbound] outbound page error:', err);
+        return new Response('Internal error', { status: 500 });
+    }
+}
+
 // ── POST /my/outbound/settings ─────────────────────────────────────────
 // Body: { require_approval: boolean }
 
