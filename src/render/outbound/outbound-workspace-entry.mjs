@@ -1,11 +1,19 @@
 /**
- * Outbound Workspace — dedicated V2 SSR page for /my/outbound.
+ * Outbound Workspace — V2 Control Surface for /my/outbound
  *
- * This page turns the outbound summary into a single operating surface:
- * - outcome-first hero
- * - visible funnel metrics
- * - status, discovery mode, and approval controls
- * - a direct path to the pending queue
+ * Real control dashboard that lets users:
+ * 1. Choose discovery mode (Platform / Global Pool / Custom)
+ * 2. Preview pool matches (if global pool mode)
+ * 3. Set cadence (10/25/50/100 per day)
+ * 4. See funnel goal gradient (discovered → qualified → sent → engaged)
+ * 5. Activate / Pause / Edit state
+ *
+ * UX Philosophy:
+ * - Low cognitive load: show value anchor before asking for commitment
+ * - Progressive commitment: one opt-in at a time, each feels like an earned unlock
+ * - Goal gradient: partial progress (e.g., "51% of daily batch complete") feels like momentum
+ * - One primary action per section: Activate, Edit, Pause (state transitions only)
+ * - Reversibility: pause is always one click away
  *
  * @module render/outbound/outbound-workspace-entry
  */
@@ -25,22 +33,171 @@ function formatDate(value) {
 }
 
 function statusPill(status) {
-    if (status === 'active') {
-        return '<span class="status-pill status-pill--active">Active</span>';
-    }
-    if (status === 'paused') {
-        return '<span class="status-pill status-pill--paused">Paused</span>';
-    }
+    if (status === 'active') return '<span class="status-pill status-pill--active">● Active</span>';
+    if (status === 'paused') return '<span class="status-pill status-pill--paused">⏸ Paused</span>';
     return '<span class="status-pill status-pill--inactive">Not activated</span>';
 }
 
-function metricCard({ label, value, note, accent = 'blue' }) {
+/**
+ * Discovery mode selector — radio group for Platform / Global Pool / Custom
+ */
+function discoveryModeSelector(currentMode) {
+    const modes = [
+        {
+            id: 'default',
+            label: 'Platform sources',
+            desc: 'We continuously discover from ProductHunt, HN, Reddit, and Apollo.',
+        },
+        {
+            id: 'global_pool',
+            label: 'Global intelligence pool',
+            desc: 'Tap into our shared cross-tenant discovery stream. Filter it to your niche.',
+        },
+        {
+            id: 'custom',
+            label: 'Your own data',
+            desc: 'Upload a CSV or connect an API feed. Full schema ownership. (Advanced)',
+        },
+    ];
+
     return `
-      <article class="metric-card metric-card--${accent}">
-        <div class="metric-label">${escapeHtml(label)}</div>
-        <div class="metric-value">${escapeHtml(String(value))}</div>
-        <div class="metric-note">${escapeHtml(note)}</div>
-      </article>`;
+      <fieldset class="discovery-mode-selector">
+        <legend class="discovery-mode-selector__title">How should we find your prospects?</legend>
+        ${modes
+            .map(
+                (mode) => `
+          <label class="discovery-mode-option">
+            <input 
+              type="radio" 
+              name="discovery_mode" 
+              value="${escapeHtml(mode.id)}" 
+              ${currentMode === mode.id ? 'checked' : ''}
+              class="discovery-mode-option__radio"
+            />
+            <span class="discovery-mode-option__label">${escapeHtml(mode.label)}</span>
+            <span class="discovery-mode-option__desc">${escapeHtml(mode.desc)}</span>
+          </label>
+        `
+            )
+            .join('')}
+      </fieldset>`;
+}
+
+/**
+ * Cadence chip selector — quick choice of daily pull rates
+ */
+function cadenceChips(currentCadence = 25) {
+    const options = [10, 25, 50, 100];
+    return `
+      <div class="cadence-chips">
+        <span class="cadence-chips__label">Daily cadence:</span>
+        <div class="cadence-chips__group">
+          ${options
+              .map(
+                  (opt) => `
+            <button 
+              type="button" 
+              class="cadence-chip ${currentCadence === opt ? 'cadence-chip--active' : ''}" 
+              data-cadence="${opt}"
+              onclick="document.querySelector('input[name=cadence]').value = ${opt}; this.parentElement.querySelectorAll('.cadence-chip').forEach(b => b.classList.remove('cadence-chip--active')); this.classList.add('cadence-chip--active')"
+            >
+              ${opt}/day
+            </button>
+          `
+              )
+              .join('')}
+        </div>
+      </div>`;
+}
+
+/**
+ * Pool preview snapshot — shows matching prospects, capacity, and projection
+ */
+function poolPreview(summary) {
+    const poolQualified = summary.pool_qualified || 0;
+    const discoveredClaimed = summary.discovered || 0;
+    const cadence = summary.cadence || 25;
+    const remaining = Math.max(0, poolQualified - discoveredClaimed);
+    const daysUntilExhaust = cadence > 0 ? Math.ceil(remaining / cadence) : 0;
+    const nextRefresh = summary.next_refresh_days || 7;
+
+    return `
+      <section class="pool-preview">
+        <h3 class="pool-preview__title">Your pool snapshot</h3>
+        <div class="pool-preview__stats">
+          <div class="pool-stat">
+            <div class="pool-stat__label">Matching records in global pool</div>
+            <div class="pool-stat__value">${escapeHtml(String(poolQualified))}</div>
+          </div>
+          <div class="pool-stat">
+            <div class="pool-stat__label">Already in your pipeline</div>
+            <div class="pool-stat__value">${escapeHtml(String(discoveredClaimed))}</div>
+          </div>
+          <div class="pool-stat">
+            <div class="pool-stat__label">Available to activate</div>
+            <div class="pool-stat__value">${escapeHtml(String(remaining))}</div>
+          </div>
+        </div>
+        <div class="pool-preview__projection">
+          <p>At <strong>${cadence}/day</strong>, your initial batch runs for <strong>${daysUntilExhaust} days</strong>.</p>
+          <p>Pool is refreshed weekly — you'll receive top-ups every <strong>${nextRefresh} days</strong>.</p>
+        </div>
+      </section>`;
+}
+
+/**
+ * Funnel goal gradient — visual bar chart showing progress through stages
+ */
+function funnelGoalGradient(summary) {
+    const discovered = summary.discovered || 0;
+    const qualified = summary.qualified || 0;
+    const sent = summary.sent || 0;
+    const engaged = summary.engaged || 0;
+    const converted = summary.converted || 0;
+
+    // Compute percentages relative to discovered (the widest bucket)
+    const max = Math.max(discovered, 1);
+    const qualPct = Math.round((qualified / max) * 100);
+    const sentPct = Math.round((sent / max) * 100);
+    const engagedPct = Math.round((engaged / max) * 100);
+    const convertedPct = Math.round((converted / max) * 100);
+
+    return `
+      <section class="funnel-gradient">
+        <h3 class="funnel-gradient__title">Your prospect journey</h3>
+        <div class="funnel-gradient__chart">
+          <div class="funnel-stage">
+            <div class="funnel-stage__label">Discovered</div>
+            <div class="funnel-stage__bar" style="width: 100%">
+              <span class="funnel-stage__value">${escapeHtml(String(discovered))}</span>
+            </div>
+          </div>
+          <div class="funnel-stage">
+            <div class="funnel-stage__label">Qualified</div>
+            <div class="funnel-stage__bar" style="width: ${qualPct}%">
+              <span class="funnel-stage__value">${escapeHtml(String(qualified))}</span>
+            </div>
+          </div>
+          <div class="funnel-stage">
+            <div class="funnel-stage__label">Sent</div>
+            <div class="funnel-stage__bar" style="width: ${sentPct}%">
+              <span class="funnel-stage__value">${escapeHtml(String(sent))}</span>
+            </div>
+          </div>
+          <div class="funnel-stage">
+            <div class="funnel-stage__label">Engaged</div>
+            <div class="funnel-stage__bar" style="width: ${engagedPct}%">
+              <span class="funnel-stage__value">${escapeHtml(String(engaged))}</span>
+            </div>
+          </div>
+          <div class="funnel-stage">
+            <div class="funnel-stage__label">Converted</div>
+            <div class="funnel-stage__bar" style="width: ${convertedPct}%">
+              <span class="funnel-stage__value">${escapeHtml(String(converted))}</span>
+            </div>
+          </div>
+        </div>
+      </section>`;
 }
 
 function stageRow(label, value, max, tone) {
@@ -55,6 +212,78 @@ function stageRow(label, value, max, tone) {
       </div>`;
 }
 
+/**
+ * Prompt input for global pool filtering (optional, shows only when mode is global_pool)
+ */
+function poolPromptSection(currentPrompt = '') {
+    return `
+      <section class="pool-prompt-section" style="display: none;">
+        <h3 class="pool-prompt-section__title">Describe your ideal prospect (optional)</h3>
+        <textarea 
+          id="outbound-pool-prompt" 
+          class="pool-prompt-input" 
+          placeholder="e.g., B2B SaaS companies with a blog, fewer than 100 employees"
+          maxlength="500"
+        >${escapeHtml(currentPrompt)}</textarea>
+        <div class="pool-prompt-footer">Leave blank to receive a broad cross-industry sample.</div>
+        <button type="button" class="btn btn--secondary" onclick="previewPoolSnapshot()">Preview →</button>
+      </section>
+      <input type="hidden" name="cadence" value="25" />`;
+}
+
+/**
+ * Active state display — shows current cadence, capacity, pause button
+ */
+function activeStateDisplay(summary) {
+    const cadence = summary.cadence || 25;
+    const discoveredClaimed = summary.discovered || 0;
+    const discoveredMax = summary.pool_qualified || 0;
+    const remaining = Math.max(0, discoveredMax - discoveredClaimed);
+    const pct = discoveredMax > 0 ? Math.round((discoveredClaimed / discoveredMax) * 100) : 0;
+    const daysRemaining = cadence > 0 ? Math.ceil(remaining / cadence) : 0;
+
+    return `
+      <section class="active-state">
+        <div class="active-state__header">
+          ${statusPill(summary.status)}
+          <span class="active-state__cadence">${cadence}/day</span>
+        </div>
+        <div class="active-state__progress">
+          <div class="progress-label">Received this batch: <strong>${discoveredClaimed} / ${discoveredMax}</strong> <span class="progress-pct">${pct}%</span></div>
+          <div class="progress-bar">
+            <div class="progress-bar__fill" style="width: ${pct}%"></div>
+          </div>
+          <div class="progress-note">~${daysRemaining} days remaining</div>
+        </div>
+        <div class="active-state__next">
+          <span class="next-label">Next top-up:</span>
+          <span class="next-value">${summary.next_refresh_days || 7} days (pool refresh)</span>
+        </div>
+      </section>`;
+}
+
+/**
+ * Next steps footer — link to pending queue and results
+ */
+function nextStepsFooter(summary, workerUrl, siteParam) {
+    return `
+      <section class="next-steps">
+        <h3 class="next-steps__title">What's next?</h3>
+        <div class="next-steps__links">
+          <a href="${escapeHtml(workerUrl)}/my/outbound/pending" class="step-link">
+            <span class="step-link__icon">📋</span>
+            <span class="step-link__text">Review pending queue</span>
+            <span class="step-link__note">${summary.pending_count || 0} prospects awaiting action</span>
+          </a>
+          <a href="${escapeHtml(workerUrl)}/my/outbound/results" class="step-link">
+            <span class="step-link__icon">📊</span>
+            <span class="step-link__text">View engagement results</span>
+            <span class="step-link__note">Opens, clicks, and replies</span>
+          </a>
+        </div>
+      </section>`;
+}
+
 function renderPrimaryAction(summary, workerUrl, siteParam) {
     const status = summary.status ?? 'inactive';
     const discoveryMode = summary.discovery_mode ?? 'default';
@@ -67,7 +296,7 @@ function renderPrimaryAction(summary, workerUrl, siteParam) {
         <div class="hero-action-copy">
           <div class="hero-action-copy__label">Discovery mode</div>
           <div class="hero-action-copy__value">${escapeHtml(discoveryMode === 'global_pool' ? 'Global intelligence pool' : 'Platform sources')}</div>
-          <div class="hero-action-copy__note">The V2 page still keeps the default, low-friction path front and center.</div>
+          <div class="hero-action-copy__note">Edit your discovery settings below.</div>
         </div>
         <button id="outbound-primary-action" class="action-btn action-btn--${actionKind}" onclick="${actionHandler}('${escapeHtml(workerUrl)}','${escapeHtml(siteParam)}')">${escapeHtml(actionLabel)}</button>
       </div>`;
@@ -199,13 +428,18 @@ function renderOutboundScript() {
     return `<script>
       async function activateOutbound(workerUrl, siteParam) {
         const button = document.getElementById('outbound-primary-action');
+        const modeRadio = document.querySelector('input[name="discovery_mode"]:checked');
+        const discoveryMode = modeRadio ? modeRadio.value : 'default';
+        const prompt = document.getElementById('outbound-pool-prompt') ? document.getElementById('outbound-pool-prompt').value : '';
+        const cadence = document.querySelector('input[name="cadence"]')?.value || 25;
+        
         if (button) { button.disabled = true; button.textContent = 'Activating…'; }
         try {
           const res = await fetch(workerUrl + '/my/outbound/activate' + (siteParam ? '?site=' + encodeURIComponent(siteParam) : ''), {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ discovery_mode: 'default' })
+            body: JSON.stringify({ discovery_mode: discoveryMode, pool_prompt: prompt, cadence: parseInt(cadence) })
           });
           if (res.ok) { window.location.reload(); }
           else if (button) { button.disabled = false; button.textContent = 'Activate outbound'; }
@@ -229,6 +463,14 @@ function renderOutboundScript() {
         }
       }
 
+      function previewPoolSnapshot() {
+        const prompt = document.getElementById('outbound-pool-prompt')?.value || '';
+        console.log('Preview pool with prompt:', prompt);
+        // In V3, this will call an API to fetch matching prospects from the pool
+        // For now, just alert the prompt
+        alert('Pool preview for: ' + (prompt || '(broad sample)'));
+      }
+
       async function setApprovalToggle(workerUrl, siteParam, enabled) {
         const toggle = document.getElementById('outbound-approval-toggle');
         try {
@@ -244,6 +486,19 @@ function renderOutboundScript() {
         }
         if (toggle) toggle.checked = enabled;
       }
+      
+      // Show/hide pool preview section when discovery mode changes
+      document.addEventListener('DOMContentLoaded', function() {
+        const modeRadios = document.querySelectorAll('input[name="discovery_mode"]');
+        modeRadios.forEach(radio => {
+          radio.addEventListener('change', function() {
+            const poolSection = document.querySelector('.pool-prompt-section');
+            if (poolSection) {
+              poolSection.style.display = this.value === 'global_pool' ? 'block' : 'none';
+            }
+          });
+        });
+      });
     <\/script>`;
 }
 
@@ -489,7 +744,334 @@ export function renderOutboundWorkspacePage({ summary = {}, workerUrl = '', site
     .stage-fill--violet { background: linear-gradient(90deg, #c084fc, #8b5cf6); }
     .stage-fill--amber { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
     .stage-fill--green { background: linear-gradient(90deg, #34d399, #10b981); }
-    .panel--split {
+    
+    /* Discovery mode selector */
+    .discovery-mode-selector {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 14px;
+      border: none;
+      padding: 0;
+    }
+    .discovery-mode-selector__title {
+      margin: 0 0 14px 0;
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .discovery-mode-option {
+      display: grid;
+      gap: 6px;
+      padding: 14px 16px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 12px;
+      cursor: pointer;
+      background: rgba(2, 6, 23, 0.28);
+      transition: all 0.2s ease;
+    }
+    .discovery-mode-option:hover {
+      border-color: rgba(125, 211, 252, 0.4);
+      background: rgba(2, 6, 23, 0.42);
+    }
+    .discovery-mode-option:has(:checked) {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15);
+    }
+    .discovery-mode-option__radio {
+      width: 20px;
+      height: 20px;
+      cursor: pointer;
+      accent-color: #38bdf8;
+    }
+    .discovery-mode-option__label {
+      font-weight: 500;
+      color: var(--text);
+      display: block;
+    }
+    .discovery-mode-option__desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: block;
+    }
+    
+    /* Cadence chips */
+    .cadence-chips {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 16px 0;
+      flex-wrap: wrap;
+    }
+    .cadence-chips__label {
+      font-weight: 500;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .cadence-chips__group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cadence-chip {
+      padding: 8px 14px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.15s ease;
+    }
+    .cadence-chip:hover {
+      border-color: rgba(125, 211, 252, 0.5);
+      color: var(--accent);
+    }
+    .cadence-chip--active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.2);
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    
+    /* Pool preview */
+    .pool-preview {
+      margin: 16px 0;
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.28);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .pool-preview__title {
+      margin: 0 0 12px 0;
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .pool-preview__stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .pool-stat {
+      text-align: center;
+    }
+    .pool-stat__label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .pool-stat__value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--accent-strong);
+    }
+    .pool-preview__projection {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .pool-preview__projection p {
+      margin: 6px 0;
+    }
+    .pool-preview__projection strong {
+      color: var(--text);
+    }
+    
+    /* Pool prompt section */
+    .pool-prompt-section {
+      margin: 14px 0;
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.2);
+    }
+    .pool-prompt-section__title {
+      margin: 0 0 10px 0;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .pool-prompt-input {
+      width: 100%;
+      min-height: 80px;
+      padding: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      resize: vertical;
+    }
+    .pool-prompt-input::placeholder {
+      color: rgba(229, 238, 252, 0.4);
+    }
+    .pool-prompt-footer {
+      margin: 8px 0 12px 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    
+    /* Funnel goal gradient */
+    .funnel-gradient {
+      margin: 20px 0;
+      padding: 22px;
+      border-radius: 18px;
+      background: rgba(2, 6, 23, 0.35);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .funnel-gradient__title {
+      margin: 0 0 16px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .funnel-gradient__chart {
+      display: grid;
+      gap: 14px;
+    }
+    .funnel-stage {
+      display: grid;
+      gap: 6px;
+    }
+    .funnel-stage__label {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .funnel-stage__bar {
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      display: flex;
+      align-items: center;
+      padding-left: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    .funnel-stage__bar::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.4), rgba(56, 189, 248, 0.1));
+      width: 100%;
+      z-index: -1;
+    }
+    .funnel-stage__value {
+      font-weight: 600;
+      color: var(--accent-strong);
+      font-size: 0.9rem;
+    }
+    
+    /* Active state display */
+    .active-state {
+      margin: 18px 0;
+      padding: 18px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), rgba(168, 85, 247, 0.06));
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .active-state__header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .active-state__cadence {
+      font-weight: 600;
+      color: var(--accent-strong);
+      font-size: 0.95rem;
+    }
+    .active-state__progress {
+      margin-bottom: 12px;
+    }
+    .progress-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .progress-pct {
+      font-weight: 600;
+      color: var(--text);
+    }
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      overflow: hidden;
+    }
+    .progress-bar__fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+      border-radius: inherit;
+    }
+    .progress-note {
+      margin-top: 4px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .active-state__next {
+      display: flex;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+    .next-label {
+      color: var(--muted);
+    }
+    .next-value {
+      color: var(--text);
+      font-weight: 500;
+    }
+    
+    /* Next steps section */
+    .next-steps {
+      margin: 20px 0;
+      padding: 22px;
+      border-radius: 18px;
+      background: rgba(2, 6, 23, 0.35);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .next-steps__title {
+      margin: 0 0 14px 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .next-steps__links {
+      display: grid;
+      gap: 12px;
+    }
+    .step-link {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      border-radius: 10px;
+      background: rgba(2, 6, 23, 0.3);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .step-link:hover {
+      border-color: rgba(125, 211, 252, 0.4);
+      background: rgba(2, 6, 23, 0.45);
+    }
+    .step-link__icon {
+      font-size: 1.1rem;
+    }
+    .step-link__text {
+      font-weight: 500;
+      color: var(--text);
+    }
+    .step-link__note {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    
       display: grid;
       grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
       gap: 18px;
@@ -554,7 +1136,52 @@ export function renderOutboundWorkspacePage({ summary = {}, workerUrl = '', site
     }
     .toggle input:checked + .toggle__track { background: linear-gradient(135deg, #38bdf8, #7dd3fc); }
     .toggle input:checked + .toggle__track .toggle__thumb { left: 21px; }
-    @media (max-width: 1080px) {
+    
+    /* Action button variants */
+    .btn, .action-btn {
+      padding: 10px 18px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.9rem;
+      transition: all 0.2s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn--secondary, .action-btn--secondary {
+      border-color: rgba(125, 211, 252, 0.4);
+      color: var(--accent);
+    }
+    .btn--secondary:hover, .action-btn--secondary:hover {
+      border-color: rgba(125, 211, 252, 0.6);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .btn--primary, .action-btn--primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.3), rgba(56, 189, 248, 0.15));
+      border-color: #38bdf8;
+      color: #dbeafe;
+      font-weight: 600;
+    }
+    .btn--primary:hover, .action-btn--primary:hover {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.4), rgba(56, 189, 248, 0.25));
+      border-color: #7dd3fc;
+    }
+    .action-btn--ghost {
+      border-color: rgba(148, 163, 184, 0.24);
+      color: var(--muted);
+      background: transparent;
+    }
+    .action-btn--ghost:hover {
+      border-color: rgba(125, 211, 252, 0.4);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    
       .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .hero-panel, .panel--split { grid-template-columns: 1fr; }
     }
@@ -575,16 +1202,41 @@ export function renderOutboundWorkspacePage({ summary = {}, workerUrl = '', site
       </a>
       <nav class="topbar__links" aria-label="Outbound workspace navigation">
         <a href="${escapeHtml(workerUrl)}/my/settings${siteParam ? `?site=${encodeURIComponent(siteParam)}` : ''}">Settings</a>
-        <a href="#data">Data</a>
+        <a href="#discovery-settings">Discovery</a>
         <a href="#outreach">Outreach</a>
         <a href="${escapeHtml(workerUrl)}/my/outbound/pending${siteParam ? `?site=${encodeURIComponent(siteParam)}` : ''}">Queue</a>
       </nav>
     </header>
 
     ${renderHero(summary, workerUrl, siteParam)}
-    ${renderStats(summary)}
-    ${renderFunnel(summary)}
+    
+    <!-- Discovery mode selector: low cognitive load, opt-in anchor -->
+    <section class="panel" id="discovery-settings">
+      <div class="panel-head">
+        <div>
+          <div class="panel-kicker">Configuration</div>
+          <h2>Choose your discovery path</h2>
+        </div>
+      </div>
+      ${discoveryModeSelector(summary.discovery_mode || 'default')}
+      
+      <!-- Global pool specific: prompt + preview + cadence -->
+      ${summary.discovery_mode === 'global_pool' ? poolPromptSection(summary.pool_prompt || '') : ''}
+      ${summary.discovery_mode === 'global_pool' ? poolPreview(summary) : ''}
+      ${summary.discovery_mode === 'global_pool' ? cadenceChips(summary.cadence || 25) : ''}
+    </section>
+    
+    <!-- Funnel goal gradient: show progress through journey (discovered → qualified → sent → engaged) -->
+    ${funnelGoalGradient(summary)}
+    
+    <!-- Active state display (only when status === active): capacity, next refresh, pause button -->
+    ${summary.status === 'active' ? activeStateDisplay(summary) : ''}
+    
+    <!-- Outreach controls: approval gate, queue link -->
     ${renderNextSteps(summary, workerUrl, siteParam)}
+    
+    <!-- Next steps: direct path to pending queue + results -->
+    ${nextStepsFooter(summary, workerUrl, siteParam)}
   </main>
   ${renderOutboundScript()}
 </body>
