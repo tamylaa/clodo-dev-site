@@ -1651,6 +1651,20 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
           const { getOutboundSummary } = await import('../outbound/outbound-funnel-query.mjs');
           const outboundSiteId = analyticsTenant?.siteId || siteDomain || userEmail || 'default';
           const summary = await getOutboundSummary(env.DB, outboundSiteId);
+          let v2Config = { cadence: 25, pool_prompt: '' };
+          try {
+            const rawV2 = await env.KV_ANALYTICS?.get(`outbound:v2:config:${outboundSiteId}`, 'json');
+            const parsedCadence = Number.parseInt(rawV2?.cadence, 10);
+            v2Config = {
+              cadence:
+                parsedCadence === 10 || parsedCadence === 25 || parsedCadence === 50 || parsedCadence === 100
+                  ? parsedCadence
+                  : 25,
+              pool_prompt: typeof rawV2?.pool_prompt === 'string' ? rawV2.pool_prompt.slice(0, 500) : '',
+            };
+          } catch {
+            /* non-critical */
+          }
           const discovered = Number(summary?.discovered || 0);
           const qualified = Number(summary?.qualified || 0);
           const sent = Number(summary?.sent || 0);
@@ -1664,6 +1678,8 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             require_approval: Number(summary?.require_approval || 0),
             pending_approvals: Number(summary?.pending_approvals || 0),
             pool_qualified: Number(summary?.pool_qualified || 0),
+            cadence: v2Config.cadence,
+            pool_prompt: v2Config.pool_prompt,
             total,
             funnel: {
               discovered,

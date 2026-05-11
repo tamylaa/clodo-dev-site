@@ -101,13 +101,35 @@ export function getActionsModule() {
   }
 
   // ── Outbound controls (Pulse inline) ─────────────────────────
+  function _outboundSelectedMode() {
+    var modeEl = document.querySelector('input[name="outbound_discovery_mode"]:checked');
+    return modeEl ? modeEl.value : 'default';
+  }
+
+  function _outboundSelectedCadence() {
+    var active = document.querySelector('.outbound-cadence-chip--active');
+    if (!active) return 25;
+    var txt = String(active.textContent || '').trim();
+    var raw = parseInt(txt, 10);
+    return raw === 10 || raw === 25 || raw === 50 || raw === 100 ? raw : 25;
+  }
+
+  function _outboundPromptValue() {
+    var promptEl = document.getElementById('outbound-pool-prompt-inline');
+    if (!promptEl) return '';
+    return String(promptEl.value || '').trim().slice(0, 500);
+  }
+
   window.outboundActivate = async function() {
     try {
+      var mode = _outboundSelectedMode();
+      var cadence = _outboundSelectedCadence();
+      var prompt = _outboundPromptValue();
       var res = await fetch('/my/outbound/activate', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ discovery_mode: 'default' })
+        body: JSON.stringify({ discovery_mode: mode, cadence: cadence, pool_prompt: prompt })
       });
       if (!res.ok) throw new Error('activate_failed');
       window.showToast('Outbound activated', 'success');
@@ -149,6 +171,64 @@ export function getActionsModule() {
     } catch (e) {
       window.showToast('Could not update approval setting', 'error');
       window.location.reload();
+    }
+  };
+
+  window.outboundSetDiscoveryModeFromRadio = async function(el) {
+    try {
+      var mode = (el && el.value) ? el.value : 'default';
+      var res = await fetch('/my/outbound/settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ discovery_mode: mode })
+      });
+      if (!res.ok) throw new Error('mode_failed');
+      window.showToast('Discovery mode updated', 'success');
+      window.location.reload();
+    } catch (e) {
+      window.showToast('Could not update discovery mode', 'error');
+      window.location.reload();
+    }
+  };
+
+  window.outboundSetCadenceFromChip = async function(el, cadenceArg) {
+    try {
+      var cadence = parseInt(cadenceArg, 10);
+      if (!(cadence === 10 || cadence === 25 || cadence === 50 || cadence === 100)) cadence = 25;
+
+      document.querySelectorAll('.outbound-cadence-chip').forEach(function(node) {
+        node.classList.remove('outbound-cadence-chip--active');
+      });
+      if (el && el.classList) el.classList.add('outbound-cadence-chip--active');
+
+      var res = await fetch('/my/outbound/settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cadence: cadence })
+      });
+      if (!res.ok) throw new Error('cadence_failed');
+      window.showToast('Cadence updated', 'success');
+    } catch (e) {
+      window.showToast('Could not update cadence', 'error');
+      window.location.reload();
+    }
+  };
+
+  window.outboundSavePoolPrompt = async function() {
+    try {
+      var prompt = _outboundPromptValue();
+      var res = await fetch('/my/outbound/settings', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pool_prompt: prompt })
+      });
+      if (!res.ok) throw new Error('prompt_failed');
+      window.showToast('Pool prompt saved', 'success');
+    } catch (e) {
+      window.showToast('Could not save pool prompt', 'error');
     }
   };
 

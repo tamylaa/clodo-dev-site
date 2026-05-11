@@ -1482,6 +1482,81 @@ export function getPulseCSS() {
   color: var(--text-tertiary);
 }
 
+.outbound-discovery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.outbound-discovery-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  padding: 0.4rem 0.5rem;
+}
+
+.outbound-discovery-opt input {
+  margin: 0;
+}
+
+.outbound-pool-v2 {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-hover);
+  padding: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.outbound-field-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.outbound-pool-prompt {
+  width: 100%;
+  min-height: 74px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  padding: 0.55rem;
+  resize: vertical;
+  margin-bottom: var(--space-xs);
+}
+
+.outbound-cadence-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-xs);
+}
+
+.outbound-cadence-chip {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  padding: 0.25rem 0.65rem;
+  cursor: pointer;
+}
+
+.outbound-cadence-chip--active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .outbound-inline-link {
   color: var(--accent);
   font-size: var(--text-xs);
@@ -1503,6 +1578,10 @@ export function getPulseCSS() {
 }
 
 @media (max-width: 640px) {
+  .outbound-discovery-grid {
+    grid-template-columns: 1fr;
+  }
+
   .outbound-control-row-actions {
     display: grid;
     grid-template-columns: 1fr;

@@ -19,6 +19,7 @@ import {
     getOutboundSummary,
     activateOutbound,
     pauseOutbound,
+    setDiscoveryMode,
     setRequireApproval,
     getPendingApprovals,
     approveQueuedProspect,
@@ -27,6 +28,44 @@ import {
 } from '../outbound/outbound-funnel-query.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-outbound' });
+
+const OUTBOUND_V2_CONFIG_PREFIX = 'outbound:v2:config:';
+
+function _sanitizeOutboundCadence(value) {
+    const n = Number.parseInt(value, 10);
+    if (n === 10 || n === 25 || n === 50 || n === 100) return n;
+    return 25;
+}
+
+function _sanitizeOutboundPrompt(value) {
+    if (typeof value !== 'string') return '';
+    return value.trim().slice(0, 500);
+}
+
+async function _getOutboundV2Config(env, siteId) {
+    const fallback = { cadence: 25, pool_prompt: '' };
+    if (!env?.KV_ANALYTICS) return fallback;
+    try {
+        const raw = await env.KV_ANALYTICS.get(`${OUTBOUND_V2_CONFIG_PREFIX}${siteId}`, 'json');
+        return {
+            cadence: _sanitizeOutboundCadence(raw?.cadence),
+            pool_prompt: _sanitizeOutboundPrompt(raw?.pool_prompt),
+        };
+    } catch {
+        return fallback;
+    }
+}
+
+async function _setOutboundV2Config(env, siteId, patch = {}) {
+    if (!env?.KV_ANALYTICS) return;
+    const current = await _getOutboundV2Config(env, siteId);
+    const next = {
+        cadence: patch.cadence != null ? _sanitizeOutboundCadence(patch.cadence) : current.cadence,
+        pool_prompt: patch.pool_prompt != null ? _sanitizeOutboundPrompt(patch.pool_prompt) : current.pool_prompt,
+        updated_at: new Date().toISOString(),
+    };
+    await env.KV_ANALYTICS.put(`${OUTBOUND_V2_CONFIG_PREFIX}${siteId}`, JSON.stringify(next));
+}
 
 // ── GET /my/outbound/summary ───────────────────────────────────────────
 
@@ -48,15 +87,19 @@ export async function handleGetOutboundSummary(request, env, tenant) {
             });
         }
 
-        const summary = await getOutboundSummary(env.DB, siteId);
-        return new Response(JSON.stringify({ ok: true, data: summary }), {
+        const [summary, v2Config] = await Promise.all([
+            getOutboundSummary(env.DB, siteId),
+            _getOutboundV2Config(env, siteId),
+        ]);
+        const mergedSummary = { ...summary, ...v2Config };
+        return new Response(JSON.stringify({ ok: true, data: mergedSummary }), {
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-cache' },
         });
     } catch (err) {
         logger.error('[UserOutbound] summary error:', err);
         return new Response(JSON.stringify({ ok: false, error: 'Internal error' }), {
             status: 500,
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-cache' },
         });
     }
 }
@@ -82,19 +125,24 @@ export async function handleActivateOutbound(request, env, tenant) {
         }
 
         let discoveryMode = 'default';
+        let cadence = 25;
+        let poolPrompt = '';
         try {
             const body = await request.json();
             if (body?.discovery_mode === 'global_pool' || body?.discovery_mode === 'custom') {
                 discoveryMode = body.discovery_mode;
             }
+            cadence = _sanitizeOutboundCadence(body?.cadence);
+            poolPrompt = _sanitizeOutboundPrompt(body?.pool_prompt);
         } catch {
             // body is optional — default mode applies
         }
 
         await activateOutbound(env.DB, siteId, discoveryMode);
-        logger.info('[UserOutbound] activated', { siteId, discoveryMode });
+        await _setOutboundV2Config(env, siteId, { cadence, pool_prompt: poolPrompt });
+        logger.info('[UserOutbound] activated', { siteId, discoveryMode, cadence });
 
-        return new Response(JSON.stringify({ ok: true, status: 'active', discovery_mode: discoveryMode }), {
+        return new Response(JSON.stringify({ ok: true, status: 'active', discovery_mode: discoveryMode, cadence, pool_prompt: poolPrompt }), {
             headers: { 'Content-Type': 'application/json' },
         });
     } catch (err) {
@@ -158,11 +206,15 @@ export async function handleGetOutboundPage(request, env, tenant) {
 
         const url = new URL(request.url);
         const siteParam = url.searchParams.get('site') ?? '';
-        const summary = await getOutboundSummary(env.DB, siteId);
+        const [summary, v2Config] = await Promise.all([
+            getOutboundSummary(env.DB, siteId),
+            _getOutboundV2Config(env, siteId),
+        ]);
+        const mergedSummary = { ...summary, ...v2Config };
 
         const { renderOutboundWorkspacePage } = await import('../render/outbound/outbound-workspace-entry.mjs');
         const workerUrl = new URL(request.url).origin;
-        const html = renderOutboundWorkspacePage({ summary, workerUrl, siteParam });
+        const html = renderOutboundWorkspacePage({ summary: mergedSummary, workerUrl, siteParam });
 
         return new Response(html, {
             headers: {
@@ -177,7 +229,7 @@ export async function handleGetOutboundPage(request, env, tenant) {
 }
 
 // ── POST /my/outbound/settings ─────────────────────────────────────────
-// Body: { require_approval: boolean }
+// Body (partial): { require_approval?: boolean, discovery_mode?: string, cadence?: number, pool_prompt?: string }
 
 export async function handleOutboundSettings(request, env, tenant) {
     try {
@@ -200,17 +252,48 @@ export async function handleOutboundSettings(request, env, tenant) {
         let body;
         try { body = await request.json(); } catch { body = {}; }
 
-        if (typeof body?.require_approval !== 'boolean') {
-            return new Response(JSON.stringify({ ok: false, error: 'require_approval (boolean) required' }), {
+        const hasApproval = typeof body?.require_approval === 'boolean';
+        const hasDiscoveryMode =
+            body?.discovery_mode === 'default' ||
+            body?.discovery_mode === 'global_pool' ||
+            body?.discovery_mode === 'custom';
+        const hasCadence = body?.cadence != null;
+        const hasPoolPrompt = body?.pool_prompt != null;
+
+        if (!hasApproval && !hasDiscoveryMode && !hasCadence && !hasPoolPrompt) {
+            return new Response(JSON.stringify({ ok: false, error: 'at least one outbound setting field is required' }), {
                 status: 400,
                 headers: { 'Content-Type': 'application/json' },
             });
         }
 
-        await setRequireApproval(env.DB, siteId, body.require_approval);
-        logger.info('[UserOutbound] approval toggle set', { siteId, require_approval: body.require_approval });
+        if (hasApproval) {
+            await setRequireApproval(env.DB, siteId, body.require_approval);
+        }
+        if (hasDiscoveryMode) {
+            await setDiscoveryMode(env.DB, siteId, body.discovery_mode);
+        }
+        if (hasCadence || hasPoolPrompt) {
+            await _setOutboundV2Config(env, siteId, {
+                cadence: hasCadence ? body.cadence : undefined,
+                pool_prompt: hasPoolPrompt ? body.pool_prompt : undefined,
+            });
+        }
+        logger.info('[UserOutbound] settings updated', {
+            siteId,
+            require_approval: hasApproval ? body.require_approval : undefined,
+            discovery_mode: hasDiscoveryMode ? body.discovery_mode : undefined,
+            cadence: hasCadence ? _sanitizeOutboundCadence(body.cadence) : undefined,
+            pool_prompt: hasPoolPrompt ? _sanitizeOutboundPrompt(body.pool_prompt) : undefined,
+        });
 
-        return new Response(JSON.stringify({ ok: true, require_approval: body.require_approval }), {
+        return new Response(JSON.stringify({
+            ok: true,
+            require_approval: hasApproval ? body.require_approval : undefined,
+            discovery_mode: hasDiscoveryMode ? body.discovery_mode : undefined,
+            cadence: hasCadence ? _sanitizeOutboundCadence(body.cadence) : undefined,
+            pool_prompt: hasPoolPrompt ? _sanitizeOutboundPrompt(body.pool_prompt) : undefined,
+        }), {
             headers: { 'Content-Type': 'application/json' },
         });
     } catch (err) {

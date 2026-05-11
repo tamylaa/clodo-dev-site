@@ -114,6 +114,29 @@ export async function activateOutbound(db, siteId, discoveryMode = 'default') {
 }
 
 /**
+ * Update discovery mode without changing active/paused status.
+ * Creates a config row if it does not exist yet.
+ *
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {string} discoveryMode
+ */
+export async function setDiscoveryMode(db, siteId, discoveryMode = 'default') {
+    const mode = discoveryMode === 'global_pool' || discoveryMode === 'custom' ? discoveryMode : 'default';
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_tenant_config (site_id, discovery_mode, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(site_id) DO UPDATE SET
+         discovery_mode = excluded.discovery_mode,
+         updated_at     = excluded.updated_at`
+        )
+        .bind(siteId, mode, now)
+        .run();
+}
+
+/**
  * Pause outbound for a tenant. Pipeline state is preserved; no leads are lost.
  *
  * @param {D1Database} db

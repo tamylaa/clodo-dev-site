@@ -942,7 +942,10 @@ function _buildOutboundSummary(outboundStats) {
     return '';
   }
   const status = String(outboundStats.status || 'inactive').toLowerCase();
+  const discoveryMode = String(outboundStats.discovery_mode || 'default');
   const approvalOn = Number(outboundStats.require_approval || 0) === 1;
+  const cadence = Number(outboundStats.cadence || 25);
+  const prompt = String(outboundStats.pool_prompt || '');
   const pendingApprovals = Number(outboundStats.pending_approvals || 0);
   const poolQualified = Number(outboundStats.pool_qualified || 0);
   const statusLabel =
@@ -964,6 +967,41 @@ function _buildOutboundSummary(outboundStats) {
     })
     .join('');
 
+  const discoveryOptions = [
+    { id: 'default', label: 'Platform sources' },
+    { id: 'global_pool', label: 'Global pool' },
+    { id: 'custom', label: 'Custom feed' },
+  ]
+    .map(
+      (opt) => `<label class="outbound-discovery-opt">
+        <input type="radio" name="outbound_discovery_mode" value="${opt.id}" ${discoveryMode === opt.id ? 'checked' : ''}
+          data-change-action="callFnWithEl" data-fn="outboundSetDiscoveryModeFromRadio">
+        <span>${opt.label}</span>
+      </label>`
+    )
+    .join('');
+
+  const cadenceOptions = [10, 25, 50, 100]
+    .map(
+      (opt) => `<button type="button" class="outbound-cadence-chip ${cadence === opt ? 'outbound-cadence-chip--active' : ''}"
+        data-action="callFnWithEl" data-fn="outboundSetCadenceFromChip" data-arg1="${opt}">${opt}/day</button>`
+    )
+    .join('');
+
+  const poolSection =
+    discoveryMode === 'global_pool'
+      ? `<div class="outbound-pool-v2">
+          <label class="outbound-field-label" for="outbound-pool-prompt-inline">Pool filter prompt</label>
+          <textarea id="outbound-pool-prompt-inline" class="outbound-pool-prompt" maxlength="500" placeholder="B2B SaaS with active product blogs">${esc(prompt)}</textarea>
+          <div class="outbound-control-row outbound-control-row-actions">
+            <button class="btn-secondary" data-action="callFnWithEl" data-fn="outboundSavePoolPrompt">Save prompt</button>
+          </div>
+          <div class="outbound-field-label">Cadence</div>
+          <div class="outbound-cadence-row">${cadenceOptions}</div>
+          <div class="outbound-meta-text">Pool qualified: ${poolQualified} · Pending approvals: ${pendingApprovals}</div>
+        </div>`
+      : `<div class="outbound-meta-text">Pending approvals: ${pendingApprovals}</div>`;
+
   const actionButton =
     status === 'active'
       ? '<button class="btn-secondary" data-action="callFn" data-fn="outboundPause">Pause</button>'
@@ -974,12 +1012,13 @@ function _buildOutboundSummary(outboundStats) {
     <div class="pdc-body">
       <div class="outbound-control-row">
         <span class="outbound-status-pill outbound-status-${statusClass}">${statusLabel}</span>
-        <span class="outbound-meta-text">Pool qualified: ${poolQualified} · Pending approvals: ${pendingApprovals}</span>
+        <div class="outbound-discovery-grid">${discoveryOptions}</div>
       </div>
       <div class="outbound-control-row outbound-control-row-actions">
         ${actionButton}
         <button class="btn-secondary" data-action="callFn" data-fn="openOutboundPending">Pending queue</button>
       </div>
+      ${poolSection}
       <label class="outbound-approval-toggle-wrap">
         <input type="checkbox" ${approvalOn ? 'checked' : ''} data-change-action="callFnWithEl" data-fn="outboundSetApprovalFromToggle">
         <span>Require approval before send</span>

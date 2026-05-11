@@ -1096,6 +1096,29 @@ test.describe('10. Accessibility', () => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 test.describe('11. Outbound V2', () => {
+    test('cockpit pulse renders outbound v2 controls inline', async ({ page }) => {
+        test.skip(process.env.E2E_OUTBOUND_V2 !== '1', 'Outbound V2 smoke is opt-in until cockpit rollout is validated on live origins.');
+
+        await loadCockpit(page);
+        await switchTab(page, 'pulse');
+        await expect(page.locator('#view-pulse, [data-view="pulse"]').first()).toBeVisible({ timeout: 15_000 });
+
+        const outboundCards = await page.locator('.pulse-detail-outbound').count();
+        test.skip(outboundCards === 0, 'Outbound panel is not available for this live account/site state.');
+
+        const controls = page.locator('.pulse-detail-outbound').first();
+        await expect(controls).toBeVisible();
+
+        await expect(controls.locator('input[name="outbound_discovery_mode"][value="default"]').first()).toBeVisible();
+        await expect(controls.locator('input[name="outbound_discovery_mode"][value="global_pool"]').first()).toBeVisible();
+        await expect(controls.locator('input[name="outbound_discovery_mode"][value="custom"]').first()).toBeVisible();
+        await expect(controls.locator('#outbound-pool-prompt-inline').first()).toBeVisible();
+        await expect(controls.locator('[data-fn="outboundSavePoolPrompt"]').first()).toBeVisible();
+        await expect(controls.locator('[data-fn="outboundSetCadenceFromChip"]').first()).toBeVisible();
+        await expect(controls.locator('[data-fn="outboundActivate"], [data-fn="outboundPause"]').first()).toBeVisible();
+        await expect(controls.locator('input[type="checkbox"][data-fn="outboundSetApprovalFromToggle"]').first()).toBeVisible();
+    });
+
     test('dedicated outbound workspace route is present when deployed', async ({ page }) => {
         test.skip(process.env.E2E_OUTBOUND_V2 !== '1', 'Outbound V2 smoke is opt-in until /my/outbound is deployed.');
 
