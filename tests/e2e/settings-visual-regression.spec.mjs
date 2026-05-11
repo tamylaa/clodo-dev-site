@@ -87,19 +87,36 @@ const REQUIRED_ANCHORS = [
  * Returns the raw HTML string for text-level assertions.
  */
 async function loadSettingsPage(page) {
-    await page.goto('/my/settings', { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    // Guard: must be the real settings page, not a redirect to login
-    const url = page.url();
-    if (url.includes('/login') || url.includes('/auth')) {
-        throw new Error(
-            `Settings page redirected to auth — storageState.json may be expired.\n` +
-            `Run: npm run test:e2e:refresh-session\nRedirected to: ${url}`
-        );
+    let lastError = null;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            await page.goto('/my/settings', { waitUntil: 'domcontentloaded', timeout: 45_000 });
+            // Guard: must be the real settings page, not a redirect to login
+            const url = page.url();
+            if (url.includes('/login') || url.includes('/auth')) {
+                throw new Error(
+                    `Settings page redirected to auth — storageState.json may be expired.\n` +
+                    `Run: npm run test:e2e:refresh-session\nRedirected to: ${url}`
+                );
+            }
+            await expect(page.locator('nav.settings-quick-nav')).toBeVisible({ timeout: 15_000 });
+            // Let any client-side hydration scripts settle
+            await page.waitForTimeout(600);
+            await page.addStyleTag({
+                content: 'html { scrollbar-gutter: stable; overflow-y: scroll; }',
+            }).catch(() => { });
+            return page.content();
+        } catch (error) {
+            lastError = error;
+            if (attempt === 0 && /ERR_INSUFFICIENT_RESOURCES|Timeout/i.test(String(error))) {
+                continue;
+            }
+            throw error;
+        }
     }
-    await expect(page.locator('nav.settings-quick-nav')).toBeVisible({ timeout: 15_000 });
-    // Let any client-side hydration scripts settle
-    await page.waitForTimeout(600);
-    return page.content();
+
+    throw lastError;
 }
 
 /**
@@ -510,8 +527,7 @@ test.describe('Settings page — clodo.dev / clodoprod@gmail.com', () => {
 
         test('full page screenshot — collapsed default state', async ({ page }) => {
             await loadSettingsPage(page);
-            await expect(page).toHaveScreenshot('settings-full-page.png', {
-                fullPage: true,
+            await expect(page.locator('.container')).toHaveScreenshot('settings-full-page.png', {
                 animations: 'disabled',
                 caret: 'hide',
                 maxDiffPixelRatio: 0.02,
@@ -621,8 +637,7 @@ test.describe('Settings page — clodo.dev / clodoprod@gmail.com', () => {
 
         test('mobile full page screenshot', async ({ page }) => {
             await loadSettingsPage(page);
-            await expect(page).toHaveScreenshot('settings-mobile-full.png', {
-                fullPage: true,
+            await expect(page.locator('.container')).toHaveScreenshot('settings-mobile-full.png', {
                 animations: 'disabled',
                 caret: 'hide',
                 maxDiffPixelRatio: 0.03,

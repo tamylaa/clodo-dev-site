@@ -1066,6 +1066,7 @@ function buildKeywordSection(sparklineData, siteStats, consolidatedData, intentA
           <span class="empty-icon">🔍</span>
           <p>No keyword ranking data has been collected yet.</p>
           <p class="help-text">Keyword data comes from Google Search Console. Connect GSC to see which search terms bring visitors to your site, their ranking positions, and trend directions.</p>
+          <button class="empty-state-cta" data-action="triggerRefresh">Refresh now</button>
         </div>
       </div>
     </details>`;
