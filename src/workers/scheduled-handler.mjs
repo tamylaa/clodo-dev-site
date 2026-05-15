@@ -47,6 +47,7 @@ import {
   CONVERSION_SUMMARY_KV_PREFIX,
   ICP_PATTERN_KV_PREFIX,
 } from '../config/outbound-constants.mjs';
+import { runTelemetryQualityMonitor } from '../platform/telemetry-quality-monitor.mjs';
 
 const log = toStructuredConsole(
   createLogger({ service: SERVICE_NAMES.SCHEDULED_HANDLER, logInTest: true })
@@ -195,18 +196,24 @@ async function _sendPipelineAlert(env, summary) {
  * @returns {{ replayed: number, failed: number, deleted: number }}
  */
 export async function _replayDLQ(env) {
-  if (!env?.KV_ANALYTICS || !env?.MARKETING) {
-    return { replayed: 0, failed: 0, deleted: 0 };
+  if (!env?.MARKETING) {
+    return { replayed: 0, failed: 0, deleted: 0, telemetry: { replayed: 0, failed: 0, scanned: 0, skipped: 0 } };
   }
 
   let replayed = 0;
   let failed = 0;
   let deleted = 0;
+  let telemetry = { replayed: 0, failed: 0, scanned: 0, skipped: 0 };
 
   try {
+    const { replayTelemetryDlqEvents } = await import('../platform/telemetry-store.mjs');
+    telemetry = await replayTelemetryDlqEvents(env, { limit: 50, dryRun: false });
+    if (!env?.KV_ANALYTICS) {
+      return { replayed, failed, deleted, telemetry };
+    }
     const listed = await env.KV_ANALYTICS.list({ prefix: 'dlq:marketing:', limit: 50 });
     if (!listed.keys || listed.keys.length === 0) {
-      return { replayed: 0, failed: 0, deleted: 0 };
+      return { replayed: 0, failed: 0, deleted: 0, telemetry };
     }
 
     log.log(`[DLQ] Found ${listed.keys.length} dead-lettered events to replay`);
@@ -255,7 +262,7 @@ export async function _replayDLQ(env) {
     log.error(`[DLQ] Sweep failed: ${err.message}`);
   }
 
-  return { replayed, failed, deleted };
+  return { replayed, failed, deleted, telemetry };
 }
 
 // ─── Outbound CRM Backfill Sweep ─────────────────────────────────────────────
@@ -971,6 +978,13 @@ export async function scheduled(event, env, ctx) {
       summary.errors.push({ phase: 'outbound-backfill-sweep', error: err.message });
     }
 
+    try {
+      summary.telemetryQuality = await runTelemetryQualityMonitor(env, { windowHours: 24 });
+    } catch (err) {
+      log.error(`[Scheduled] Telemetry quality monitor failed: ${err.message}`);
+      summary.errors.push({ phase: 'telemetry-quality-monitor', error: err.message });
+    }
+
     // ── Score decay — degrade stale prospect scores (weekly only) ──
     if (cron === '0 3 * * 7') {
       try {
@@ -986,6 +1000,7 @@ export async function scheduled(event, env, ctx) {
       // ── DLQ replay — retry failed marketing event forwards ──
       try {
         const dlqResult = await _replayDLQ(env);
+        summary.dlqReplay = dlqResult;
         log.log(
           `[Scheduled] DLQ replay: replayed=${dlqResult.replayed}, failed=${dlqResult.failed}, expired=${dlqResult.deleted}`
         );

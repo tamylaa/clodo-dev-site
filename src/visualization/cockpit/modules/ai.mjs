@@ -357,6 +357,24 @@ export function getAICode() {
     sendAIChat();
   };
 
+  window.openAIChatPrompt = async function(promptText, toastText) {
+    if (typeof window.switchView === 'function') {
+      await window.switchView('ai');
+    }
+
+    var input = document.getElementById('ai-chat-input');
+    if (!input || input.disabled) {
+      showToast(AI_COPY.ACCESS_REQUIRED_TOAST);
+      return;
+    }
+
+    input.value = String(promptText || '');
+    input.focus();
+    if (toastText) {
+      showToast(toastText);
+    }
+  };
+
   window.startContentBrief = function(keyword) {
     // Switch to AI view and pre-fill the chat with a content brief request
     if (typeof switchView === 'function') switchView('ai');

@@ -38,26 +38,17 @@ const COPY = Object.freeze({
     extractorFailed: (sources) =>
         `${sources} returned an error on the last run. We kept the last known values for now.`,
     detectorIssue: 'Some insight detectors timed out. A few advanced recommendations may be missing.',
-    sourceUnlock: (sourceLabel, blockedMetricCount) =>
-        `Connect ${sourceLabel} to unlock ${blockedMetricCount} blocked metrics.`,
+    sourceUnlock: (source, count) => {
+        const translated = t('readiness.issue.sourceUnlock', { source, count });
+        if (translated && translated !== 'readiness.issue.sourceUnlock') {
+            return translated;
+        }
+        return `Connect ${source} to unlock ${count} blocked metrics.`;
+    },
     dismissLabel: 'Dismiss',
 });
 
 const STALE_DATA_DAY_THRESHOLD = 3;
-
-const SOURCE_LABEL_FALLBACKS = Object.freeze({
-    'source.label.externalConsensus': 'External Consensus Signals',
-    'source.label.unknown': 'this source',
-});
-
-function resolveSourceLabel(i18nKey) {
-    const key = i18nKey || 'source.label.unknown';
-    const translated = t(key);
-    if (translated && translated !== key) {
-        return translated;
-    }
-    return SOURCE_LABEL_FALLBACKS[key] || SOURCE_LABEL_FALLBACKS['source.label.unknown'];
-}
 
 function classify(issues) {
     const skipped = new Set();
@@ -82,6 +73,20 @@ function classify(issues) {
         failed: [...failed],
         detectorTrouble,
     };
+}
+
+function resolveSourceLabel(i18nKey) {
+    const key = i18nKey || 'source.label.unknown';
+    const translated = t(key);
+    if (translated && translated !== key) {
+        return translated;
+    }
+
+    const fallback = t('source.label.unknown');
+    if (fallback && fallback !== 'source.label.unknown') {
+        return fallback;
+    }
+    return 'Unknown source';
 }
 
 /**
@@ -124,15 +129,19 @@ export function buildDataHealthStrip(d) {
         }
     }
 
-    const prioritizedActions = d?.aeoReadiness?.sourceReadiness?.prioritizedActions;
-    if (Array.isArray(prioritizedActions) && prioritizedActions.length > 0) {
+    const prioritizedActions = Array.isArray(d.aeoReadiness?.sourceReadiness?.prioritizedActions)
+        ? d.aeoReadiness.sourceReadiness.prioritizedActions
+        : [];
+    if (prioritizedActions.length > 0) {
         const topAction = prioritizedActions[0];
-        const sourceLabel = resolveSourceLabel(topAction?.sourceI18nKey);
         const blockedMetricCount = Number(topAction?.blockedMetricCount || 0);
         if (blockedMetricCount > 0) {
             messages.push({
-                severity: 'info',
-                text: COPY.sourceUnlock(sourceLabel, blockedMetricCount),
+                severity: 'warn',
+                text: COPY.sourceUnlock(
+                    resolveSourceLabel(topAction?.sourceI18nKey),
+                    blockedMetricCount
+                ),
             });
         }
     }

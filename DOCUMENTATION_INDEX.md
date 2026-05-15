@@ -169,6 +169,8 @@
 | [09_IMPLEMENTATION_PLAN.md](./docs/strategy/09_IMPLEMENTATION_PLAN.md) | Implementation plan |
 | [10_PRODUCTIZATION_MASTER_TODO.md](./docs/strategy/10_PRODUCTIZATION_MASTER_TODO.md) | Master TODO |
 | [11_SEO_AEO_BLENDED_MODE_ARCHITECTURE.md](./docs/strategy/11_SEO_AEO_BLENDED_MODE_ARCHITECTURE.md) | SEO/AEO blended-mode architecture |
+| [12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md](./docs/strategy/12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md) | Clarity-first amplification model, differentiated distribution doctrine, and unknown-unknown operating rules |
+| [13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md](./docs/strategy/13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md) | Executable v1 amplification implementation packet: contracts, formulas, file changes, rollout gates, and tests |
 
 ---
 
@@ -187,6 +189,8 @@
 | [docs/strategy/09_IMPLEMENTATION_PLAN.md](./docs/strategy/09_IMPLEMENTATION_PLAN.md) | Implementation plan |
 | [docs/strategy/10_PRODUCTIZATION_MASTER_TODO.md](./docs/strategy/10_PRODUCTIZATION_MASTER_TODO.md) | Master TODO |
 | [docs/strategy/11_SEO_AEO_BLENDED_MODE_ARCHITECTURE.md](./docs/strategy/11_SEO_AEO_BLENDED_MODE_ARCHITECTURE.md) | SEO/AEO blended-mode architecture |
+| [docs/strategy/12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md](./docs/strategy/12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md) | Clarity-first amplification model, differentiated distribution doctrine, and unknown-unknown operating rules |
+| [docs/strategy/13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md](./docs/strategy/13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md) | Executable v1 amplification implementation packet: contracts, formulas, file changes, rollout gates, and tests |
 | [docs/strategy/CLODO_FRAMEWORK_V2_ROADMAP.md](./docs/strategy/CLODO_FRAMEWORK_V2_ROADMAP.md) | Clodo framework v2 roadmap |
 | [docs/strategy/AGENT_NATIVE_TRANSITION_ROADMAP.md](./docs/strategy/AGENT_NATIVE_TRANSITION_ROADMAP.md) | JTBD/agent-native transition roadmap |
 | [docs/strategy/SAAS_ASSESSMENT_FRAMEWORK.md](./docs/strategy/SAAS_ASSESSMENT_FRAMEWORK.md) | SaaS assessment framework |
@@ -215,6 +219,10 @@
 1. [docs/growth/POSITIONING_DISCUSSION_OPTIONS.md](./docs/growth/POSITIONING_DISCUSSION_OPTIONS.md) — all options and shortlist
 2. [docs/strategy/AGENT_NATIVE_TRANSITION_ROADMAP.md](./docs/strategy/AGENT_NATIVE_TRANSITION_ROADMAP.md) — JTBD roadmap
 3. [docs/growth/NEXT_STEPS_AND_POSITIONING.md](./docs/growth/NEXT_STEPS_AND_POSITIONING.md) — execution checklist + copy-ready language
+
+### "I need the amplification operating model"
+1. [docs/strategy/12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md](./docs/strategy/12_AMPLIFICATION_OPERATING_MODEL_AND_DISTRIBUTION_DOCTRINE.md) — clarity-first amplification model, differentiated distribution doctrine, and confidence-gated decision rules
+2. [docs/strategy/13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md](./docs/strategy/13_AMPLIFICATION_V1_IMPLEMENTATION_SPEC.md) — executable v1 implementation packet with data contracts, scoring formulas, file-level integration plan, and rollout gates
 
 ### "I need the current white-label / tenancy status"
 1. [docs/platform/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md](./docs/platform/WHITE_LABEL_PLATFORM_PROGRESS_2026-04-09.md) — current progress snapshot

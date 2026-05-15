@@ -17,7 +17,13 @@ vi.mock('../../src/validation/middleware.mjs', () => ({
 vi.mock('../../src/validation/schemas.mjs', () => ({
   CockpitQueryParamsSchema: {
     parse: (p) => ({ days: parseInt(p.days || '90'), site: p.site || null, refresh: p.refresh === '1' })
-  }
+  },
+  DistributionSurfaceRegistryUpsertSchema: {
+    safeParse: (data) => ({ success: true, data }),
+  },
+  DistributionSurfaceStoredSchema: {
+    safeParse: (data) => ({ success: true, data: data || { entries: [] } }),
+  },
 }));
 
 vi.mock('../../src/oauth/oauth-integration.mjs', () => ({

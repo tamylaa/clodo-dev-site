@@ -60,6 +60,7 @@ deploy-output*.txt
 e2e-output*.txt
 smoke-*.txt
 _vr-settings*.txt
+_klaros-staging-proof-report.json
 _deploy-config-wrangler.txt
 untracked-files-current.txt
 .testlog_analytics.txt

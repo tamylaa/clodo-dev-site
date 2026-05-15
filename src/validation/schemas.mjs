@@ -308,6 +308,57 @@ export const CheckoutRequestSchema = z.object({
   returnUrl: z.string().url().optional(),
 });
 
+const DistributionSurfaceIdSchema = z.enum([
+  'information_presence',
+  'discovery_presence',
+  'visual_content_presence',
+  'conversational_presence',
+  'reputational_presence',
+  'transactional_presence',
+]);
+
+const DistributionSurfaceStatusSchema = z.enum(['active', 'partial', 'not_active']);
+
+const DistributionSurfaceProofStatusSchema = z.enum([
+  'pending',
+  'verified',
+  'failed',
+]);
+
+const DistributionSurfaceProofRecordSchema = z.object({
+  url: z.string().url(),
+  status: DistributionSurfaceProofStatusSchema.default('pending'),
+  httpStatus: z.coerce.number().int().gte(0).lte(999).nullable().optional(),
+  checkedAt: z.string().datetime().nullable().optional(),
+  verifiedAt: z.string().datetime().nullable().optional(),
+  finalUrl: z.string().url().nullable().optional(),
+  source: z.enum(['manual', 'auto-prefill', 'auto-verify']).optional(),
+  error: z.string().max(160).nullable().optional(),
+}).strict();
+
+export const DistributionSurfaceEntrySchema = z.object({
+  id: DistributionSurfaceIdSchema,
+  status: DistributionSurfaceStatusSchema.default('not_active'),
+  apiConnectedCount: z.coerce.number().int().gte(0).lte(50).default(0),
+  pageUrlCount: z.coerce.number().int().gte(0).lte(1000).default(0),
+  proofUrls: z.array(z.string().url()).max(10).optional(),
+  proofChecks: z.array(DistributionSurfaceProofRecordSchema).max(24).optional(),
+  lastAuditedAt: z.string().datetime().nullable().optional(),
+  updatedAt: z.string().datetime().nullable().optional(),
+  notes: z.string().max(500).nullable().optional(),
+  channelHints: z.array(z.string().max(120)).max(12).optional(),
+}).strict();
+
+export const DistributionSurfaceRegistryUpsertSchema = z.object({
+  entries: z.array(DistributionSurfaceEntrySchema).max(6),
+}).strict();
+
+export const DistributionSurfaceStoredSchema = z.object({
+  schemaVersion: z.string().optional(),
+  updatedAt: z.string().datetime().nullable().optional(),
+  entries: z.array(DistributionSurfaceEntrySchema).default([]),
+}).strict();
+
 // ═══════════════════════════════════════════════════════════════
 // Helper: Parse and Validate URL Query Params
 // ═══════════════════════════════════════════════════════════════

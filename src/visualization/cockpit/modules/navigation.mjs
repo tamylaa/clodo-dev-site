@@ -23,7 +23,7 @@ export function getNavigationCode() {
       return 'explore';
     }
 
-    if (['pulse', 'action', 'explore', 'ai', 'growth', 'agent'].indexOf(token) >= 0) {
+    if (['copilot', 'pulse', 'action', 'loop', 'explore', 'ai', 'growth', 'agent'].indexOf(token) >= 0) {
       return token;
     }
     return null;

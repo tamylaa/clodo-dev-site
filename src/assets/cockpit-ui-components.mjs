@@ -107,6 +107,15 @@ function classifyDecisionReadiness({
   const subscriptionActive = Boolean(readiness?.subscriptionActive);
   const plan = String(readiness?.plan || 'free');
 
+  const resolveSourceLabel = (i18nKey) => {
+    const key = i18nKey || 'source.label.unknown';
+    const translated = t(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+    return t('source.label.unknown');
+  };
+
   if (connectedCount === 0) {
     issues.push({ level: 'blocked', text: t('readiness.issue.noSources') });
   }
@@ -133,6 +142,21 @@ function classifyDecisionReadiness({
     }
     if (!subscriptionActive && plan !== 'free') {
       issues.push({ level: 'degraded', text: t('readiness.issue.planInactive') });
+    }
+
+    const prioritizedActions = readiness?.sourceReadiness?.prioritizedActions;
+    if (Array.isArray(prioritizedActions) && prioritizedActions.length > 0) {
+      const topAction = prioritizedActions[0];
+      const blockedMetricCount = Number(topAction?.blockedMetricCount || 0);
+      if (blockedMetricCount > 0) {
+        issues.push({
+          level: 'degraded',
+          text: t('readiness.issue.sourceUnlock', {
+            source: resolveSourceLabel(topAction?.sourceI18nKey),
+            count: blockedMetricCount,
+          }),
+        });
+      }
     }
   }
 

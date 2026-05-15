@@ -151,6 +151,7 @@ export const JOURNEY_EVENTS = {
   AI_RESULT_VIEWED: 'ai_result_viewed',
   COCKPIT_NAV_CLICKED: 'cockpit_nav_clicked',
   COCKPIT_OVERFLOW_OPENED: 'cockpit_overflow_opened',
+  LOOP_CONTROL_USED: 'loop_control_used',
   SETTINGS_VIEWED: 'settings_viewed',
   BILLING_VIEWED: 'billing_viewed',
   ENTERPRISE_INQUIRY: 'enterprise_inquiry',

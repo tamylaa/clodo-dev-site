@@ -48,6 +48,7 @@ import {
 } from '../tenancy/site-tenant-resolution.mjs';
 import { extractRecommendations } from '../materialization/cockpit-ai-normalization.mjs';
 import { buildUserCockpitApiPayload } from '../materialization/cockpit-materialization.mjs';
+import { loadUserDistributionSurfaceRegistry } from './distribution-surfaces-api.mjs';
 import { SafeKvWrite } from '../config/kv-write-wrapper.mjs';
 import { KV_FAMILIES } from '../config/my-kv-keys.mjs';
 import { PAYLOAD_SCHEMA_VERSION } from '../visualization/cockpit/utils/payload-contracts.mjs';
@@ -359,12 +360,21 @@ export async function handleCockpitDataAPI(request, env, tenant, ctx = null) {
     }
 
     const siteDomain = siteUrl.replace(/^(sc-domain:|https?:\/\/)/, '').replace(/\/$/, '');
+    const distributionSurfaceRegistry = await loadUserDistributionSurfaceRegistry(
+      env,
+      sessionUser.email,
+      {
+        tenantContext: tenant,
+        explicitSiteUrl: siteUrl,
+      }
+    ).catch(() => ({ entries: [] }));
 
     // ── 6. Return JSON (canonical materialized payload + legacy fields) ──
     const payload = buildUserCockpitApiPayload({
       consolidatedData,
       aiResult,
       trends: v(cachedTrends),
+      distributionSurfaceRegistry: distributionSurfaceRegistry?.entries || [],
       siteUrl,
       siteDomain,
       days,

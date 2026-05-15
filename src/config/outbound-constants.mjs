@@ -141,6 +141,15 @@ export const OUTBOUND_EVENTS = Object.freeze({
   EMAIL_BOUNCED: 'outbound.email_bounced',
   EMAIL_COMPLAINED: 'outbound.email_complained',
   UNSUBSCRIBED: 'outbound.unsubscribed',
+  PUSH_SENT: 'outbound.push_sent',
+  PUSH_OPENED: 'outbound.push_opened',
+  PUSH_CLICKED: 'outbound.push_clicked',
+  PUSH_FAILED: 'outbound.push_failed',
+  WHATSAPP_SENT: 'outbound.whatsapp_sent',
+  WHATSAPP_DELIVERED: 'outbound.whatsapp_delivered',
+  WHATSAPP_READ: 'outbound.whatsapp_read',
+  WHATSAPP_REPLIED: 'outbound.whatsapp_replied',
+  WHATSAPP_FAILED: 'outbound.whatsapp_failed',
 });
 
 // ── Warmup Schedule (reference only — authoritative source is campaign DB) ──

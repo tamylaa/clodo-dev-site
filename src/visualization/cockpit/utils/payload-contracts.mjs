@@ -2,7 +2,7 @@
  * Canonical payload contracts for cockpit compute and client bridge boundaries.
  */
 
-export const PAYLOAD_SCHEMA_VERSION = '2026-04-slim-consolidated-v2';
+export const PAYLOAD_SCHEMA_VERSION = '2026-05-loop-proof-v1';
 
 export const CRITICAL_CANONICAL_FIELDS = Object.freeze({
     diagnosis: ['diagnosis'],
@@ -12,6 +12,7 @@ export const CRITICAL_CANONICAL_FIELDS = Object.freeze({
     ranked: ['ranked'],
     sessionState: ['sessionState'],
     siteHealth: ['siteHealth'],
+    loopProof: ['loopProof'],
 });
 
 export const CRITICAL_CLIENT_FIELDS = Object.freeze([
@@ -35,6 +36,7 @@ export const CRITICAL_CLIENT_FIELDS = Object.freeze([
     'consolidatedData',
     'opportunities',
     'authContext',
+    'loopProof',
 ]);
 
 const DEFAULTS = Object.freeze({
@@ -46,6 +48,7 @@ const DEFAULTS = Object.freeze({
     ranked: [],
     sessionState: null,
     siteHealth: null,
+    loopProof: null,
 });
 
 function _isPresent(value) {
@@ -109,6 +112,7 @@ export function buildPayloadMeta(payload = {}, missingByFamily = {}) {
             ranked: { source: 'deterministic' },
             sessionState: { source: 'deterministic' },
             siteHealth: { source: 'deterministic' },
+            loopProof: { source: payload.loopProof ? 'contract' : 'none' },
             aiForecasts: { source: aiSource },
         },
     };

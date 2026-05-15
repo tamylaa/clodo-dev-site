@@ -269,6 +269,33 @@ export async function approveQueuedProspect(db, queueId, siteId) {
 }
 
 /**
+ * Override-approve a queued prospect with durable reviewer metadata.
+ *
+ * @param {D1Database} db
+ * @param {number} queueId
+ * @param {string} siteId
+ * @param {{ reason?: string, actorEmail?: string }} options
+ * @returns {Promise<object|null>}
+ */
+export async function overrideQueuedProspect(db, queueId, siteId, { reason = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    const row = await db
+        .prepare(
+            `UPDATE outbound_approval_queue
+             SET status = 'approved',
+                 reviewed_at = ?,
+                 overridden_at = ?,
+                 override_reason = ?,
+                 overridden_by = ?
+             WHERE id = ? AND site_id = ? AND status = 'pending'
+             RETURNING *`
+        )
+        .bind(now, now, reason || null, actorEmail || null, queueId, siteId)
+        .first();
+    return row ?? null;
+}
+
+/**
  * Reject a queued prospect — marks it rejected (suppressed from pipeline).
  *
  * @param {D1Database} db
@@ -277,7 +304,7 @@ export async function approveQueuedProspect(db, queueId, siteId) {
  */
 export async function rejectQueuedProspect(db, queueId, siteId) {
     const now = new Date().toISOString();
-    await db
+    const result = await db
         .prepare(
             `UPDATE outbound_approval_queue
              SET status = 'rejected', reviewed_at = ?
@@ -285,6 +312,218 @@ export async function rejectQueuedProspect(db, queueId, siteId) {
         )
         .bind(now, queueId, siteId)
         .run();
+    return (result?.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Mark a pending queue item as escalated for human review.
+ *
+ * @param {D1Database} db
+ * @param {number} queueId
+ * @param {string} siteId
+ * @param {{ reason?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function escalateQueuedProspect(db, queueId, siteId, { reason = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    const result = await db
+        .prepare(
+            `UPDATE outbound_approval_queue
+             SET escalated_at = ?,
+                 escalation_reason = ?,
+                 escalated_by = ?
+             WHERE id = ? AND site_id = ? AND status = 'pending'`
+        )
+        .bind(now, reason || null, actorEmail || null, queueId, siteId)
+        .run();
+    return (result?.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Persist human context on a pending queue item.
+ *
+ * @param {D1Database} db
+ * @param {number} queueId
+ * @param {string} siteId
+ * @param {{ contextText?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function setQueuedProspectContext(db, queueId, siteId, { contextText = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    const result = await db
+        .prepare(
+            `UPDATE outbound_approval_queue
+             SET human_context = ?,
+                 context_updated_at = ?,
+                 context_updated_by = ?
+             WHERE id = ? AND site_id = ? AND status = 'pending'`
+        )
+        .bind(contextText || null, now, actorEmail || null, queueId, siteId)
+        .run();
+    return (result?.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Persist review-time edits for a pending queue item.
+ *
+ * @param {D1Database} db
+ * @param {number} queueId
+ * @param {string} siteId
+ * @param {{ subject?: string, delayHours?: number|null, notes?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function editQueuedProspectDetails(
+    db,
+    queueId,
+    siteId,
+    { subject = '', delayHours = null, notes = '', actorEmail = '' } = {}
+) {
+    const now = new Date().toISOString();
+    const result = await db
+        .prepare(
+            `UPDATE outbound_approval_queue
+             SET custom_subject = ?,
+                 send_delay_hours = ?,
+                 reviewer_notes = ?,
+                 edited_at = ?,
+                 edited_by = ?
+             WHERE id = ? AND site_id = ? AND status = 'pending'`
+        )
+        .bind(subject || null, delayHours, notes || null, now, actorEmail || null, queueId, siteId)
+        .run();
+    return (result?.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Persist non-queue control semantics at tenant scope.
+ * This keeps human steering durable even when queue_id is not provided.
+ *
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {{ reason?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function recordGlobalOverrideDecision(db, siteId, { reason = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_control_state
+             (site_id, override_count, last_override_reason, last_override_by, last_override_at, updated_at)
+             VALUES (?, 1, ?, ?, ?, ?)
+             ON CONFLICT(site_id) DO UPDATE SET
+               override_count = COALESCE(outbound_control_state.override_count, 0) + 1,
+               last_override_reason = excluded.last_override_reason,
+               last_override_by = excluded.last_override_by,
+               last_override_at = excluded.last_override_at,
+               updated_at = excluded.updated_at`
+        )
+        .bind(siteId, reason || null, actorEmail || null, now, now)
+        .run();
+    return true;
+}
+
+/**
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {{ reason?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function recordGlobalEscalationRequest(db, siteId, { reason = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_control_state
+             (site_id, escalation_count, last_escalation_reason, last_escalated_by, last_escalated_at, updated_at)
+             VALUES (?, 1, ?, ?, ?, ?)
+             ON CONFLICT(site_id) DO UPDATE SET
+               escalation_count = COALESCE(outbound_control_state.escalation_count, 0) + 1,
+               last_escalation_reason = excluded.last_escalation_reason,
+               last_escalated_by = excluded.last_escalated_by,
+               last_escalated_at = excluded.last_escalated_at,
+               updated_at = excluded.updated_at`
+        )
+        .bind(siteId, reason || null, actorEmail || null, now, now)
+        .run();
+    return true;
+}
+
+/**
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {{ reason?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function recordGlobalIrrelevantMark(db, siteId, { reason = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_control_state
+             (site_id, irrelevant_count, last_irrelevant_reason, last_irrelevant_by, last_irrelevant_at, updated_at)
+             VALUES (?, 1, ?, ?, ?, ?)
+             ON CONFLICT(site_id) DO UPDATE SET
+               irrelevant_count = COALESCE(outbound_control_state.irrelevant_count, 0) + 1,
+               last_irrelevant_reason = excluded.last_irrelevant_reason,
+               last_irrelevant_by = excluded.last_irrelevant_by,
+               last_irrelevant_at = excluded.last_irrelevant_at,
+               updated_at = excluded.updated_at`
+        )
+        .bind(siteId, reason || null, actorEmail || null, now, now)
+        .run();
+    return true;
+}
+
+/**
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {{ contextText?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function saveGlobalOutboundContext(db, siteId, { contextText = '', actorEmail = '' } = {}) {
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_control_state
+             (site_id, context_text, context_updated_at, context_updated_by, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(site_id) DO UPDATE SET
+               context_text = excluded.context_text,
+               context_updated_at = excluded.context_updated_at,
+               context_updated_by = excluded.context_updated_by,
+               updated_at = excluded.updated_at`
+        )
+        .bind(siteId, contextText || null, now, actorEmail || null, now)
+        .run();
+    return true;
+}
+
+/**
+ * @param {D1Database} db
+ * @param {string} siteId
+ * @param {{ subject?: string, delayHours?: number|null, notes?: string, actorEmail?: string }} options
+ * @returns {Promise<boolean>}
+ */
+export async function saveGlobalOutboundEditDetails(
+    db,
+    siteId,
+    { subject = '', delayHours = null, notes = '', actorEmail = '' } = {}
+) {
+    const now = new Date().toISOString();
+    await db
+        .prepare(
+            `INSERT INTO outbound_control_state
+             (site_id, edited_subject, edited_delay_hours, edited_notes, edited_at, edited_by, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(site_id) DO UPDATE SET
+               edited_subject = excluded.edited_subject,
+               edited_delay_hours = excluded.edited_delay_hours,
+               edited_notes = excluded.edited_notes,
+               edited_at = excluded.edited_at,
+               edited_by = excluded.edited_by,
+               updated_at = excluded.updated_at`
+        )
+        .bind(siteId, subject || null, delayHours, notes || null, now, actorEmail || null, now)
+        .run();
+    return true;
 }
 
 /**

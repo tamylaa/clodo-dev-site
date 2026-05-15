@@ -813,6 +813,7 @@ const en = {
   'readiness.issue.analysisPending': 'Initial AI analysis has not completed yet.',
   'readiness.issue.lowCredits': 'AI credits are low ({count} remaining).',
   'readiness.issue.planInactive': 'Your paid plan is inactive, which limits premium AI features.',
+  'readiness.issue.sourceUnlock': 'Connect {source} to unlock {count} blocked metrics.',
 
   // ── Credit Bar ────────────────────────────────────────────────────
   'credits.label': '{count, plural, one {credit} other {credits}}',

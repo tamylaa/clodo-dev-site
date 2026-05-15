@@ -662,7 +662,7 @@ export function buildActionView(d) {
      6. Content to Create (separate workflow)
      7. AI Learning detail (full panel, async)
      ═══════════════════════════════════════════════════════════════ -->
-<main class="view view-action active" id="view-action" role="tabpanel" aria-labelledby="tab-action">
+<main class="view view-action" id="view-action" role="tabpanel" aria-labelledby="tab-action" aria-hidden="true">
   <div class="view-shell">
   <div class="action-empty" id="action-empty">
     <div class="action-dashboard">

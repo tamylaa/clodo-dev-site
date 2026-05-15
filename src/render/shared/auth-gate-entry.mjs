@@ -518,7 +518,7 @@ export function serveAuthGatePage(request, options = {}) {
     .page > *:nth-child(9) { animation-delay:0.4s; }
     .page > *:nth-child(10) { animation-delay:0.45s; }
 
-    /* â”€â”€ Inline Audit Section â”€â”€ */
+    /* Inline Audit Section */
     .audit-inline { margin-bottom:var(--space-2xl); }
     .audit-inline-divider { text-align:center; color:var(--text-tertiary); font-size:var(--text-xs); margin-bottom:var(--space-md); display:flex; align-items:center; gap:12px; }
     .audit-inline-divider::before, .audit-inline-divider::after { content:''; flex:1; height:1px; background:var(--border); }
@@ -550,90 +550,90 @@ export function serveAuthGatePage(request, options = {}) {
       <span class="logo-text">${escapeHtml(brand.productName)}</span>
     </div>
     <div class="topbar-right">
-      <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo â†’</a>
+      <a href="${workerUrl}/cockpit" class="demo-link">See Live Demo &rarr;</a>
       <a href="${workerUrl}${COMPLIANCE_PATHS.TRUST}" style="color:var(--text-secondary);font-size:0.85rem;">Trust Center</a>
       ${helpHref ? `<a href="${escapeHtml(helpHref)}" target="_blank" rel="noopener" style="color:var(--text-secondary);font-size:0.85rem;">Help</a>` : ''}
-      <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">ðŸ›ï¸ Shopify App</a>
+      <a href="https://shopify-seo.clodo.dev/landing" style="color:var(--text-secondary);font-size:0.85rem;" title="For Shopify merchants">Shopify App</a>
       <a href="${workerUrl}${NAV_ITEMS.refer.path}" style="color:var(--text-secondary);font-size:0.85rem;">${NAV_ITEMS.refer.icon}\u00A0${NAV_ITEMS.refer.label}</a>
       ${showPartnerAdminPortalLink ? `<a href="${workerUrl}/partner/admin" style="color:var(--text-secondary);font-size:0.85rem;">Partner Admin</a>` : ''}
-      ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Dashboard â†’</a>` : ''}
+      ${sessionUser ? `<a href="${workerUrl}/my" style="color:var(--accent);font-weight:600;">My Dashboard &rarr;</a>` : ''}
     </div>
   </header>
 
   <div class="page" id="main-content">
     ${errorHtml}
 
-    <!-- â•â•â• 1. HERO â€” Frame the problem â•â•â• -->
+    <!-- 1. HERO - Frame the problem -->
     <div class="hero">
-      <span class="hero-label">â—‰ ${t('auth.gate.heroLabel')}</span>
+      <span class="hero-label">&#9673; ${t('auth.gate.heroLabel')}</span>
       <h1>Your site has SEO issues.<br>Other tools show you charts.<br><em>We fix them.</em></h1>
       <p class="sub">Connect Google Search Console. Get a diagnosis in 90 seconds. Approve a fix. Watch the numbers move. The engine measures every action so the next recommendation is sharper.</p>
       <div class="hero-demo-bar">
         ${renderPrimaryConnectButton({ id: 'hero-connect-btn', className: 'hero-cta' })}
-        <span class="hero-demo-hint">or <a href="${workerUrl}/cockpit" style="color:var(--accent);text-decoration:underline;">explore the live demo</a> â€” no sign-up needed</span>
+        <span class="hero-demo-hint">or <a href="${workerUrl}/cockpit" style="color:var(--accent);text-decoration:underline;">explore the live demo</a> &mdash; no sign-up needed</span>
       </div>
     </div>
 
-    <!-- â•â•â• 2. THE ENGINE â€” Diagnose â†’ Prioritize â†’ Fix â†’ Measure â•â•â• -->
+    <!-- 2. THE ENGINE - Diagnose -> Prioritize -> Fix -> Measure -->
     <div class="diff-section">
-      <h2>Diagnose â†’ Prioritize â†’ Fix â†’ Measure</h2>
+      <h2>Diagnose &rarr; Prioritize &rarr; Fix &rarr; Measure</h2>
       <div class="diff-grid">
         <div class="diff-item">
-          <span class="icon">ðŸ©º</span>
+          <span class="icon">D</span>
           <div class="title">1. Diagnose</div>
-          <div class="desc">The engine reads your Search Console data and tells you <strong>what happened and why</strong> â€” not a chart, a diagnosis. "Impressions grew 36% but clicks didn't follow â€” snippet gap."</div>
+          <div class="desc">The engine reads your Search Console data and tells you <strong>what happened and why</strong> &mdash; not a chart, a diagnosis. "Impressions grew 36% but clicks didn't follow &mdash; snippet gap."</div>
         </div>
         <div class="diff-item">
-          <span class="icon">ðŸŽ¯</span>
+          <span class="icon">P</span>
           <div class="title">2. Prioritize</div>
-          <div class="desc">One action at a time. Today's single highest-impact task, with step-by-step instructions. Complete it, get the next. Three tasks per week â€” focused, not overwhelming.</div>
+          <div class="desc">One action at a time. Today's single highest-impact task, with step-by-step instructions. Complete it, get the next. Three tasks per week &mdash; focused, not overwhelming.</div>
         </div>
         <div class="diff-item">
-          <span class="icon">ðŸ¤–</span>
+          <span class="icon">F</span>
           <div class="title">3. Fix</div>
-          <div class="desc">The AI agent proposes a fix. You approve it with one click. Low-risk fixes auto-execute. You stay in control â€” the engine does the work.</div>
+          <div class="desc">The AI agent proposes a fix. You approve it with one click. Low-risk fixes auto-execute. You stay in control &mdash; the engine does the work.</div>
         </div>
         <div class="diff-item">
-          <span class="icon">ðŸ“ˆ</span>
+          <span class="icon">M</span>
           <div class="title">4. Measure</div>
           <div class="desc">Every fix is tracked. Did clicks go up? Did rankings improve? The before/after proof feeds back into the engine so recommendations get sharper over time.</div>
         </div>
       </div>
     </div>
 
-    <!-- â•â•â• INSIGHT PREVIEW â•â•â• -->
+    <!-- INSIGHT PREVIEW -->
     <div class="insight-preview">
-      <div class="insight-headline">Impressions grew 36% but clicks didn't follow â€” snippet gap</div>
+      <div class="insight-headline">Impressions grew 36% but clicks didn't follow &mdash; snippet gap</div>
       <div class="insight-body">More people are seeing your site in search results but aren't choosing to click. Your titles and meta descriptions need to be more compelling, or you're ranking too low for searchers to notice you.</div>
       <div class="insight-kpis">
         <div class="insight-kpi">
           <div class="val">255</div>
           <div class="lbl">People who saw you</div>
-          <div class="delta up">â†‘ 36%</div>
+          <div class="delta up">&uarr; 36%</div>
         </div>
         <div class="insight-kpi">
           <div class="val">0</div>
           <div class="lbl">People who chose you</div>
-          <div class="delta">â€”</div>
+          <div class="delta">&mdash;</div>
         </div>
         <div class="insight-kpi">
           <div class="val">23.4</div>
           <div class="lbl">Avg position</div>
-          <div class="delta up">â†‘ 18%</div>
+          <div class="delta up">&uarr; 18%</div>
         </div>
       </div>
-      <div class="insight-so-what"><strong>This is a real headline</strong> from a ${escapeHtml(brand.productName)} user. Not a chart. A sentence that tells you what happened and why â€” then the agent proposes a fix you can approve with one click.</div>
+      <div class="insight-so-what"><strong>This is a real headline</strong> from a ${escapeHtml(brand.productName)} user. Not a chart. A sentence that tells you what happened and why &mdash; then the agent proposes a fix you can approve with one click.</div>
     </div>
 
-    <!-- â•â•â• INLINE AUDIT â€” try before you connect â•â•â• -->
+    <!-- INLINE AUDIT - try before you connect -->
     <div class="audit-inline">
       <div class="audit-inline-divider">or try a free diagnostic first</div>
       <div class="audit-inline-card">
         <div class="audit-inline-header">
-          <span class="audit-inline-icon">ðŸ”</span>
+          <span class="audit-inline-icon">&#128269;</span>
           <span class="audit-inline-title">Instant Visibility Diagnostic</span>
         </div>
-        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate â€” no sign-in required.</div>
+        <div class="audit-inline-desc">Enter any URL to get an instant SEO score, topic analysis, SERP preview, and visibility estimate &mdash; no sign-in required.</div>
         <form class="audit-inline-form" id="inlineAuditForm">
           <input type="text" name="url" placeholder="https://your-website.com" required autocomplete="url" inputmode="url" autocapitalize="off" spellcheck="false">
           <button type="submit" class="btn btn-primary" id="inlineAuditBtn">Audit now</button>
@@ -642,7 +642,7 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- â•â•â• 3. PROOF â•â•â• -->
+    <!-- 3. PROOF -->
     <div class="stats-section">
       <h2>Proof this engine works</h2>
       <div class="stats-grid">
@@ -656,13 +656,13 @@ export function serveAuthGatePage(request, options = {}) {
         </div>
         <div class="stat-item">
           <div class="val">3</div>
-          <div class="lbl">Tasks per week â€” focused, not overwhelming</div>
+          <div class="lbl">Tasks per week &mdash; focused, not overwhelming</div>
         </div>
       </div>
       <div class="proof-grid" style="margin-top:var(--space-lg);">
         <a class="proof-card" href="${workerUrl}/cockpit">
           <div class="title">Live demo cockpit</div>
-          <div class="desc">Real diagnostic views â€” explore before connecting.</div>
+          <div class="desc">Real diagnostic views &mdash; explore before connecting.</div>
         </a>
         <a class="proof-card" href="${workerUrl}/health">
           <div class="title">Platform health</div>
@@ -679,44 +679,44 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- â•â•â• 4. FOR AGENCIES â•â•â• -->
+    <!-- 4. FOR AGENCIES -->
     <div class="collab-section">
       <h2>For agencies: your brand, your clients, one dashboard</h2>
       <p class="sub">Run it on your domain. Manage all your client sites from one portfolio view. Your clients see your brand, not ours.</p>
       <div class="collab-grid">
         <div class="collab-card">
-          <span class="icon">ðŸ·ï¸</span>
+          <span class="icon">WL</span>
           <div class="title">White-label</div>
           <div class="desc">Custom domain, your logo, your colors. Shared reports carry your brand identity.</div>
         </div>
         <div class="collab-card">
-          <span class="icon">ðŸ“Š</span>
+          <span class="icon">PF</span>
           <div class="title">Portfolio dashboard</div>
           <div class="desc">Health scores, issue counts, and trends across all client sites at a glance. Drill into any site in one click.</div>
         </div>
         <div class="collab-card">
-          <span class="icon">âš¡</span>
+          <span class="icon">BA</span>
           <div class="title">Batch actions</div>
           <div class="desc">Fix low-risk issues across all sites at once. Export monthly client reports with one click.</div>
         </div>
         <div class="collab-card">
-          <span class="icon">ðŸ“¤</span>
+          <span class="icon">DG</span>
           <div class="title">Delegate tasks</div>
           <div class="desc">Share scoped tasks via link, email, WhatsApp, or Slack. Recipients see only what you allow. Links expire automatically.</div>
         </div>
       </div>
     </div>
 
-    <!-- â•â•â• 5. GET STARTED â•â•â• -->
+    <!-- 5. GET STARTED -->
     <div class="cta-section" style="grid-template-columns:1fr;max-width:480px;margin:0 auto var(--space-2xl);">
       <div class="cta-card primary">
-        <span class="cta-badge trial">âš¡ READY IN 90 SECONDS</span>
+        <span class="cta-badge trial">&#9889; READY IN 90 SECONDS</span>
         <div class="cta-title">${escapeHtml(primaryCtaTitle)}</div>
         <div class="cta-desc">${escapeHtml(primaryCtaDescription)}</div>
         <ol class="cta-steps">
           <li><span class="num">1</span>${escapeHtml(primaryStepOneLabel)}</li>
           <li><span class="num">2</span>Pick which site to analyze</li>
-          <li><span class="num">3</span>Read this week's headline â€” done</li>
+          <li><span class="num">3</span>Read this week's headline &mdash; done</li>
         </ol>
         ${renderPrimaryConnectButton({ id: 'connect-btn' })}
         <div class="consent-panel">
@@ -735,9 +735,9 @@ export function serveAuthGatePage(request, options = {}) {
       </div>
     </div>
 
-    <!-- â•â•â• ENTERPRISE + OTHER PLATFORMS (collapsed) â•â•â• -->
+    <!-- ENTERPRISE + OTHER PLATFORMS (collapsed) -->
     <details style="margin-bottom:var(--space-2xl);">
-      <summary style="cursor:pointer;color:var(--text-secondary);font-size:var(--text-sm);text-align:center;">Enterprise self-hosted or other platforms â†’</summary>
+      <summary style="cursor:pointer;color:var(--text-secondary);font-size:var(--text-sm);text-align:center;">Enterprise self-hosted or other platforms &rarr;</summary>
       <div style="margin-top:var(--space-md);">
         <div class="cta-section" style="grid-template-columns:1fr;">
           <div class="cta-card" id="enterprise-card">
@@ -753,16 +753,16 @@ export function serveAuthGatePage(request, options = {}) {
                 <div class="field">
                   <label>Country Code</label>
                   <select id="ent-country">
-                    <option value="+91">ðŸ‡®ðŸ‡³ +91</option>
-                    <option value="+1">ðŸ‡ºðŸ‡¸ +1</option>
-                    <option value="+44">ðŸ‡¬ðŸ‡§ +44</option>
-                    <option value="+49">ðŸ‡©ðŸ‡ª +49</option>
-                    <option value="+61">ðŸ‡¦ðŸ‡º +61</option>
-                    <option value="+971">ðŸ‡¦ðŸ‡ª +971</option>
-                    <option value="+65">ðŸ‡¸ðŸ‡¬ +65</option>
-                    <option value="+81">ðŸ‡¯ðŸ‡µ +81</option>
-                    <option value="+33">ðŸ‡«ðŸ‡· +33</option>
-                    <option value="+55">ðŸ‡§ðŸ‡· +55</option>
+                    <option value="+91">+91</option>
+                    <option value="+1">+1</option>
+                    <option value="+44">+44</option>
+                    <option value="+49">+49</option>
+                    <option value="+61">+61</option>
+                    <option value="+971">+971</option>
+                    <option value="+65">+65</option>
+                    <option value="+81">+81</option>
+                    <option value="+33">+33</option>
+                    <option value="+55">+55</option>
                   </select>
                 </div>
                 <div class="field"><label>Phone *</label><input type="tel" id="ent-phone" placeholder="555-123-4567"></div>
@@ -770,7 +770,7 @@ export function serveAuthGatePage(request, options = {}) {
               </div>
             </div>
             <div class="form-success" id="ent-success">
-              <span style="font-size:2rem;display:block;margin-bottom:var(--space-sm);">âœ…</span>
+              <span style="font-size:2rem;display:block;margin-bottom:var(--space-sm);">&#9989;</span>
               <div style="font-weight:600;margin-bottom:4px;">Thank you</div>
               <div style="font-size:var(--text-sm);color:var(--text-secondary);">We'll get back to you within 24 hours.</div>
             </div>
@@ -784,30 +784,30 @@ export function serveAuthGatePage(request, options = {}) {
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-sm);" class="alt-connect-grid">
             <a href="https://shopify-seo.clodo.dev/landing" class="btn btn-outline" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-              <span style="font-size:1.25rem;margin-bottom:4px;">ðŸ›ï¸</span>
+              <span style="font-size:1.25rem;margin-bottom:4px;">SHOP</span>
               <span>Shopify SEO App</span>
               <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">For Shopify stores</span>
             </a>
             <button class="btn btn-outline" type="button" data-platform="cloudflare" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-              <span style="font-size:1.25rem;margin-bottom:4px;">â˜ï¸</span>
+              <span style="font-size:1.25rem;margin-bottom:4px;">CF</span>
               <span>Cloudflare</span>
               <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
             </button>
             <button class="btn btn-outline" type="button" data-platform="firebase" style="border-color:var(--border);flex-direction:column;align-items:center;gap:0;">
-              <span style="font-size:1.25rem;margin-bottom:4px;">ðŸ”¥</span>
+              <span style="font-size:1.25rem;margin-bottom:4px;">GA4</span>
               <span>Firebase / GA4</span>
               <span style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px;">Analytics only</span>
             </button>
           </div>
           <div id="api-key-form" style="display:none;margin-top:var(--space-md);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-lg);">
             <div id="cf-form" style="display:none;">
-              <div style="font-weight:600;margin-bottom:var(--space-sm);">â˜ï¸ Cloudflare Analytics</div>
+              <div style="font-weight:600;margin-bottom:var(--space-sm);">Cloudflare Analytics</div>
               <div class="field" style="margin-bottom:var(--space-sm);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">API Token</label><input id="cf-token" placeholder="Your Cloudflare API Token" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
               <div class="field" style="margin-bottom:var(--space-md);"><label style="font-size:var(--text-xs);color:var(--text-secondary);display:block;margin-bottom:4px;">Zone ID</label><input id="cf-zone" placeholder="Found on your domain overview page" style="width:100%;padding:8px 12px;background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text-primary);font-size:var(--text-sm);font-family:var(--font);"></div>
               <button class="btn btn-primary" id="connect-cloudflare-btn" type="button">Connect &amp; view your dashboard</button>
             </div>
             <div id="ga4-form" style="display:none;">
-              <div style="font-weight:600;margin-bottom:var(--space-sm);">ðŸ”¥ Firebase / GA4</div>
+              <div style="font-weight:600;margin-bottom:var(--space-sm);">Firebase / GA4</div>
               <div style="font-size:var(--text-xs);color:var(--text-secondary);margin-bottom:var(--space-sm);line-height:var(--leading-normal);">
                 GA4 uses the same Google sign-in as Search Console. We'll request analytics read-only access instead.
               </div>
@@ -867,7 +867,7 @@ export function serveAuthGatePage(request, options = {}) {
 
     async function reconnectOAuth(btn) {
       btn.disabled = true;
-      btn.textContent = 'Reconnectingâ€¦';
+      btn.textContent = 'Reconnecting...';
       try {
         var resp = await fetch(btn.dataset.reconnectUrl);
         if (!resp.ok) throw new Error('Failed to start reconnect');
@@ -975,7 +975,7 @@ export function serveAuthGatePage(request, options = {}) {
         if (!popup) { window.location.href = d.authUrl; return; }
         // The popup success page sends postMessage({type:'oauth-success'}) as soon
         // as the token is written. We listen for it and wait 1.5 s before navigating
-        // â€” this gives Cloudflare KV time to propagate the token to this edge PoP.
+        // This gives Cloudflare KV time to propagate the token to this edge PoP.
         // The popup.closed poll below is a fallback in case postMessage is missed.
         var navigated = false;
         function oauthMsgHandler(e) {

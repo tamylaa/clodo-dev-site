@@ -17,6 +17,212 @@
  * @module contracts/analytics-data
  */
 
+export const CORE_EVENT_SCHEMA_VERSION = 'v1';
+
+export const CORE_EVENT_SOURCE_WORKERS = Object.freeze([
+  'visibility-marketing',
+  'skrip',
+  'matrikz',
+  'visibility-analytics',
+]);
+
+export const CORE_EVENT_CHANNELS = Object.freeze([
+  'email',
+  'push',
+  'whatsapp',
+  'web',
+  'system',
+  'unknown',
+]);
+
+export const CORE_EVENT_REQUIRED_FIELDS = Object.freeze([
+  'event_id',
+  'correlation_id',
+  'tenant_id',
+  'source_worker',
+  'timestamp',
+  'ingestion_timestamp',
+  'event_type',
+  'channel',
+  'schema_version',
+]);
+
+function _isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function _trim(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function _isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || '')
+  );
+}
+
+function _parseTimestamp(value) {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function _normalizeSchemaVersion(value, { allowLegacySchemaVersion = true } = {}) {
+  if (value === undefined || value === null || value === '') {
+    return CORE_EVENT_SCHEMA_VERSION;
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && allowLegacySchemaVersion) {
+    return `v${value}`;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase();
+    if (/^v\d+$/.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^\d+$/.test(trimmed) && allowLegacySchemaVersion) {
+      return `v${trimmed}`;
+    }
+  }
+  return null;
+}
+
+export function inferCoreEventChannel(eventType, payload = {}) {
+  const event = String(eventType || '').toLowerCase();
+  if (event.includes('whatsapp')) {
+    return 'whatsapp';
+  }
+  if (event.includes('push')) {
+    return 'push';
+  }
+  if (event.includes('email') || event.includes('unsubscribed')) {
+    return 'email';
+  }
+  if (payload?.channel && CORE_EVENT_CHANNELS.includes(String(payload.channel).toLowerCase())) {
+    return String(payload.channel).toLowerCase();
+  }
+  if (event.startsWith('share.') || event.startsWith('user.') || event.startsWith('analysis.')) {
+    return 'web';
+  }
+  if (event.startsWith('outbound.') || event.startsWith('flow.') || event.startsWith('insight.')) {
+    return 'system';
+  }
+  return 'unknown';
+}
+
+export function normalizeCoreEventInput(input = {}, options = {}) {
+  const errors = [];
+  const warnings = [];
+  if (!_isPlainObject(input)) {
+    return { ok: false, errors: ['CoreEvent payload must be an object'], warnings, normalized: null };
+  }
+
+  const payload = _isPlainObject(input.payload)
+    ? input.payload
+    : _isPlainObject(input.data)
+      ? input.data
+      : {};
+  const eventType = _trim(input.event_type || input.event || input.type || options.eventType);
+  const channel = _trim(input.channel || options.channel || inferCoreEventChannel(eventType, payload)).toLowerCase();
+  const sourceWorkerRaw = _trim(input.source_worker || input.sourceWorker || options.sourceWorker);
+  const invalidSourceWorker = Boolean(sourceWorkerRaw) && !CORE_EVENT_SOURCE_WORKERS.includes(sourceWorkerRaw);
+  const sourceWorker = CORE_EVENT_SOURCE_WORKERS.includes(sourceWorkerRaw)
+    ? sourceWorkerRaw
+    : _trim(options.defaultSourceWorker || 'visibility-analytics');
+  const tenantId = _trim(
+    input.tenant_id || input.tenantId || input.site_id || input.siteId || options.defaultTenantId
+  );
+  const timestamp = _trim(input.timestamp || input.occurredAt || options.timestamp);
+  const ingestionTimestamp = _trim(
+    input.ingestion_timestamp || input.ingestionTimestamp || options.ingestionTimestamp || new Date().toISOString()
+  );
+  const schemaVersion = _normalizeSchemaVersion(input.schema_version ?? input.schemaVersion ?? options.schemaVersion, {
+    allowLegacySchemaVersion: options.allowLegacySchemaVersion !== false,
+  });
+  let eventId = _trim(input.event_id || input.eventId || options.eventId);
+  let correlationId = _trim(input.correlation_id || input.correlationId || options.correlationId);
+
+  if (!eventId && options.allowGeneratedIds !== false) {
+    eventId = crypto.randomUUID();
+  }
+  if (!correlationId && options.allowGeneratedIds !== false) {
+    correlationId = crypto.randomUUID();
+  }
+
+  if (!eventId) {
+    errors.push('Missing required CoreEvent field: event_id');
+  } else if (!_isUuid(eventId)) {
+    errors.push('event_id must be a UUID');
+  }
+  if (!correlationId) {
+    errors.push('Missing required CoreEvent field: correlation_id');
+  } else if (!_isUuid(correlationId)) {
+    errors.push('correlation_id must be a UUID');
+  }
+  if (!tenantId) {
+    errors.push('Missing required CoreEvent field: tenant_id');
+  }
+  if (!sourceWorkerRaw && !options.defaultSourceWorker) {
+    errors.push('Missing required CoreEvent field: source_worker');
+  } else if (invalidSourceWorker && options.allowSourceWorkerNormalization !== true) {
+    errors.push(`Unsupported source_worker: ${sourceWorkerRaw}`);
+  } else if (!CORE_EVENT_SOURCE_WORKERS.includes(sourceWorker)) {
+    errors.push(`Unsupported source_worker: ${sourceWorkerRaw || sourceWorker}`);
+  } else if (sourceWorkerRaw && sourceWorkerRaw !== sourceWorker) {
+    warnings.push(`source_worker normalized from ${sourceWorkerRaw} to ${sourceWorker}`);
+  }
+  if (!timestamp) {
+    errors.push('Missing required CoreEvent field: timestamp');
+  } else if (_parseTimestamp(timestamp) === null) {
+    errors.push('timestamp must be ISO-8601 parseable');
+  }
+  if (!ingestionTimestamp || _parseTimestamp(ingestionTimestamp) === null) {
+    errors.push('ingestion_timestamp must be ISO-8601 parseable');
+  }
+  if (!eventType) {
+    errors.push('Missing required CoreEvent field: event_type');
+  }
+  if (!CORE_EVENT_CHANNELS.includes(channel)) {
+    errors.push(`Unsupported channel: ${channel || '(missing)'}`);
+  }
+  if (schemaVersion !== CORE_EVENT_SCHEMA_VERSION) {
+    errors.push(`schema_version ${schemaVersion || '(invalid)'} is not supported; current ${CORE_EVENT_SCHEMA_VERSION}`);
+  }
+
+  const timestampMs = _parseTimestamp(timestamp);
+  const ingestionMs = _parseTimestamp(ingestionTimestamp);
+  const latencyMs = timestampMs !== null && ingestionMs !== null ? Math.max(0, ingestionMs - timestampMs) : 0;
+  const maxLatencyMs = Number(options.maxLatencyMs || 24 * 60 * 60 * 1000);
+  if (latencyMs > maxLatencyMs) {
+    warnings.push(`Event latency ${latencyMs}ms exceeds ${maxLatencyMs}ms`);
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors, warnings, normalized: null };
+  }
+
+  return {
+    ok: true,
+    errors,
+    warnings,
+    normalized: {
+      event_id: eventId,
+      correlation_id: correlationId,
+      tenant_id: tenantId,
+      source_worker: sourceWorker,
+      timestamp,
+      ingestion_timestamp: ingestionTimestamp,
+      latency_ms: latencyMs,
+      event_type: eventType,
+      channel,
+      schema_version: schemaVersion,
+      decision_id: _trim(input.decision_id || input.decisionId || payload.decisionId),
+      action_id: _trim(input.action_id || input.actionId || payload.actionId),
+      message_id: _trim(input.message_id || input.messageId || payload.messageId),
+      outcome_id: _trim(input.outcome_id || input.outcomeId || payload.outcomeId),
+      payload,
+    },
+  };
+}
+
 import { APP_BRAND_DEFAULTS as PLATFORM_DEFAULTS } from '../config/app-brand.mjs';
 const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
 
@@ -113,6 +319,51 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  */
 
 /**
+ * @typedef {Object} LoopProofSummary
+ * @property {string} schemaVersion
+ * @property {string|null} generatedAt
+ * @property {string|null} tenantId
+ * @property {string|null} subjectId
+ * @property {string|null} correlationId
+ * @property {string} loopStatus
+ * @property {Object} signal
+ * @property {Object} decision
+ * @property {Object} dispatch
+ * @property {Object} execution
+ * @property {Object} outcome
+ * @property {Object} learning
+ * @property {string[]} humanControls
+ * @property {Array<Object>} smallWins
+ * @property {Object} nextMove
+ */
+
+/**
+ * @typedef {Object} AmplificationInsights
+ * @property {string} schemaVersion
+ * @property {string|null} generatedAt
+ * @property {{days:number,baselineDays:number}} window
+ * @property {number|null} score
+ * @property {{
+ *   score:number|null,
+ *   coverage:number|null,
+ *   freshness:number|null,
+ *   attributionIntegrity:number|null,
+ *   sampleAdequacy:number|null,
+ *   markingPrecision:number|null
+ * }} confidence
+ * @property {{
+ *   reachBreadth:number|null,
+ *   mixEfficiency:number|null,
+ *   audienceFit:number|null,
+ *   crowdingAdvantage:number|null,
+ *   learningVelocity:number|null
+ * }} lenses
+ * @property {Array<Object>} channels
+ * @property {{days:number,series:Array<Object>}} trend
+ * @property {Array<Object>} recommendedActions
+ */
+
+/**
  * @typedef {Object} Branding
  * @property {string} productName
  * @property {string} [tagline]
@@ -189,12 +440,15 @@ const _BRAND_PRODUCT_NAME = PLATFORM_DEFAULTS.productName;
  * ── User state (per-user, per-session) ────────────────────────────
  * @property {WeeklyMissionState|null} weeklyMissionState - Weekly mission progress
  * @property {ImpactData|null} impactData              - Action impact measurements
+ * @property {Array<Object>} distributionSurfaceRegistry - Persisted distribution monitoring registry
+ * @property {LoopProofSummary} loopProof               - Closed-loop adoption proof summary
  *
  * ── AEO / ownership overlays ──────────────────────────────────────
  * @property {Object|null} aeoReadiness                - AEO readiness scorecard and evidence
  * @property {Object|null} discoverySignals            - robots/sitemap/llms discovery probe state
  * @property {Object|null} mentionCitationTelemetry    - Mention vs citation split telemetry
  * @property {Object|null} governanceSlo               - Governance outcome summary for recent decisions
+ * @property {AmplificationInsights} amplificationInsights - Amplification lens scorecard and confidence envelope
  *
  * ── UI context ────────────────────────────────────────────────────
  * @property {boolean} cockpitLazyViewsEnabled         - Enables lazy SSR placeholders for heavy tabs
@@ -301,6 +555,115 @@ export function defaultInjections() {
   return { afterHeader: '', beforeBody: '' };
 }
 
+/** @returns {LoopProofSummary} */
+export function defaultLoopProofSummary() {
+  return {
+    schemaVersion: 'loop-proof-summary.v1',
+    generatedAt: null,
+    tenantId: null,
+    subjectId: null,
+    correlationId: null,
+    loopStatus: 'observing',
+    signal: {
+      source: 'visibility-analytics',
+      detectedAt: null,
+      evidence: {
+        hasRecommendationOutcomes: false,
+        hasImpactData: false,
+        hasOutboundStats: false,
+      },
+    },
+    decision: {
+      source: 'matrikz',
+      activeActions: 0,
+      completedActions: 0,
+      cumulativeImpact: null,
+    },
+    dispatch: {
+      source: 'visibility-marketing',
+      status: 'not_configured',
+      cadence: null,
+      pendingApprovals: 0,
+    },
+    execution: {
+      source: 'skrip',
+      channelHealth: 'pending_staging_proof',
+      funnel: {
+        discovered: 0,
+        qualified: 0,
+        sent: 0,
+        engaged: 0,
+        converted: 0,
+      },
+    },
+    outcome: {
+      recommendationOutcomes: null,
+      impactCheckIns: 0,
+      smallWinCount: 0,
+    },
+    learning: {
+      priorUpdated: null,
+      calibrationDelta: null,
+      governanceDecisions: 0,
+      evidenceState: 'pending_staging_proof',
+    },
+    metadata: {
+      telemetry_health: null,
+      measurement_state: 'pending_staging_proof',
+      autonomy_tier: 'observe_only',
+      caveats: [],
+    },
+    humanControls: [
+      'approve',
+      'pause',
+      'edit',
+      'override',
+      'add_context',
+      'mark_irrelevant',
+      'escalate',
+    ],
+    smallWins: [],
+    nextMove: {
+      owner: 'agent',
+      action: 'continue_observing',
+    },
+  };
+}
+
+/** @returns {AmplificationInsights} */
+export function defaultAmplificationInsights() {
+  return {
+    schemaVersion: 'amplification-insights.v1',
+    generatedAt: null,
+    window: {
+      days: 28,
+      baselineDays: 84,
+    },
+    score: null,
+    confidence: {
+      score: null,
+      coverage: null,
+      freshness: null,
+      attributionIntegrity: null,
+      sampleAdequacy: null,
+      markingPrecision: null,
+    },
+    lenses: {
+      reachBreadth: null,
+      mixEfficiency: null,
+      audienceFit: null,
+      crowdingAdvantage: null,
+      learningVelocity: null,
+    },
+    channels: [],
+    trend: {
+      days: 28,
+      series: [],
+    },
+    recommendedActions: [],
+  };
+}
+
 /**
  * Complete default AnalyticsData — every field present, zero/null/empty.
  * Merge actual data on top of this to guarantee the contract.
@@ -340,6 +703,8 @@ export function defaultAnalyticsData() {
     // User state
     weeklyMissionState: null,
     impactData: null,
+    distributionSurfaceRegistry: [],
+    loopProof: defaultLoopProofSummary(),
 
     // Insights & link analysis
     insightsEngine: null,
@@ -347,12 +712,14 @@ export function defaultAnalyticsData() {
     ownershipTrendline: null,
     outboundStats: null,
     governanceSlo: null,
+    telemetryHealth: null,
     shareMetadata: null,
 
     // AEO / ownership overlays
     aeoReadiness: null,
     discoverySignals: null,
     mentionCitationTelemetry: null,
+    amplificationInsights: defaultAmplificationInsights(),
 
     // UI context
     cockpitLazyViewsEnabled: false,

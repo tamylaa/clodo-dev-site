@@ -44,6 +44,8 @@ import { getFreshnessPollCode } from './modules/freshness-poll.mjs';
 import { getGuidedTourCode } from './modules/guided-tour.mjs';
 import { getUpgradeNudgeCode } from './modules/upgrade-nudge.mjs';
 import { getGrowthCode } from './modules/growth.mjs';
+import { getFactorDrilldownCode } from './modules/factor-drilldown.mjs';
+import { getDataHealthInteractionCode } from './modules/data-health-interaction.mjs';
 import { getPageDetailPanelJS } from './components/page-detail-panel.mjs';
 
 export function getCockpitJS() {
@@ -137,6 +139,12 @@ export function getCockpitJS() {
 
   // 22. PAGE DETAIL PANEL — openPageDetail / closePageDetail (P1-7: bundled)
   ${getPageDetailPanelJS()}
+
+  // 23. COPILOT FACTOR DRILLDOWN - click and keyboard handlers
+  ${getFactorDrilldownCode()}
+
+  // 24. DATA HEALTH INTERACTION - toggle and bucket expansion
+  ${getDataHealthInteractionCode()}
 
   // ═════════════════════════════════════════════════════════════
   // INITIALIZATION - Start progressive loading

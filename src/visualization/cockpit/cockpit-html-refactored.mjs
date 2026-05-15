@@ -29,7 +29,8 @@ import { buildExploreView } from './components/explore-view.mjs';
 import { buildAIView } from './components/ai-view.mjs';
 import { buildGrowthView } from './components/growth-view.mjs';
 import { buildAgentView } from './components/agent-view.mjs';
-import { buildOutcomeDashboard } from './components/outcome-dashboard.mjs';
+import { buildAdoptionLoopView } from './components/adoption-loop-view.mjs';
+import { buildCopilotView } from './components/copilot-view.mjs';
 import { buildClinicalsNoteModal, buildAccessibilityDIV, buildMcpConfigModal } from './components/modals.mjs';
 import { buildPageDetailPanel } from './components/page-detail-panel.mjs';
 import { buildDebugOverlay } from './components/debug-overlay.mjs';
@@ -95,6 +96,7 @@ function getRelativeTime(timestamp) {
 }
 
 const MOBILE_FOOTER_TABS = [
+  { view: 'copilot', icon: '✦', label: 'Copilot', subtitle: 'Your AI partner' },
   { view: 'pulse', icon: '◎', label: 'Overview', subtitle: 'Health & KPIs' },
   {
     view: 'action',
@@ -103,6 +105,7 @@ const MOBILE_FOOTER_TABS = [
     subtitle: 'Fix & approve',
     notificationDotId: 'action-notification-dot-footer',
   },
+  { view: 'loop', icon: 'L', label: 'Loop', subtitle: 'Proof' },
   { view: 'explore', icon: '◈', label: 'Deep Dive', subtitle: 'Analyze' },
 ];
 
@@ -323,6 +326,10 @@ export function buildCockpitHTML(d) {
     buildActionView(d) +
     `
 
+  ` +
+    buildAdoptionLoopView(d) +
+    `
+
 ` +
     (lazyViewsEnabled
       ? buildLazyViewPlaceholder('explore', 'Explore view loading')
@@ -344,7 +351,7 @@ export function buildCockpitHTML(d) {
     `
 
 ` +
-    buildOutcomeDashboard(d) +
+    buildCopilotView(d) +
     `
 
 <!-- Persistent Data Attribution Footer -->
@@ -508,8 +515,10 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
       yield injections.afterHeader || '';
 
       // ── Chunk 3–6: View sections (each flushed independently) ──────
+      yield sectionChunk('copilot', buildCopilotView(d));
       yield sectionChunk('pulse', buildPulseView(d));
       yield sectionChunk('action', buildActionView(d));
+      yield sectionChunk('loop', buildAdoptionLoopView(d));
       yield sectionChunk(
         'explore',
         lazyViewsEnabled
@@ -524,7 +533,6 @@ export function streamCockpitHTML(earlyMetaOrD, computeFnOrOptions, maybeOptions
           : buildGrowthView(d)
       );
       yield sectionChunk('agent', buildAgentView(d));
-      yield sectionChunk('impact', buildOutcomeDashboard(d));
 
       // ── Chunk 7: Footer + modals + scripts ─────────────────────────
       yield `

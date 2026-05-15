@@ -176,6 +176,15 @@ describe('OUTBOUND_EVENTS', () => {
     expect(OUTBOUND_EVENTS.EMAIL_BOUNCED).toBe('outbound.email_bounced');
     expect(OUTBOUND_EVENTS.EMAIL_COMPLAINED).toBe('outbound.email_complained');
     expect(OUTBOUND_EVENTS.UNSUBSCRIBED).toBe('outbound.unsubscribed');
+    expect(OUTBOUND_EVENTS.PUSH_SENT).toBe('outbound.push_sent');
+    expect(OUTBOUND_EVENTS.PUSH_OPENED).toBe('outbound.push_opened');
+    expect(OUTBOUND_EVENTS.PUSH_CLICKED).toBe('outbound.push_clicked');
+    expect(OUTBOUND_EVENTS.PUSH_FAILED).toBe('outbound.push_failed');
+    expect(OUTBOUND_EVENTS.WHATSAPP_SENT).toBe('outbound.whatsapp_sent');
+    expect(OUTBOUND_EVENTS.WHATSAPP_DELIVERED).toBe('outbound.whatsapp_delivered');
+    expect(OUTBOUND_EVENTS.WHATSAPP_READ).toBe('outbound.whatsapp_read');
+    expect(OUTBOUND_EVENTS.WHATSAPP_REPLIED).toBe('outbound.whatsapp_replied');
+    expect(OUTBOUND_EVENTS.WHATSAPP_FAILED).toBe('outbound.whatsapp_failed');
   });
 });
 

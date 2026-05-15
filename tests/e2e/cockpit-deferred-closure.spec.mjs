@@ -625,7 +625,7 @@ test.describe('Cockpit deferred closure coverage', () => {
 
         const report = await page.evaluate(async () => {
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-            const tabIds = ['tab-pulse', 'tab-action', 'tab-explore'];
+            const tabIds = ['tab-pulse', 'tab-action', 'tab-explore', 'tab-loop', 'tab-copilot'];
 
             const unsafePattern = /(refresh|share|download|email|whatsapp|slack|log out|theme|more actions|manage billing|settings)/i;
             const resolutionPattern = /(start|fix|done|next page|complete|save|apply|scan my pages|add note|review)/i;
@@ -788,7 +788,7 @@ test.describe('Cockpit deferred closure coverage', () => {
             return summary;
         });
 
-        expect(report.tabsAccessible).toBe(3);
+        expect(report.tabsAccessible).toBe(5);
         expect(report.totalFailedClicks).toBe(0);
         expect(report.unlabeledInteractiveCount).toBe(0);
         expect(report.explicitUnsafeBlocked).toBeGreaterThan(0);

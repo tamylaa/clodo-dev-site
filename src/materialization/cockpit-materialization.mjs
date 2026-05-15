@@ -75,6 +75,7 @@ function buildFallbackPulseFields(consolidatedData = {}) {
  * @param {object} input.consolidatedData
  * @param {object|null} input.aiResult
  * @param {object|null} input.trends
+ * @param {object|null} [input.amplificationInsights]
  * @param {string} input.siteUrl
  * @param {string} input.siteDomain
  * @param {number} input.days
@@ -87,6 +88,8 @@ export function buildUserCockpitApiPayload(input) {
     consolidatedData,
     aiResult,
     trends,
+    amplificationInsights = null,
+    distributionSurfaceRegistry = [],
     siteUrl,
     siteDomain,
     days,
@@ -100,6 +103,8 @@ export function buildUserCockpitApiPayload(input) {
     consolidatedData,
     aiResult,
     trends,
+    amplificationInsights,
+    distributionSurfaceRegistry,
     recommendationBatches: aiResult?.recommendations?.length
       ? [{ recommendations: aiResult.recommendations, generatedAt: aiResult.timestamp || null }]
       : [],

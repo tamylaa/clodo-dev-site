@@ -243,7 +243,9 @@ export function getDefaultRecommendation() {
 
 export function serializeRecommendation(p) {
   const d = getDefaultRecommendation();
-  if (!p || typeof p !== 'object') return d;
+  if (!p || typeof p !== 'object') {
+    return d;
+  }
   return {
     id: p.id ?? d.id,
     type: p.type ?? d.type,
@@ -441,6 +443,8 @@ export function buildClientDataJSON(d, options = {}) {
     aeoReadiness: d.aeoReadiness || null, // pulse/explore AEO cards
     discoverySignals: d.discoverySignals || null, // pulse/explore discovery status
     mentionCitationTelemetry: d.mentionCitationTelemetry || null, // pulse/explore ownership split
+    amplificationInsights: d.amplificationInsights || null, // amplification lens overlays
+    loopProof: d.loopProof || null, // adoption loop proof view
     // ── Fields consumed by export.mjs, ai.mjs, actions.mjs ──
     // P0-2: Slim consolidatedData — keep summary + metadata only (used by
     // actions.mjs, data-health-strip). Bulky `rows`/`pages`/`gsc` are

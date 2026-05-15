@@ -39,20 +39,41 @@ import { handleCockpit, handleVisualizationDashboard } from './routes/cockpit-ro
 import { handleUserCockpit, handleRenderDiagnosticsAdmin, handleAdminUserCockpitCacheList, handleAdminUserConsolidatedRead, handleAdminUserCockpitWarm, handleAgentContext, handleSiteHistory } from '../api/user-cockpit-handler.mjs';
 import { handleCockpitDataAPI } from '../api/cockpit-data-api.mjs';
 import { handleRecommendationsAPI } from '../api/recommendations-api.mjs';
+import {
+  handleGetDistributionSurfaces,
+  handleUpsertDistributionSurfaces,
+} from '../api/distribution-surfaces-api.mjs';
+import {
+  handleGetScoringAudit,
+  handleGetFactorTimeline,
+  handleGetFactorDrilldown,
+  handleGetMeasurementReadiness,
+  handleGetCalibrationHistory,
+  handleGetScoreDelta,
+  handleGetScoringSummary,
+} from '../api/scoring-audit-api.mjs';
 import { buildExploreView } from '../visualization/cockpit/components/explore-view.mjs';
 import { buildGrowthView } from '../visualization/cockpit/components/growth-view.mjs';
 import { handleCockpitCSS, handleCockpitJS } from '../assets/cockpit-assets.mjs';
 import { handleUserSettings, handleSaveUserSettings } from '../api/user-settings-handler.mjs';
 import {
   handleGetOutboundSummary,
+  handleGetOutboundControlUsage,
+  handleGetOutboundWeeklyReportPage,
   handleGetOutboundPage,
   handleActivateOutbound,
   handlePauseOutbound,
+  handleAcquireFreeData,
   handleOutboundSettings,
   handleApproveProspect,
   handleRejectProspect,
   handleGetProspectDetail,
   handleGetPendingPage,
+  handleOverrideDecision,
+  handleAddOutboundContext,
+  handleMarkOutboundIrrelevant,
+  handleEscalateOutboundReview,
+  handleEditOutboundDetails,
 } from '../api/user-outbound-handler.mjs';
 import { handleEnterpriseInquiry } from '../render/shared/user-pages.mjs';
 import { handleAIRequest } from '../auth/ai-gate.mjs';
@@ -736,6 +757,18 @@ app.get('/api/my/cockpit-data', async (c) => {
   return handleCockpitDataAPI(c.req.raw, c.env, c.get('tenant'), c.executionCtx);
 });
 
+app.get('/api/cockpit/:tenant/telemetry-health', async (c) => {
+  if (!isServiceBindingOrAdmin(c.req.raw, c.env) && !(await isAuthorizedAPIRequest(c.req.raw, c.env))) {
+    return jsonError('Unauthorized — use Bearer token or access from dashboard', 401, c.req.raw);
+  }
+  const tenantId = String(c.req.param('tenant') || '').trim();
+  if (!tenantId) {
+    return jsonError('Missing tenant id', 400, c.req.raw);
+  }
+  const { handleTelemetryHealth } = await import('../platform/telemetry-health.mjs');
+  return handleTelemetryHealth(c.req.raw, c.env, tenantId);
+});
+
 function extractCockpitViewInner(html, viewId) {
   const escapedViewId = String(viewId || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
@@ -803,6 +836,46 @@ app.get('/api/my/cockpit-view', async (c) => {
 // Recommendations API — Lazy-load full recommendations list for All tab
 app.get('/api/my/recommendations', async (c) => {
   return handleRecommendationsAPI(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/distribution-surfaces', async (c) => {
+  return handleGetDistributionSurfaces(c.req.raw, c.env, c.get('tenant'));
+});
+
+
+app.post('/api/my/distribution-surfaces', async (c) => {
+  return handleUpsertDistributionSurfaces(c.req.raw, c.env, c.executionCtx, c.get('tenant'));
+});
+
+// Scoring Audit API — Audit trails, drill-downs, and scoring analysis
+app.get('/api/my/scoring/audit', async (c) => {
+  return handleGetScoringAudit(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/factor-timeline/:factorId', async (c) => {
+  c.req.params = { factorId: c.req.param('factorId') };
+  return handleGetFactorTimeline(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/factor-drilldown/:factorId', async (c) => {
+  c.req.params = { factorId: c.req.param('factorId') };
+  return handleGetFactorDrilldown(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/measurement-readiness', async (c) => {
+  return handleGetMeasurementReadiness(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/calibration-history', async (c) => {
+  return handleGetCalibrationHistory(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/score-delta', async (c) => {
+  return handleGetScoreDelta(c.req.raw, c.env, c.get('tenant'));
+});
+
+app.get('/api/my/scoring/summary', async (c) => {
+  return handleGetScoringSummary(c.req.raw, c.env, c.get('tenant'));
 });
 
 // Agent context — lean distilled summary for AI agent workflows (session or Bearer auth)
@@ -894,6 +967,39 @@ app.post('/api/my/nav-event', async (c) => {
   return c.json({ ok: true });
 });
 
+// Loop control telemetry — logs human steering interactions in cockpit loop view
+app.post('/api/my/loop-control-event', async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    const controlRaw = typeof body?.control === 'string' ? body.control : '';
+    const statusRaw = typeof body?.status === 'string' ? body.status : '';
+    const detailRaw = typeof body?.detail === 'string' ? body.detail : '';
+    const control = controlRaw.trim().toLowerCase().replace(/[^a-z_]/g, '').slice(0, 40);
+    const status = statusRaw.trim().toLowerCase().replace(/[^a-z_]/g, '').slice(0, 24) || 'triggered';
+    const detail = detailRaw.trim().slice(0, 220);
+    if (!control) {
+      return c.json({ ok: true });
+    }
+
+    const sessionUser = await getSessionUser(c.req.raw, c.env);
+    const rememberedEmail = await getRememberedEmail(c.req.raw, c.env);
+    const email = sessionUser?.email || rememberedEmail || 'anonymous';
+
+    c.executionCtx.waitUntil(
+      logJourneyEvent(c.env, email, JOURNEY_EVENTS.LOOP_CONTROL_USED, {
+        page: '/my#view-loop',
+        detail: [control, status, detail].filter(Boolean).join(' | ').slice(0, 220),
+        control,
+        status,
+      })
+    );
+  } catch {
+    /* sendBeacon/fetch keepalive telemetry — always 200 */
+  }
+
+  return c.json({ ok: true });
+});
+
 // Keyword rank history — position history from D1
 app.get('/api/my/keyword-history', async (c) => {
   const { getKeywordHistory: getKwHistory } = await import('../database/rank-tracker.mjs');
@@ -928,11 +1034,20 @@ app.get('/my/outbound', async (c) => {
 app.get('/my/outbound/summary', async (c) => {
   return handleGetOutboundSummary(c.req.raw, c.env, c.get('tenant'));
 });
+app.get('/my/outbound/control-usage', async (c) => {
+  return handleGetOutboundControlUsage(c.req.raw, c.env, c.get('tenant'));
+});
+app.get('/my/outbound/reports/weekly', async (c) => {
+  return handleGetOutboundWeeklyReportPage(c.req.raw, c.env, c.get('tenant'));
+});
 app.post('/my/outbound/activate', async (c) => {
   return handleActivateOutbound(c.req.raw, c.env, c.get('tenant'));
 });
 app.post('/my/outbound/pause', async (c) => {
   return handlePauseOutbound(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/acquire-free-data', async (c) => {
+  return handleAcquireFreeData(c.req.raw, c.env, c.get('tenant'));
 });
 app.post('/my/outbound/settings', async (c) => {
   return handleOutboundSettings(c.req.raw, c.env, c.get('tenant'));
@@ -945,6 +1060,21 @@ app.post('/my/outbound/approve', async (c) => {
 });
 app.post('/my/outbound/reject', async (c) => {
   return handleRejectProspect(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/override', async (c) => {
+  return handleOverrideDecision(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/context', async (c) => {
+  return handleAddOutboundContext(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/mark-irrelevant', async (c) => {
+  return handleMarkOutboundIrrelevant(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/escalate', async (c) => {
+  return handleEscalateOutboundReview(c.req.raw, c.env, c.get('tenant'));
+});
+app.post('/my/outbound/edit-details', async (c) => {
+  return handleEditOutboundDetails(c.req.raw, c.env, c.get('tenant'));
 });
 app.get('/my/outbound/record/:id', async (c) => {
   return handleGetProspectDetail(c.req.raw, c.env, c.get('tenant'), c.req.param('id'));
@@ -1541,7 +1671,7 @@ app.post('/platform/events', async (c) => {
   try {
     const body = await c.req.json();
     const { validateIncomingPlatformEvent } = await import('../platform/event-contracts.mjs');
-    const validation = validateIncomingPlatformEvent(body);
+    const validation = validateIncomingPlatformEvent(body, { enforceCoreEvent: true });
     if (!validation.ok) {
       return c.json(
         {
@@ -1556,12 +1686,24 @@ app.post('/platform/events', async (c) => {
 
     const { emitPlatformEvent } = await import('../platform/event-bus.mjs');
     const normalized = validation.normalized;
-    const identity = { ...(normalized.identity || {}), tenantId: c.get('tenant')?.siteId };
+    const identity = {
+      ...(normalized.identity || {}),
+      tenantId: normalized.coreEvent?.tenant_id || c.get('tenant')?.siteId,
+    };
     const result = await emitPlatformEvent(c.env, normalized.event, normalized.data || {}, identity, {
       schemaVersion: normalized.schemaVersion,
+      schema_version: normalized.schema_version,
+      eventId: normalized.eventId,
+      correlationId: normalized.correlationId,
+      sourceWorker: normalized.sourceWorker,
+      channel: normalized.channel,
       sourceEventId: normalized.sourceEventId,
       occurredAt: normalized.occurredAt,
+      enforceCoreEvent: true,
     });
+    if (result?.error) {
+      return c.json({ ok: false, code: result.error, errors: result.validationErrors || [] }, 400);
+    }
     return c.json({ ok: true, warnings: validation.warnings, ...result });
   } catch (e) {
     log.error('[Platform Events] Error:', e.message);
@@ -1677,7 +1819,12 @@ app.get('/platform/dlq', async (c) => {
       items.push({ key: key.name, event: JSON.parse(raw) });
     }
   }
-  return c.json({ ok: true, count: items.length, items });
+  const { listTelemetryDlqEvents } = await import('../platform/telemetry-store.mjs');
+  const telemetryItems = await listTelemetryDlqEvents(c.env, {
+    tenantId: new URL(c.req.url).searchParams.get('tenant') || undefined,
+    limit: 100,
+  });
+  return c.json({ ok: true, count: items.length + telemetryItems.length, items, telemetryItems });
 });
 
 function getReplayDedupKey(raw) {
@@ -1723,6 +1870,11 @@ app.post('/platform/dlq/replay', async (c) => {
   const startedAt = new Date().toISOString();
   const keys = (listed.keys || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const seenReplayKeys = new Set();
+
+  const { replayTelemetryDlqEvents } = await import('../platform/telemetry-store.mjs');
+  const telemetryReplay = dryRun
+    ? await replayTelemetryDlqEvents(c.env, { limit, dryRun: true })
+    : await replayTelemetryDlqEvents(c.env, { limit, dryRun: false });
 
   for (const key of keys) {
     scanned++;
@@ -1777,6 +1929,7 @@ app.post('/platform/dlq/replay', async (c) => {
     deduped,
     replayed,
     failed,
+    telemetryReplay,
     remainingEstimate: Math.max(0, (keys || []).length - replayed),
   };
   try {
@@ -2385,4 +2538,15 @@ export default {
     return app.fetch(request, env, ctx);
   },
   scheduled,
+  async queue(batch, env) {
+    const { ingestQueuedTelemetryMessage } = await import('../platform/telemetry-store.mjs');
+    for (const message of batch.messages || []) {
+      const result = await ingestQueuedTelemetryMessage(env, message);
+      if (result.ok) {
+        message.ack?.();
+      } else {
+        message.retry?.();
+      }
+    }
+  },
 };

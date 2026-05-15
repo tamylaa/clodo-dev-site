@@ -157,6 +157,153 @@ export function getActionsModule() {
     window.location.href = '/my/outbound/pending';
   };
 
+  window.logLoopControlEvent = function(control, status, detail) {
+    try {
+      var payload = {
+        control: String(control || '').slice(0, 64),
+        status: String(status || 'attempted').slice(0, 24),
+        detail: String(detail || '').slice(0, 180),
+        view: 'loop',
+      };
+      fetch('/api/my/loop-control-event', {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(function() {});
+    } catch (_e) {
+      // Telemetry must stay non-blocking.
+    }
+  };
+
+  function _loopPrimaryPendingQueueId() {
+    var raw = D && D.loopProof && D.loopProof.dispatch
+      ? D.loopProof.dispatch.primaryPendingQueueId
+      : null;
+    var queueId = Number.parseInt(raw, 10);
+    return Number.isInteger(queueId) && queueId > 0 ? queueId : null;
+  }
+
+  function _loopQueueHint() {
+    var queueId = _loopPrimaryPendingQueueId();
+    return queueId ? ('queue item #' + queueId) : 'current queue context';
+  }
+
+  function _rememberLoopActionFeedback(message) {
+    try {
+      if (!message) return;
+      sessionStorage.setItem('loop_action_feedback', String(message).slice(0, 180));
+    } catch (_e) {}
+  }
+
+  function _flushLoopActionFeedback() {
+    try {
+      var msg = sessionStorage.getItem('loop_action_feedback');
+      if (!msg) return;
+      sessionStorage.removeItem('loop_action_feedback');
+      if (typeof window.showToast === 'function') {
+        window.showToast(msg, 'info');
+      }
+    } catch (_e) {}
+  }
+
+  function _loopActionBody(extra) {
+    var body = extra ? Object.assign({}, extra) : {};
+    var queueId = _loopPrimaryPendingQueueId();
+    if (queueId) body.queue_id = queueId;
+    return body;
+  }
+
+  function _loopPendingPath(focus) {
+    var path = '/my/outbound/pending?focus=' + encodeURIComponent(String(focus || 'review'));
+    var queueId = _loopPrimaryPendingQueueId();
+    if (queueId) {
+      path += '&queue_id=' + encodeURIComponent(String(queueId));
+    }
+    return path;
+  }
+
+  window.loopOpenPendingApprovals = function() {
+    window.logLoopControlEvent('approve', 'triggered', 'open_pending_queue');
+    _rememberLoopActionFeedback('Opening pending decisions for ' + _loopQueueHint());
+    window.location.href = _loopPendingPath('review');
+  };
+
+  window.loopPauseOutbound = async function() {
+    window.logLoopControlEvent('pause', 'triggered', 'pause_outbound');
+    await window.outboundPause();
+  };
+
+  window.loopEscalateReview = function() {
+    window.logLoopControlEvent('escalate', 'triggered', 'open_pending_review_queue');
+    _rememberLoopActionFeedback('Escalation queued for ' + _loopQueueHint());
+    fetch('/my/outbound/escalate', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_escalate' }))
+    }).catch(function() {});
+    window.location.href = _loopPendingPath('escalate');
+  };
+
+  window.loopEditOutboundSettings = function() {
+    window.logLoopControlEvent('edit', 'triggered', 'open_outbound_settings');
+    _rememberLoopActionFeedback('Opening outbound settings from loop context');
+    fetch('/my/outbound/edit-details', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(_loopActionBody({ notes: 'cockpit_loop_edit' }))
+    }).catch(function() {});
+    window.location.href = '/my/outbound?focus=settings';
+  };
+
+  window.loopOverrideDecision = function() {
+    window.logLoopControlEvent('override', 'triggered', 'open_override_review_queue');
+    _rememberLoopActionFeedback('Override requested for ' + _loopQueueHint());
+    fetch('/my/outbound/override', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_override' }))
+    }).catch(function() {});
+    window.location.href = _loopPendingPath('override');
+  };
+
+  window.loopAddContext = function() {
+    var note = window.prompt('Add context for the agent (max 500 chars):', '');
+    if (note == null) return;
+    var context = String(note || '').trim().slice(0, 500);
+    if (!context) {
+      window.showToast('Context cannot be empty', 'error');
+      return;
+    }
+    window.logLoopControlEvent('add_context', 'triggered', 'save_context');
+    _rememberLoopActionFeedback('Context captured for ' + _loopQueueHint());
+    fetch('/my/outbound/context', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(_loopActionBody({ context: context }))
+    }).catch(function() {});
+    window.location.href = '/my/outbound?focus=context';
+  };
+
+  window.loopMarkIrrelevant = function() {
+    var ok = window.confirm('Mark current selection as irrelevant? This will suppress this queue item when applicable.');
+    if (!ok) return;
+    window.logLoopControlEvent('mark_irrelevant', 'triggered', 'mark_irrelevant');
+    _rememberLoopActionFeedback('Marked as irrelevant in ' + _loopQueueHint());
+    fetch('/my/outbound/mark-irrelevant', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_mark_irrelevant' }))
+    }).catch(function() {});
+    window.location.href = _loopPendingPath('irrelevant');
+  };
+
   window.outboundSetApprovalFromToggle = async function(el) {
     try {
       var enabled = Boolean(el && el.checked);
@@ -233,6 +380,8 @@ export function getActionsModule() {
   };
 
   var contentRewrites = D.contentRewrites || {};
+  _flushLoopActionFeedback();
+
   var rewritesByUrl = {};
   (function buildRewriteIndex() {
     var rws = contentRewrites.rewrites || contentRewrites.pages || [];

@@ -73,6 +73,8 @@ import {
 } from '../config/testing-flags.mjs';
 import { probeDiscoveryArtifacts } from '../insights/discovery-artifact-probe.mjs';
 import { AEO_DISCOVERY } from '../config/aeo-constants.mjs';
+import { loadUserDistributionSurfaceRegistry } from './distribution-surfaces-api.mjs';
+import { fetchTenantMarketingMetrics } from './user-cockpit-marketing-metrics.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'user-cockpit' });
 
@@ -83,6 +85,16 @@ const AI_RESULT_STALE_POLICY = Object.freeze({
 });
 
 const CONSOLIDATED_PERSIST_MODE = 'cache-materialization';
+const LOOP_PROOF_SCHEMA_VERSION = 'loop-proof-summary.v1';
+const LOOP_PROOF_HUMAN_CONTROLS = Object.freeze([
+  'approve',
+  'pause',
+  'edit',
+  'override',
+  'add_context',
+  'mark_irrelevant',
+  'escalate',
+]);
 
 function _buildConsolidatedCacheEnvelope({ data, siteUrl, days, source }) {
   return {
@@ -116,6 +128,185 @@ function _hasRenderableSeriesData(payload) {
     typeof summarySnapshot === 'object' &&
     Object.keys(summarySnapshot).length > 0;
   return hasGscDailyTotals || hasGscQuerySeries || hasMultiSourceTrends || hasSummarySnapshot;
+}
+
+function _positiveNumber(value) {
+  const parsed = Number(value || 0);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function _buildLoopProofSummary({
+  siteDomain,
+  userEmail,
+  outboundStats,
+  pendingApprovalItems,
+  agentQueue,
+  agentLedger,
+  agentCumulativeImpact,
+  recommendationOutcomes,
+  impactData,
+  governanceSlo,
+  telemetryHealth,
+}) {
+  const funnel = outboundStats?.funnel || {};
+  const sent = _positiveNumber(funnel.sent);
+  const engaged = _positiveNumber(funnel.engaged);
+  const converted = _positiveNumber(funnel.converted);
+  const pendingApprovals = _positiveNumber(outboundStats?.pending_approvals);
+  const primaryPendingQueueId = Number.isInteger(pendingApprovalItems?.[0]?.id)
+    ? pendingApprovalItems[0].id
+    : null;
+  const activeAgentActions = Array.isArray(agentQueue) ? agentQueue.length : 0;
+  const completedAgentActions = Array.isArray(agentLedger) ? agentLedger.length : 0;
+  const checkIns = Array.isArray(impactData?.checkIns) ? impactData.checkIns.length : 0;
+  const governanceDecisions = _positiveNumber(governanceSlo?.total);
+  const verifiedOutcomes = _positiveNumber(
+    recommendationOutcomes?.verified ||
+    recommendationOutcomes?.verifiedCount ||
+    recommendationOutcomes?.completed ||
+    recommendationOutcomes?.completedCount
+  );
+  const improvedOutcomes = _positiveNumber(
+    recommendationOutcomes?.improved ||
+    recommendationOutcomes?.improvedCount
+  );
+  const outcomeTotal = _positiveNumber(recommendationOutcomes?.total);
+  const smallWins = [];
+
+  if (converted > 0) {
+    smallWins.push({ type: 'converted', label: 'Converted touches', value: converted });
+  }
+  if (engaged > 0) {
+    smallWins.push({ type: 'engaged', label: 'Engaged touches', value: engaged });
+  }
+  if (verifiedOutcomes > 0) {
+    smallWins.push({ type: 'verified_outcome', label: 'Verified recommendation outcomes', value: verifiedOutcomes });
+  }
+  if (checkIns > 0) {
+    smallWins.push({ type: 'impact_check_in', label: 'Impact check-ins ready', value: checkIns });
+  }
+
+  const loopStatus = converted > 0
+    ? 'learned'
+    : engaged > 0
+      ? 'outcome_seen'
+      : sent > 0
+        ? 'sent'
+        : activeAgentActions > 0 || pendingApprovals > 0
+          ? 'planned'
+          : 'observing';
+
+  const correlationSeed = [
+    siteDomain || userEmail || 'user-oauth',
+    primaryPendingQueueId || 'none',
+    sent,
+    engaged,
+    converted,
+  ].join(':');
+  let correlationHash = 2166136261;
+  for (let i = 0; i < correlationSeed.length; i += 1) {
+    correlationHash ^= correlationSeed.charCodeAt(i);
+    correlationHash = Math.imul(correlationHash, 16777619);
+  }
+  const correlationId = `loop-${(correlationHash >>> 0).toString(16).padStart(8, '0')}`;
+
+  const channelHealth = converted > 0 || engaged > 0
+    ? 'responsive'
+    : sent > 0
+      ? 'active'
+      : pendingApprovals > 0
+        ? 'awaiting_human_approval'
+        : outboundStats?.status === 'active'
+          ? 'ready'
+          : 'inactive';
+
+  const priorUpdated = Boolean(verifiedOutcomes > 0 || governanceDecisions > 0 || completedAgentActions > 0);
+  const calibrationDelta = outcomeTotal > 0
+    ? Number((improvedOutcomes / Math.max(1, outcomeTotal)).toFixed(3))
+    : priorUpdated
+      ? 0.1
+      : 0;
+  const evidenceState = priorUpdated
+    ? 'ready'
+    : (engaged > 0 || sent > 0 || pendingApprovals > 0)
+      ? 'collecting'
+      : 'pending';
+  const telemetryConfidence = Number(telemetryHealth?.confidenceScore || 0);
+  const telemetryMeasurementState = telemetryHealth?.measurementState || 'pending_staging_proof';
+  const telemetryAutonomyTier = telemetryHealth?.autonomy?.recommendedTier || 'observe_only';
+  const telemetryCaveats = Array.isArray(telemetryHealth?.caveats) ? telemetryHealth.caveats : [];
+  const telemetryGateOpen = telemetryConfidence >= 75 && telemetryAutonomyTier !== 'observe_only';
+  const nextMoveOwner = pendingApprovals > 0 || !telemetryGateOpen ? 'human' : 'agent';
+  const nextMoveAction = pendingApprovals > 0
+    ? 'review_pending_approvals'
+    : telemetryGateOpen
+      ? 'continue_observing'
+      : 'collect_more_telemetry';
+
+  return {
+    schemaVersion: LOOP_PROOF_SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    tenantId: siteDomain || userEmail || 'user-oauth',
+    subjectId: siteDomain || userEmail || 'user-oauth',
+    correlationId,
+    loopStatus,
+    signal: {
+      source: 'visibility-analytics',
+      detectedAt: null,
+      evidence: {
+        hasRecommendationOutcomes: Boolean(recommendationOutcomes),
+        hasImpactData: Boolean(impactData),
+        hasOutboundStats: Boolean(outboundStats),
+      },
+    },
+    decision: {
+      source: 'matrikz',
+      activeActions: activeAgentActions,
+      completedActions: completedAgentActions,
+      cumulativeImpact: agentCumulativeImpact || null,
+    },
+    dispatch: {
+      source: 'visibility-marketing',
+      status: outboundStats?.status || 'not_configured',
+      cadence: outboundStats?.cadence ?? null,
+      pendingApprovals,
+      primaryPendingQueueId,
+    },
+    execution: {
+      source: 'skrip',
+      channelHealth,
+      funnel: {
+        discovered: _positiveNumber(funnel.discovered),
+        qualified: _positiveNumber(funnel.qualified),
+        sent,
+        engaged,
+        converted,
+      },
+    },
+    outcome: {
+      recommendationOutcomes: recommendationOutcomes || null,
+      impactCheckIns: checkIns,
+      smallWinCount: smallWins.length,
+    },
+    learning: {
+      priorUpdated,
+      calibrationDelta,
+      governanceDecisions,
+      evidenceState,
+    },
+    metadata: {
+      telemetry_health: telemetryHealth || null,
+      measurement_state: telemetryMeasurementState,
+      autonomy_tier: telemetryAutonomyTier,
+      caveats: telemetryCaveats,
+    },
+    humanControls: LOOP_PROOF_HUMAN_CONTROLS,
+    smallWins,
+    nextMove: {
+      owner: nextMoveOwner,
+      action: nextMoveAction,
+    },
+  };
 }
 
 // ─── AI Enrichment Helpers ───────────────────────────────────────────────────
@@ -1415,11 +1606,15 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
     let ownershipTrendline = null;
     let discoverySignals = null;
     let outboundStats = null;
+    let marketingMetrics = null;
     let governanceSlo = null;
+    let telemetryHealth = null;
+    let amplificationInsights = null;
     let agentQueue = [];
     let agentLedger = [];
     let agentCumulativeImpact = null;
     let automationPolicy = null;
+    let distributionSurfaceRegistry = [];
     let recommendationOutcomes = null;
     const platformRecommendationBatches = [];
 
@@ -1599,6 +1794,18 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         logger.warn('[UserCockpit] Non-critical error:', e.message || e);
       }
 
+      try {
+        const distributionRegistry = await loadUserDistributionSurfaceRegistry(env, userEmail, {
+          tenantContext: analyticsTenant,
+          explicitSiteUrl: siteUrl,
+        });
+        distributionSurfaceRegistry = Array.isArray(distributionRegistry?.entries)
+          ? distributionRegistry.entries
+          : [];
+      } catch {
+        distributionSurfaceRegistry = [];
+      }
+
       // Load outcome scores for action contract prioritization feedback
       try {
         const { createActionContractEngine } = await import('../ai/action-contract.mjs');
@@ -1648,9 +1855,12 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       // Load outbound pipeline stats from D1 using shared summary query.
       if (env.DB) {
         try {
-          const { getOutboundSummary } = await import('../outbound/outbound-funnel-query.mjs');
+          const { getOutboundSummary, getPendingApprovals } = await import('../outbound/outbound-funnel-query.mjs');
           const outboundSiteId = analyticsTenant?.siteId || siteDomain || userEmail || 'default';
           const summary = await getOutboundSummary(env.DB, outboundSiteId);
+          const pendingPreview = Number(summary?.pending_approvals || 0) > 0
+            ? await getPendingApprovals(env.DB, outboundSiteId, { limit: 1, offset: 0 })
+            : { items: [] };
           let v2Config = { cadence: 25, pool_prompt: '' };
           try {
             const rawV2 = await env.KV_ANALYTICS?.get(`outbound:v2:config:${outboundSiteId}`, 'json');
@@ -1677,6 +1887,7 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
             discovery_mode: summary?.discovery_mode || 'default',
             require_approval: Number(summary?.require_approval || 0),
             pending_approvals: Number(summary?.pending_approvals || 0),
+            pending_items: Array.isArray(pendingPreview?.items) ? pendingPreview.items.slice(0, 1) : [],
             pool_qualified: Number(summary?.pool_qualified || 0),
             cadence: v2Config.cadence,
             pool_prompt: v2Config.pool_prompt,
@@ -1708,6 +1919,29 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
         } catch (e) {
           logger.warn('[UserCockpit] Governance SLO query failed (non-fatal):', e.message);
         }
+      }
+
+      // Pull interaction-rate telemetry from visibility-marketing when available.
+      // Fail-open: amplification scoring should still run when this binding is down.
+      if (outboundStats) {
+        const outboundSiteId = analyticsTenant?.siteId || siteDomain || userEmail || 'default';
+        marketingMetrics = await fetchTenantMarketingMetrics({
+          env,
+          outboundSiteId,
+          windowDays: 30,
+          logger,
+          caller: 'visibility-analytics',
+        });
+      }
+
+      try {
+        const { buildTelemetryHealth } = await import('../platform/telemetry-health.mjs');
+        telemetryHealth = await buildTelemetryHealth(env, {
+          tenantId: analyticsTenant?.siteId || siteDomain || userEmail || 'default',
+          windowHours: 24,
+        });
+      } catch (e) {
+        logger.warn('[UserCockpit] Telemetry health query failed (non-fatal):', e.message);
       }
 
       // Load latest ownership trendline rollups from R2 (Phase 3-B read path).
@@ -2073,13 +2307,30 @@ export async function handleUserCockpit(request, env, tenant, ctx = null) {
       ownershipTrendline,
       discoverySignals,
       outboundStats,
+      marketingMetrics,
       governanceSlo,
+      telemetryHealth,
+      amplificationInsights,
       outcomeScores,
       agentQueue,
       agentLedger,
       agentCumulativeImpact,
       automationPolicy,
+      distributionSurfaceRegistry,
       recommendationOutcomes,
+      loopProof: _buildLoopProofSummary({
+        siteDomain,
+        userEmail,
+        outboundStats,
+        pendingApprovalItems: outboundStats?.pending_items || [],
+        agentQueue,
+        agentLedger,
+        agentCumulativeImpact,
+        recommendationOutcomes,
+        impactData,
+        governanceSlo,
+        telemetryHealth,
+      }),
       cockpitLazyViewsEnabled: lazyViewsEnabled,
       branding: {
         ...brand,

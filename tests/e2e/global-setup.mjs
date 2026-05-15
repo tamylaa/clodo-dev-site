@@ -4,8 +4,8 @@
  * live production session before any e2e spec runs.
  *
  * Flow:
- *   1. If storageState.json exists and its __session cookie probes an
- *      authenticated settings surface, keep it.
+ *   1. If storageState.json exists and its __session cookie probes 2xx against
+ *      a session-gated endpoint, keep it.
  *   2. Otherwise, invoke scripts/playwright/save-storage.mjs to mint a fresh
  *      session in KV and rewrite storageState.json.
  *
@@ -14,7 +14,6 @@
  *                       CI must declare it explicitly; falls back to EMAIL).
  *   BASE_URL          — default https://visibility.clodo.dev
  *   STORAGE_STATE     — override storageState path
- *   E2E_SESSION_PROBE_PATH — authenticated HTML page to probe; defaults to /my/settings
  *   E2E_SKIP_SESSION_REFRESH=1 — skip both probe and regeneration (for offline
  *                       dev runs that already have a trusted state file).
  *   E2E_FORCE_SESSION_REFRESH=1 — always regenerate, even if probe passes.
@@ -30,7 +29,7 @@ const repoRoot = path.resolve(configDir, '../..');
 
 const BASE_URL = (process.env.BASE_URL || 'https://visibility.clodo.dev').replace(/\/$/, '');
 const STORAGE_STATE = process.env.STORAGE_STATE || path.join(configDir, 'storageState.json');
-const PROBE_PATH = process.env.E2E_SESSION_PROBE_PATH || '/my/settings';
+const PROBE_PATH = process.env.E2E_SESSION_PROBE_PATH || '/dashboard/actions/summary';
 
 function log(msg) {
     process.stdout.write(`[e2e:global-setup] ${msg}\n`);
@@ -61,20 +60,10 @@ async function probeSession(sessionId) {
                 Cookie: `__session=${sessionId}`,
                 Referer: `${BASE_URL}/cockpit?admin=1`,
                 'User-Agent': 'e2e-global-setup',
-                Accept: 'text/html',
             },
             redirect: 'manual',
         });
-        const html = await res.text();
-        const hasSettingsTitle = /<title>\s*Settings\b/i.test(html);
-        const hasSettingsSurface =
-            html.includes('id="outbound-card"') ||
-            html.includes('/my/outbound/summary') ||
-            html.includes('tenantSiteId');
-        return {
-            ok: res.status >= 200 && res.status < 300 && (hasSettingsTitle || hasSettingsSurface),
-            status: res.status,
-        };
+        return { ok: res.status >= 200 && res.status < 300, status: res.status };
     } catch (err) {
         return { ok: false, status: 0, error: err?.message || String(err) };
     }

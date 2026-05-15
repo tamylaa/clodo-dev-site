@@ -96,6 +96,17 @@ service = "visibility-marketing"
 binding = "GOVERNANCE"
 service = "visibility-governance"
 
+# CoreEvent ingestion queue. Direct D1/KV ingestion remains the production
+# fallback, but queue binding is active for decoupled producer/consumer flows.
+[[queues.producers]]
+binding = "TELEMETRY_EVENTS"
+queue = "visibility-telemetry-events"
+
+[[queues.consumers]]
+queue = "visibility-telemetry-events"
+max_batch_size = 20
+max_batch_timeout = 5
+
 # Environment variables (set in Cloudflare dashboard)
 [vars]
 ANALYTICS_RETENTION_DAYS = "90"

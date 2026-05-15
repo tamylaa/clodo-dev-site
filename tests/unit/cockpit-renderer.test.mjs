@@ -108,6 +108,7 @@ function extractDataFromHTML(html) {
 // We mock them to isolate the renderer logic.
 
 let renderCockpit
+let computeCockpitData
 
 beforeEach(async () => {
   vi.resetModules()
@@ -248,6 +249,7 @@ window.__cockpitData = ${JSON.stringify(payload).replace(/<\//g, '<\\/')};
 
   const mod = await import('../../src/visualization/cockpit/cockpit-renderer.mjs')
   renderCockpit = mod.renderCockpit
+  computeCockpitData = mod.computeCockpitData
 })
 
 afterEach(() => {
@@ -364,6 +366,22 @@ describe('renderCockpit', () => {
     const html = renderCockpit({ impactData: { overall: { successRate: 0.75 }, recentWins: [] } })
     const data = extractDataFromHTML(html)
     expect(data.impactData).toEqual({ overall: { successRate: 0.75 }, recentWins: [], checkIns: [] })
+  })
+
+  it('should pass loopProof through the computed view model', () => {
+    const recommendationOutcomes = { total: 2, improved: 1, flat: 0, declined: 0, pending: 1 }
+    const data = computeCockpitData({
+      loopProof: {
+        loopStatus: 'learned',
+        outcome: { recommendationOutcomes, impactCheckIns: 1, smallWinCount: 1 },
+        execution: { funnel: { sent: 3, engaged: 2, converted: 1 } },
+      },
+    })
+
+    expect(data.loopProof.loopStatus).toBe('learned')
+    expect(data.loopProof.execution.funnel.converted).toBe(1)
+    expect(data.recommendationOutcomes).toEqual(recommendationOutcomes)
+    expect(data.payloadMeta.families.loopProof.source).toBe('contract')
   })
 
   it('should compute KPI trend from queryDateSeries', () => {

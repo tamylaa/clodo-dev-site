@@ -668,6 +668,9 @@ describe('Copilot view', () => {
     expect(html).toContain('data-scoring-category="amplification"')
     expect(html).toContain('cp-data-health-button')
     expect(html).toContain('Data Health')
+    expect(html).toContain('data-source-provenance')
+    expect(html).toContain('contact_attribution_touches')
+    expect(html).toContain('data-fn="nudgeDataHealth"')
     // Distribution Surface Registry section should not appear in the SSR HTML
     expect(html).not.toContain('Distribution Surface Registry')
     // D×A×Q scoring block should not appear in the SSR HTML

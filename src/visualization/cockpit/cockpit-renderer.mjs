@@ -383,6 +383,8 @@ export function computeCockpitData(analyticsData = {}) {
     anomalyResults = null,
     aiEngineStatus = null,
     impactData = null,
+    loopProof = null,
+    recommendationOutcomes = null,
     predictions = null,
     pageSpeed = null,
     backlinks = null,
@@ -789,6 +791,8 @@ export function computeCockpitData(analyticsData = {}) {
       }
       : null,
     impactData: { ...impactData, checkIns },
+    loopProof: loopProof || null,
+    recommendationOutcomes: recommendationOutcomes || loopProof?.outcome?.recommendationOutcomes || null,
     kpiTrend,
     actionEvents,
     geoOpportunities,
@@ -825,6 +829,9 @@ export function computeCockpitData(analyticsData = {}) {
     ownershipTrendline: ownershipTrendline || null,
     outboundStats: outboundStats || null,
     governanceSlo: governanceSlo || null,
+    distributionSurfaceRegistry: Array.isArray(analyticsData?.distributionSurfaceRegistry)
+      ? analyticsData.distributionSurfaceRegistry
+      : [],
     agentQueue: agentQueue || [],
     agentLedger: agentLedger || [],
     agentCumulativeImpact: agentCumulativeImpact || null,

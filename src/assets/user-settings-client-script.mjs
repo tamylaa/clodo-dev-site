@@ -496,9 +496,9 @@ export function renderSettingsClientScript({
 
     function sanitizeEmbeddedContent(value) {
       return String(value || '')
-        .replace(/<\/(style|script)/gi, '<\\/$1')
-        .replace(/<script\b/gi, '&lt;script')
-        .replace(/javascript\s*:/gi, 'blocked:');
+        .replace(/<\\\/(style|script)/gi, '<\\\\/$1')
+        .replace(/<script\\b/gi, '&lt;script')
+        .replace(/javascript\\s*:/gi, 'blocked:');
     }
 
     bindColorPair('brand-primary-color', 'brand-primary-hex');

@@ -3,6 +3,23 @@ import { describe, it, expect } from 'vitest';
 import { getActionsModule } from '../../src/visualization/cockpit/modules/actions.mjs';
 
 describe('actions module regression guards', () => {
+    it('defines queue-aware loop helpers for pending approval targeting', () => {
+        const code = getActionsModule();
+        expect(code).toContain('function _loopPrimaryPendingQueueId()');
+        expect(code).toContain('function _loopActionBody(extra)');
+        expect(code).toContain('function _loopPendingPath(focus)');
+        expect(code).toContain("if (queueId) body.queue_id = queueId;");
+    });
+
+    it('uses queue-aware request bodies for loop mutation actions', () => {
+        const code = getActionsModule();
+        expect(code).toContain("body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_escalate' }))");
+        expect(code).toContain("body: JSON.stringify(_loopActionBody({ notes: 'cockpit_loop_edit' }))");
+        expect(code).toContain("body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_override' }))");
+        expect(code).toContain('body: JSON.stringify(_loopActionBody({ context: context }))');
+        expect(code).toContain("body: JSON.stringify(_loopActionBody({ reason: 'cockpit_loop_mark_irrelevant' }))");
+    });
+
     it('defines inline retry notice helpers', () => {
         const code = getActionsModule();
         expect(code).toContain('function clearInlineRetryNotice()');

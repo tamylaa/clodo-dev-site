@@ -62,6 +62,15 @@ export function getGuidedTourCode() {
   if (TOUR_STEPS.length === 0) return;
 
   let currentStep = 0;
+  let userSelectedView = false;
+
+  function getActiveView() {
+    var active = document.querySelector('.view.active');
+    if (!active || !active.id) {
+      return null;
+    }
+    return String(active.id).replace(/^view-/, '');
+  }
 
   // ── Create overlay elements ──
   const overlay = document.createElement('div');
@@ -172,8 +181,14 @@ export function getGuidedTourCode() {
     });
     el.classList.add('tour-highlight');
 
-    // Click the tab to show its view
-    if (el.dataset && el.dataset.view && window.switchView) {
+    // Never override a manually selected tab.
+    // This avoids racing user navigation/tests where Action/Copilot is selected
+    // before the delayed tour starts.
+    var activeView = getActiveView();
+    if (idx === 0 && activeView && activeView !== step.view) {
+      userSelectedView = true;
+    }
+    if (!userSelectedView && el.dataset && el.dataset.view && window.switchView) {
       window.switchView(el.dataset.view);
     }
 
@@ -232,6 +247,14 @@ export function getGuidedTourCode() {
       window._tourNext();
     }
   });
+
+  // If the user explicitly changes tabs, keep tour informational only.
+  document.addEventListener('click', function(e) {
+    var tab = e.target && e.target.closest ? e.target.closest('.nav-tab[data-view]') : null;
+    if (tab) {
+      userSelectedView = true;
+    }
+  }, true);
 
   // Start tour after a short delay for page to settle
   setTimeout(function() { showStep(0); }, 800);

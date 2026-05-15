@@ -102,6 +102,7 @@ let mockCreateAiEngineClient;
 let mockGetEffectivenessSummary, mockGenerateCheckIns;
 let mockTokenManager;
 let mockNormalizeRewrites;
+let mockGetOutboundSummary, mockGetPendingApprovals;
 
 // The SUT
 let handleUserCockpit;
@@ -317,6 +318,24 @@ beforeEach(async () => {
   vi.doMock('../../src/feedback/impact-tracker.mjs', () => ({
     getEffectivenessSummary: mockGetEffectivenessSummary,
     generateCheckIns: mockGenerateCheckIns,
+  }));
+
+  mockGetOutboundSummary = vi.fn(async () => ({
+    status: 'inactive',
+    discovery_mode: 'default',
+    require_approval: 1,
+    pending_approvals: 0,
+    pool_qualified: 0,
+    discovered: 0,
+    qualified: 0,
+    sent: 0,
+    engaged: 0,
+    converted: 0,
+  }));
+  mockGetPendingApprovals = vi.fn(async () => ({ items: [] }));
+  vi.doMock('../../src/outbound/outbound-funnel-query.mjs', () => ({
+    getOutboundSummary: mockGetOutboundSummary,
+    getPendingApprovals: mockGetPendingApprovals,
   }));
 
   mockNormalizeRewrites = vi.fn((arr) => arr);
@@ -718,6 +737,69 @@ describe('handleUserCockpit — cache fast-path', () => {
     expect(mockStreamRenderCockpit).toHaveBeenCalled();
     // Should NOT have called fetchGSCData (fast-path skips it)
     expect(mockFetchGSCData).not.toHaveBeenCalled();
+  });
+
+  it('emits primaryPendingQueueId in loopProof when a pending approval preview exists', async () => {
+    mockGetSessionUser.mockResolvedValue({ email: 'user@test.com' });
+    mockOAuthIntegration.getAccessToken.mockResolvedValue('tok');
+    mockGetOutboundSummary.mockResolvedValue({
+      status: 'active',
+      discovery_mode: 'default',
+      require_approval: 1,
+      pending_approvals: 2,
+      pool_qualified: 3,
+      discovered: 6,
+      qualified: 4,
+      sent: 2,
+      engaged: 1,
+      converted: 0,
+    });
+    mockGetPendingApprovals.mockResolvedValue({
+      items: [{ id: 41, status: 'pending', company: 'Example Co' }],
+    });
+
+    const env = makeEnv({
+      DB: {
+        prepare: vi.fn(() => ({
+          bind: vi.fn(() => ({
+            first: vi.fn(async () => null),
+            all: vi.fn(async () => ({ results: [] })),
+            run: vi.fn(async () => ({ success: true })),
+          })),
+        })),
+      },
+    });
+    const cachedEntry = {
+      data: makeRenderableCachedData({ summary: { totalClicks: 50 } }),
+      _schemaVersion: 'v2',
+      cachedAt: Date.now() - 60000,
+      siteUrl: 'https://fresh.example.com',
+      days: 90,
+    };
+    env.KV_ANALYTICS.get.mockImplementation(async (key) => {
+      if (key.includes('latest-consolidated')) return cachedEntry;
+      if (key.includes('user-settings')) return null;
+      if (key.includes('latest-ai-result')) return null;
+      if (key.includes('latest-pagespeed')) return null;
+      if (key.includes('ai-analysis-status')) return null;
+      if (key.includes('first-run-seen')) return '1';
+      return null;
+    });
+
+    const resp = await handleUserCockpit(makeRequest('/my'), env, makeTenant(), makeCtx());
+
+    expect(resp.status).toBe(200);
+    expect(mockGetOutboundSummary).toHaveBeenCalledWith(env.DB, 'test-site');
+    expect(mockGetPendingApprovals).toHaveBeenCalledWith(env.DB, 'test-site', { limit: 1, offset: 0 });
+
+    const analyticsData = mockBuildContracts.mock.calls.at(-1)[0];
+    expect(analyticsData.loopProof.correlationId).toMatch(/^loop-[0-9a-f]{8}$/);
+    expect(analyticsData.loopProof.dispatch.pendingApprovals).toBe(2);
+    expect(analyticsData.loopProof.dispatch.primaryPendingQueueId).toBe(41);
+    expect(analyticsData.loopProof.execution.channelHealth).toBe('responsive');
+    expect(analyticsData.loopProof.learning.priorUpdated).toBe(false);
+    expect(analyticsData.loopProof.learning.calibrationDelta).toBe(0);
+    expect(analyticsData.loopProof.learning.evidenceState).toBe('collecting');
   });
 
   it('adds metadata fallback when cached data has no metadata', async () => {

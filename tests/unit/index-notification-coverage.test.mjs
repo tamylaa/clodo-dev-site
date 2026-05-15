@@ -1431,11 +1431,24 @@ describe('index-notification router', () => {
 
     it('emits event and returns success for admin', async () => {
       isServiceBindingOrAdmin.mockReturnValue(true);
+      const timestamp = '2026-05-14T08:00:00.000Z';
       const resp = await fetch(
         makeReq('/platform/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: 'user.signup', data: { email: 'a@b.com' }, identity: { email: 'a@b.com' } }),
+          body: JSON.stringify({
+            event: 'user.signup',
+            event_id: '11111111-1111-4111-8111-111111111111',
+            correlation_id: '22222222-2222-4222-8222-222222222222',
+            tenant_id: 'tenant-a',
+            source_worker: 'visibility-analytics',
+            timestamp,
+            ingestion_timestamp: timestamp,
+            schema_version: 'v1',
+            channel: 'web',
+            data: { email: 'a@b.com' },
+            identity: { email: 'a@b.com' },
+          }),
         }),
         env,
         ctx,
@@ -1472,11 +1485,23 @@ describe('index-notification router', () => {
     it('returns 500 when emitPlatformEvent throws', async () => {
       isServiceBindingOrAdmin.mockReturnValue(true);
       emitPlatformEvent.mockRejectedValueOnce(new Error('bus error'));
+      const timestamp = '2026-05-14T08:00:00.000Z';
       const resp = await fetch(
         makeReq('/platform/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: 'user.signup', data: {} }),
+          body: JSON.stringify({
+            event: 'user.signup',
+            event_id: '33333333-3333-4333-8333-333333333333',
+            correlation_id: '44444444-4444-4444-8444-444444444444',
+            tenant_id: 'tenant-a',
+            source_worker: 'visibility-analytics',
+            timestamp,
+            ingestion_timestamp: timestamp,
+            schema_version: 'v1',
+            channel: 'web',
+            data: {},
+          }),
         }),
         env,
         ctx,
