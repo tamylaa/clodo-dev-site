@@ -17,6 +17,8 @@
  *   - outbound.email_bounced   → mark prospect as 'rejected'
  *   - outbound.email_complained → mark prospect as 'rejected'
  *   - outbound.unsubscribed    → mark prospect as 'rejected'
+ *   - outbound.push_*          → log push telemetry, mutate claim only when email is linked
+ *   - outbound.whatsapp_*      → log WhatsApp telemetry, mutate claim only when email is linked
  *
  * @module outbound/outbound-tracking
  */
@@ -31,21 +33,34 @@ import {
   evaluateAuthorityContract,
 } from '../governance/authority-contract.mjs';
 import { logAuthorityDecision } from '../governance/decision-log.mjs';
+import { observeAttributionTouch } from '../attribution/attribution-store.mjs';
 
 // ── Event → Status Mapping ──────────────────────────────────────────────
 
-const ENGAGEMENT_EVENTS = new Set([OUTBOUND_EVENTS.EMAIL_OPENED, OUTBOUND_EVENTS.EMAIL_CLICKED]);
+const ENGAGEMENT_EVENTS = new Set([
+  OUTBOUND_EVENTS.EMAIL_OPENED,
+  OUTBOUND_EVENTS.EMAIL_CLICKED,
+  OUTBOUND_EVENTS.PUSH_OPENED,
+  OUTBOUND_EVENTS.PUSH_CLICKED,
+  OUTBOUND_EVENTS.WHATSAPP_DELIVERED,
+  OUTBOUND_EVENTS.WHATSAPP_READ,
+  OUTBOUND_EVENTS.WHATSAPP_REPLIED,
+]);
 
 const REJECTION_EVENTS = new Set([
   OUTBOUND_EVENTS.EMAIL_BOUNCED,
   OUTBOUND_EVENTS.EMAIL_COMPLAINED,
   OUTBOUND_EVENTS.UNSUBSCRIBED,
+  OUTBOUND_EVENTS.PUSH_FAILED,
+  OUTBOUND_EVENTS.WHATSAPP_FAILED,
 ]);
 
 const EVENT_TO_REJECTION_REASON = {
   [OUTBOUND_EVENTS.EMAIL_BOUNCED]: REJECTION_REASONS.BOUNCED,
   [OUTBOUND_EVENTS.EMAIL_COMPLAINED]: REJECTION_REASONS.COMPLAINED,
   [OUTBOUND_EVENTS.UNSUBSCRIBED]: REJECTION_REASONS.UNSUBSCRIBED,
+  [OUTBOUND_EVENTS.PUSH_FAILED]: REJECTION_REASONS.BOUNCED,
+  [OUTBOUND_EVENTS.WHATSAPP_FAILED]: REJECTION_REASONS.BOUNCED,
 };
 
 /** All known tracking event types — reject anything not in this set. */
@@ -57,12 +72,120 @@ const KNOWN_TRACKING_EVENTS = new Set([
   OUTBOUND_EVENTS.EMAIL_BOUNCED,
   OUTBOUND_EVENTS.EMAIL_COMPLAINED,
   OUTBOUND_EVENTS.UNSUBSCRIBED,
+  OUTBOUND_EVENTS.PUSH_SENT,
+  OUTBOUND_EVENTS.PUSH_OPENED,
+  OUTBOUND_EVENTS.PUSH_CLICKED,
+  OUTBOUND_EVENTS.PUSH_FAILED,
+  OUTBOUND_EVENTS.WHATSAPP_SENT,
+  OUTBOUND_EVENTS.WHATSAPP_DELIVERED,
+  OUTBOUND_EVENTS.WHATSAPP_READ,
+  OUTBOUND_EVENTS.WHATSAPP_REPLIED,
+  OUTBOUND_EVENTS.WHATSAPP_FAILED,
 ]);
+
+const EMAIL_TRACKING_EVENTS = new Set([
+  OUTBOUND_EVENTS.EMAIL_SENT,
+  OUTBOUND_EVENTS.EMAIL_OPENED,
+  OUTBOUND_EVENTS.EMAIL_CLICKED,
+  OUTBOUND_EVENTS.EMAIL_REPLIED,
+  OUTBOUND_EVENTS.EMAIL_BOUNCED,
+  OUTBOUND_EVENTS.EMAIL_COMPLAINED,
+  OUTBOUND_EVENTS.UNSUBSCRIBED,
+]);
+
+const PUSH_TRACKING_EVENTS = new Set([
+  OUTBOUND_EVENTS.PUSH_SENT,
+  OUTBOUND_EVENTS.PUSH_OPENED,
+  OUTBOUND_EVENTS.PUSH_CLICKED,
+  OUTBOUND_EVENTS.PUSH_FAILED,
+]);
+
+const WHATSAPP_TRACKING_EVENTS = new Set([
+  OUTBOUND_EVENTS.WHATSAPP_SENT,
+  OUTBOUND_EVENTS.WHATSAPP_DELIVERED,
+  OUTBOUND_EVENTS.WHATSAPP_READ,
+  OUTBOUND_EVENTS.WHATSAPP_REPLIED,
+  OUTBOUND_EVENTS.WHATSAPP_FAILED,
+]);
+
+function _channelForTrackingEvent(type) {
+  if (EMAIL_TRACKING_EVENTS.has(type)) return 'email';
+  if (PUSH_TRACKING_EVENTS.has(type)) return 'push';
+  if (WHATSAPP_TRACKING_EVENTS.has(type)) return 'whatsapp';
+  return 'unknown';
+}
+
+function _touchSourceForTrackingEvent(type) {
+  switch (type) {
+    case OUTBOUND_EVENTS.EMAIL_SENT:
+    case OUTBOUND_EVENTS.PUSH_SENT:
+    case OUTBOUND_EVENTS.WHATSAPP_SENT:
+      return 'dispatch';
+    case OUTBOUND_EVENTS.EMAIL_BOUNCED:
+    case OUTBOUND_EVENTS.EMAIL_COMPLAINED:
+    case OUTBOUND_EVENTS.UNSUBSCRIBED:
+    case OUTBOUND_EVENTS.PUSH_FAILED:
+    case OUTBOUND_EVENTS.WHATSAPP_FAILED:
+      return 'delivery_feedback';
+    default:
+      return 'engagement_feedback';
+  }
+}
+
+function _touchConfidenceForTrackingEvent(type) {
+  switch (type) {
+    case OUTBOUND_EVENTS.EMAIL_CLICKED:
+    case OUTBOUND_EVENTS.EMAIL_REPLIED:
+    case OUTBOUND_EVENTS.PUSH_CLICKED:
+    case OUTBOUND_EVENTS.WHATSAPP_REPLIED:
+      return 0.95;
+    case OUTBOUND_EVENTS.EMAIL_OPENED:
+    case OUTBOUND_EVENTS.PUSH_OPENED:
+    case OUTBOUND_EVENTS.WHATSAPP_READ:
+    case OUTBOUND_EVENTS.WHATSAPP_DELIVERED:
+      return 0.82;
+    case OUTBOUND_EVENTS.EMAIL_SENT:
+    case OUTBOUND_EVENTS.PUSH_SENT:
+    case OUTBOUND_EVENTS.WHATSAPP_SENT:
+      return 0.62;
+    default:
+      return 0.42;
+  }
+}
 
 function _extractTenantId(data = {}) {
   return String(
     data.tenantId || data.siteId || data.site_id || data.identity?.tenantId || ''
   ).trim();
+}
+
+function _extractContact(type, data = {}) {
+  const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+  if (EMAIL_TRACKING_EVENTS.has(type)) {
+    return email
+      ? { ok: true, channel: 'email', email, contactId: email }
+      : { ok: false, error: 'Missing email for email tracking event' };
+  }
+
+  if (PUSH_TRACKING_EVENTS.has(type)) {
+    const contactId = String(
+      data.deviceToken || data.pushToken || data.providerMessageId || data.messageId || ''
+    ).trim();
+    return contactId
+      ? { ok: true, channel: 'push', email, contactId }
+      : { ok: false, error: 'Missing push contact identifier' };
+  }
+
+  if (WHATSAPP_TRACKING_EVENTS.has(type)) {
+    const contactId = String(
+      data.phone || data.msisdn || data.whatsappId || data.messageId || ''
+    ).trim();
+    return contactId
+      ? { ok: true, channel: 'whatsapp', email, contactId }
+      : { ok: false, error: 'Missing WhatsApp contact identifier' };
+  }
+
+  return { ok: false, error: 'Unsupported tracking event type' };
 }
 
 /**
@@ -140,8 +263,8 @@ export async function handleOutboundTrackingEvent(request, env) {
     });
   }
 
-  if (!type || !data?.email) {
-    return new Response(JSON.stringify({ error: 'Missing type or email' }), {
+  if (!type) {
+    return new Response(JSON.stringify({ error: 'Missing type' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -150,6 +273,14 @@ export async function handleOutboundTrackingEvent(request, env) {
   // Only accept known tracking event types — reject unexpected payloads
   if (!KNOWN_TRACKING_EVENTS.has(type)) {
     return new Response(JSON.stringify({ error: 'Unknown tracking event type' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const contact = _extractContact(type, data || {});
+  if (!contact.ok) {
+    return new Response(JSON.stringify({ error: contact.error }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -168,25 +299,56 @@ export async function handleOutboundTrackingEvent(request, env) {
   }
 
   try {
-    const email = data.email.trim().toLowerCase();
+    const email = contact.email;
     const tenantId = _extractTenantId(data);
+    const channel = _channelForTrackingEvent(type);
 
-    // Update tenant claim status based on event type
-    if (ENGAGEMENT_EVENTS.has(type)) {
+    // Update tenant claim status based on event type when an email is linked.
+    if (email && ENGAGEMENT_EVENTS.has(type)) {
       await updateProspectStatus(env, email, PROSPECT_STATUS.ENGAGED, type, data, tenantId);
       // Record engagement timestamp for decay protection
       await updateEngagementTimestamp(env, email, tenantId);
-    } else if (REJECTION_EVENTS.has(type)) {
+    } else if (email && REJECTION_EVENTS.has(type)) {
       const reason = EVENT_TO_REJECTION_REASON[type] || 'unknown';
       await rejectProspect(env, email, reason, data, tenantId);
-    } else if (type === OUTBOUND_EVENTS.EMAIL_SENT) {
+    } else if (
+      email &&
+      (type === OUTBOUND_EVENTS.EMAIL_SENT ||
+        type === OUTBOUND_EVENTS.PUSH_SENT ||
+        type === OUTBOUND_EVENTS.WHATSAPP_SENT)
+    ) {
       await updateProspectStatus(env, email, PROSPECT_STATUS.SENT, type, data, tenantId);
     }
 
     // Log the tracking event for admin dashboard
-    await logTrackingEvent(env, type, email, data);
+    await logTrackingEvent(env, type, contact.contactId, { ...data, channel: contact.channel });
 
-    return new Response(JSON.stringify({ ok: true, type, email }), {
+    // Persist canonical attribution touch signal from real delivery telemetry.
+    await observeAttributionTouch(env, {
+      tenantId,
+      siteId: tenantId,
+      contactEmail: email,
+      contactId: contact.contactId,
+      visitorId: data?.visitorId || null,
+      outboundRef: data?.outboundRef || data?.token || null,
+      correlationId: data?.correlationId || data?.correlation_id || null,
+      channel,
+      source: _touchSourceForTrackingEvent(type),
+      medium: channel,
+      campaign: data?.campaignId || data?.campaign_id || null,
+      content: data?.messageId || data?.providerMessageId || null,
+      referrer: data?.referrer || null,
+      country: data?.country || null,
+      touchTs: data?.timestamp || data?.eventTs || data?.createdAt || null,
+      confidenceScore: _touchConfidenceForTrackingEvent(type),
+      evidence: {
+        eventType: type,
+        sourceWorker: source,
+        deliveryStatus: data?.status || null,
+      },
+    }).catch(() => null);
+
+    return new Response(JSON.stringify({ ok: true, type, channel: contact.channel, email: email || null }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -262,9 +424,13 @@ async function updateProspectStatus(env, email, newStatus, eventType, data, tena
     if (newRank > currentRank) {
       const nowExpr = `strftime('%Y-%m-%dT%H:%M:%SZ','now')`;
       let timestampField = '';
-      if (newStatus === PROSPECT_STATUS.SENT) timestampField = 'sent_at';
-      else if (newStatus === PROSPECT_STATUS.ENGAGED) timestampField = 'engaged_at';
-      else if (newStatus === PROSPECT_STATUS.CONVERTED) timestampField = 'converted_at';
+      if (newStatus === PROSPECT_STATUS.SENT) {
+        timestampField = 'sent_at';
+      } else if (newStatus === PROSPECT_STATUS.ENGAGED) {
+        timestampField = 'engaged_at';
+      } else if (newStatus === PROSPECT_STATUS.CONVERTED) {
+        timestampField = 'converted_at';
+      }
 
       if (timestampField) {
         await env.DB.prepare(
@@ -353,9 +519,9 @@ async function rejectProspect(env, email, reason, data, tenantId = '') {
 /**
  * Log a tracking event to KV for the admin outbound dashboard.
  * Key: outbound-tracking:{YYYY-MM-DD}:{eventType}
- * Value: array of { email, ts, ...details }
+ * Value: array of { contactId, ts, ...details }
  */
-async function logTrackingEvent(env, eventType, email, data) {
+async function logTrackingEvent(env, eventType, contactId, data) {
   if (!env.KV_ANALYTICS) {
     return;
   }
@@ -368,7 +534,9 @@ async function logTrackingEvent(env, eventType, email, data) {
     const events = existing || [];
 
     events.push({
-      email,
+      contactId,
+      email: data.email ? String(data.email).trim().toLowerCase() : null,
+      channel: data.channel || null,
       ts: data.ts ?? Math.floor(Date.now() / 1000),
       reason: data.reason ?? null,
       messageId: data.messageId ?? null,

@@ -355,6 +355,50 @@ export async function handleOAuthCallback(request, env, tenant) {
         /* non-critical — telemetry only */
       }
 
+      // Canonical attribution conversion persistence + credit snapshots.
+      try {
+        const {
+          observeConversionEvent,
+          computeAttributionCreditsForConversion,
+        } = await import('../attribution/attribution-store.mjs');
+
+        const conversionObserved = await observeConversionEvent(env, {
+          tenantId: tenant.siteId,
+          siteId: tenant.siteId,
+          contactEmail: extractedEmail,
+          visitorId: storedState.visitorId || linkedVisitorId || null,
+          outboundRef: storedState.outboundRef,
+          conversionType: 'oauth_connected',
+          sourceWorker: 'visibility-analytics',
+          correlationId: storedState.outboundRef,
+          conversionTs: new Date().toISOString(),
+          evidence: {
+            provider,
+            outboundRef: storedState.outboundRef,
+            visitorId: storedState.visitorId || null,
+            linkedVisitorId,
+            returnUrl: storedState.returnUrl || null,
+          },
+        });
+
+        if (conversionObserved?.ok) {
+          await computeAttributionCreditsForConversion(env, {
+            tenantId: tenant.siteId,
+            siteId: tenant.siteId,
+            conversionId: conversionObserved.conversionId,
+            contactKey: conversionObserved.contactKey,
+            conversionTs: conversionObserved.conversionTs,
+            lookbackDays: 30,
+            conversionEvidence: {
+              outboundRef: storedState.outboundRef,
+              provider,
+            },
+          });
+        }
+      } catch {
+        /* non-critical */
+      }
+
       // D1 funnel event — enables SQL conversion-rate queries on journey_events
       try {
         const { insertJourneyEvent, JOURNEY_EVENTS } =

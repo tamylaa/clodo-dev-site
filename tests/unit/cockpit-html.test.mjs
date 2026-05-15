@@ -78,6 +78,77 @@ function makeMinimalData(overrides = {}) {
     aiForecasts: null,
     aiSummary: 'Site has room for growth',
     impactData: null,
+    recommendationOutcomes: { total: 4, improved: 2, flat: 1, declined: 0, pending: 1 },
+    loopProof: {
+      schemaVersion: 'loop-proof-summary.v1',
+      generatedAt: '2026-01-15T09:00:00Z',
+      tenantId: 'example.com',
+      subjectId: 'example.com',
+      correlationId: 'loop-1',
+      loopStatus: 'outcome_seen',
+      signal: {
+        source: 'visibility-analytics',
+        detectedAt: '2026-01-15T08:30:00Z',
+        evidence: { hasRecommendationOutcomes: true, hasImpactData: true, hasOutboundStats: true }
+      },
+      decision: { source: 'matrikz', activeActions: 2, completedActions: 1, cumulativeImpact: { score: 12 } },
+      dispatch: { source: 'visibility-marketing', status: 'approval_required', cadence: 'weekly', pendingApprovals: 1 },
+      execution: {
+        source: 'skrip',
+        channelHealth: 'pending_staging_proof',
+        funnel: { discovered: 12, qualified: 6, sent: 4, engaged: 2, converted: 1 }
+      },
+      outcome: {
+        recommendationOutcomes: { total: 4, improved: 2, flat: 1, declined: 0, pending: 1 },
+        impactCheckIns: 2,
+        smallWinCount: 2
+      },
+      learning: { priorUpdated: true, calibrationDelta: 0.2, governanceDecisions: 1, evidenceState: 'ready' },
+      metadata: {
+        telemetry_health: {
+          confidenceScore: 93,
+          measurementState: 'measured',
+          generatedAt: '2026-01-15T09:05:00Z',
+          totals: { events: 8, dlq: 0, retries: 1, late: 0, schemaViolations: 0 },
+          autonomy: {
+            recommendedTier: 'closed_loop',
+            gates: {
+              lineageComplete: true,
+              dropRateAcceptable: true,
+              schemaClean: true,
+              latencyAcceptable: true,
+            },
+          },
+          lineage: {
+            correlations: 1,
+            completeCorrelations: 1,
+            phases: {
+              signal: { events: 1, observed: true },
+              decision: { events: 1, observed: true },
+              dispatch: { events: 1, observed: true },
+              execution: { events: 1, observed: true },
+              outcome: { events: 1, observed: true },
+            },
+            sourceWorkers: {
+              'visibility-analytics': 2,
+              matrikz: 2,
+              'visibility-marketing': 2,
+              skrip: 2,
+            },
+          },
+          caveats: [],
+        },
+        measurement_state: 'measured',
+        autonomy_tier: 'closed_loop',
+        caveats: [],
+      },
+      humanControls: ['approve', 'pause', 'edit', 'override', 'add_context', 'mark_irrelevant', 'escalate'],
+      smallWins: [
+        { type: 'converted', label: 'Converted touches', value: 1 },
+        { type: 'engaged', label: 'Engaged touches', value: 2 }
+      ],
+      nextMove: { owner: 'human', action: 'review_pending_approvals' }
+    },
     kpiTrend: { days: [{ date: '2026-01-10', clicks: 15, impressions: 300, ctr: 5.0 }], hasData: true },
     actionEvents: [{ date: '2026-01-12', title: 'Fixed titles', keywords: ['seo'], pages: [], status: 'completed' }],
     geoOpportunities: [
@@ -100,10 +171,11 @@ describe('buildCockpitHTML', () => {
     expect(html).toContain('</html>')
   })
 
-  it('should include all 3 navigation tabs', () => {
+  it('should include primary navigation tabs', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('data-view="pulse"')
     expect(html).toContain('data-view="action"')
+    expect(html).toContain('data-view="loop"')
     expect(html).toContain('data-view="explore"')
   })
 
@@ -121,13 +193,15 @@ describe('buildCockpitHTML', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('<span class="nav-subtitle">Health &amp; KPIs</span>')
     expect(html).toContain('<span class="nav-subtitle">Fix &amp; approve</span>')
+    expect(html).toContain('<span class="nav-subtitle">Proof</span>')
     expect(html).toContain('<span class="nav-subtitle">Analyze</span>')
   })
 
-  it('should include all 4 view sections', () => {
+  it('should include primary view sections', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('id="view-pulse"')
     expect(html).toContain('id="view-action"')
+    expect(html).toContain('id="view-loop"')
     expect(html).toContain('id="view-explore"')
     expect(html).toContain('id="view-ai"')
   })
@@ -157,6 +231,28 @@ describe('buildCockpitHTML', () => {
   it('should render quick wins', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('Rewrite title tag')
+  })
+
+  it('should render Adoption Loop proof', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Adoption Loop')
+    expect(html).toContain('Journey Timeline')
+    expect(html).toContain('Review Pending Approvals')
+    expect(html).toContain('Open pending queue')
+    expect(html).toContain('Pause outbound')
+    expect(html).toContain('Escalate review queue')
+    expect(html).toContain('Edit outbound settings')
+    expect(html).toContain('Override decision queue')
+    expect(html).toContain('Add context for agent')
+    expect(html).toContain('Mark prospect irrelevant')
+    expect(html).toContain('Converted touches')
+    expect(html).toContain('Journey Outcomes')
+    expect(html).toContain('Telemetry Confidence')
+    expect(html).toContain('93%')
+    expect(html).toContain('Closed Loop')
+    expect(html).toContain('Event Flow Proof')
+    expect(html).toContain('Visibility Marketing')
+    expect(html).toContain('Source worker coverage')
   })
 
   it('should render progress section', () => {
@@ -431,6 +527,156 @@ describe('AI Engine status indicator', () => {
 
 
 // ═══════════════════════════════════════════════════════════════════
+// Copilot View — Human-centric intelligence surface
+// ═══════════════════════════════════════════════════════════════════
+
+describe('Copilot view', () => {
+  it('renders the copilot nav tab in the desktop topbar', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('id="tab-copilot"')
+    expect(html).toContain('data-view="copilot"')
+    expect(html).toContain('aria-controls="view-copilot"')
+  })
+
+  it('renders the copilot nav tab in the mobile footer', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('data-view="copilot"')
+    expect(html).toContain('<span class="nav-subtitle">Your AI partner</span>')
+  })
+
+  it('renders the copilot view section with correct id and role', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('id="view-copilot"')
+    expect(html).toContain('role="tabpanel"')
+    expect(html).toContain('aria-labelledby="tab-copilot"')
+  })
+
+  it('renders the Founder Anxiety Board with all 8 questions', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('What this actually means for you')
+    expect(html).toContain('Are we being found for the right things?')
+    expect(html).toContain('Is our visibility growing or shrinking?')
+    expect(html).toContain('Are the right people actually clicking?')
+    expect(html).toContain('Are we converting interest into action?')
+    expect(html).toContain('working \u2014 and what') // "What's working — and what's broken?" (apostrophes are esc'd)
+    expect(html).toContain('How long until we see real results?')
+    expect(html).toContain('Is the agent doing the right things?')
+    expect(html).toContain('Are we building lasting presence?')
+  })
+
+  it('renders live signal values in the anxiety board', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    // kpis.ctr = 5.0 from fixture
+    expect(html).toContain('5%')
+    // kpis.impressions = 10000 → formatted
+    expect(html).toContain('10,000')
+  })
+
+  it('renders the Dual-Journey Stage Map with all stages', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Dual-Journey Stage Map')
+    // Company stages
+    expect(html).toContain('Inform')
+    expect(html).toContain('Impress')
+    expect(html).toContain('Impact')
+    // Audience cognitive states
+    expect(html).toContain('Infer')
+    expect(html).toContain('Investigate')
+    expect(html).toContain('Invest')
+    expect(html).toContain('Inspire')
+  })
+
+  it('marks the active journey stage based on loopStatus', () => {
+    // loopStatus = 'outcome_seen' → activeIndex = 5 (Impact / Invest)
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('cp-journey-row--active')
+    // The description for stage 5 should appear
+    expect(html).toContain('Audience takes a meaningful action with you.')
+  })
+
+  it('renders Flywheel Momentum gauges', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Flywheel Momentum')
+    expect(html).toContain('Persistence')
+    expect(html).toContain('Payoff')
+    expect(html).toContain('Improved Presence')
+    // Overall momentum score present
+    expect(html).toContain('cp-flywheel-score')
+  })
+
+  it('renders judgment-framed steering controls', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Your Judgment Calls')
+    expect(html).toContain('Review pending decisions')
+    expect(html).toContain('Flag for human review')
+    expect(html).toContain('Override agent judgment')
+    expect(html).toContain('Agent is awaiting your judgment before proceeding.')
+  })
+
+  it('shows pending decision count in steering panel when approvals are queued', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    // fixture has pendingApprovals: 1
+    expect(html).toContain('1 decision awaiting your input')
+  })
+
+  it('renders Emotional Proof Loop with cognitive state transitions', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Proof of Audience Progress')
+    expect(html).toContain('Cognitive state transitions your actions produced')
+    // funnel: discovered=12 → Infer→Ingrain
+    expect(html).toContain('cp-proof-transition')
+    expect(html).toContain('Infer')
+    expect(html).toContain('Ingrain')
+    // funnel: converted=1 → Invest→Inspire
+    expect(html).toContain('Invest')
+    expect(html).toContain('Inspire')
+  })
+
+  it('renders recommendation improvement proof in emotional loop', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    // recommendationOutcomes.improved = 2 from fixture
+    expect(html).toContain('Considering')
+    expect(html).toContain('Convinced')
+    expect(html).toContain('produced measurable improvement')
+  })
+
+  it('shows empty proof message when funnel has no data', () => {
+    const html = buildCockpitHTML(makeMinimalData({
+      loopProof: {
+        ...makeMinimalData().loopProof,
+        execution: { funnel: {}, channelHealth: 'pending' },
+        outcome: { recommendationOutcomes: { total: 0, improved: 0 }, impactCheckIns: 0, smallWinCount: 0 },
+        smallWins: []
+      },
+      recommendationOutcomes: { total: 0, improved: 0, flat: 0, declined: 0, pending: 0 }
+    }))
+    expect(html).toContain('Proof accumulates as the agent completes cycles')
+  })
+
+  it('renders the copilot view eyebrow and heading text', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Human-centric intelligence')
+    expect(html).toContain('<h2>Copilot</h2>')
+    expect(html).toContain('Everything the agent knows, framed the way you think')
+  })
+
+  it('renders Discoverability and Data Health section with factor cards', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('Discoverability & Data Health')
+    expect(html).toContain('cp-factors-grid')
+    expect(html).toContain('data-scoring-category="presence"')
+    expect(html).toContain('data-scoring-category="amplification"')
+    expect(html).toContain('cp-data-health-button')
+    expect(html).toContain('Data Health')
+    // Distribution Surface Registry section should not appear in the SSR HTML
+    expect(html).not.toContain('Distribution Surface Registry')
+    // D×A×Q scoring block should not appear in the SSR HTML
+    expect(html).not.toContain('D x A x Q')
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════
 // buildClientDataJSON — Serialization
 // ═══════════════════════════════════════════════════════════════════
 
@@ -453,6 +699,12 @@ describe('buildClientDataJSON (via HTML output)', () => {
   it('should include actionEvents in client JSON', () => {
     const html = buildCockpitHTML(makeMinimalData())
     expect(html).toContain('"actionEvents"')
+  })
+
+  it('should include loopProof in client JSON', () => {
+    const html = buildCockpitHTML(makeMinimalData())
+    expect(html).toContain('"loopProof"')
+    expect(html).toContain('"loopStatus":"outcome_seen"')
   })
 
   it('should escape closing script tags in JSON to prevent XSS', () => {
@@ -660,6 +912,7 @@ describe('streamCockpitHTML', () => {
     expect(html).toContain('</html>')
     expect(html).toContain('id="view-pulse"')
     expect(html).toContain('id="view-action"')
+    expect(html).toContain('id="view-loop"')
     expect(html).toContain('id="view-explore"')
     expect(html).toContain('id="view-ai"')
   })
@@ -677,6 +930,7 @@ describe('streamCockpitHTML', () => {
     expect(html).toContain('<!-- chunk:header -->')
     expect(html).toContain('<!-- chunk:pulse -->')
     expect(html).toContain('<!-- chunk:action -->')
+    expect(html).toContain('<!-- chunk:loop -->')
     expect(html).toContain('<!-- chunk:explore -->')
     expect(html).toContain('<!-- chunk:ai -->')
   })

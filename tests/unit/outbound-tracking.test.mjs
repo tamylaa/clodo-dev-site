@@ -2,7 +2,7 @@
  * Outbound Tracking Tests — Coverage for reverse event handling from marketing worker.
  *
  * Tests:
- *   - Payload validation (source, type, email)
+ *   - Payload validation (source, type, channel identity)
  *   - Status lifecycle transitions (sent → engaged, bounced → rejected)
  *   - Forward-only status transitions (won't downgrade)
  *   - Rejection handling (bounce, complaint, unsubscribe)
@@ -69,8 +69,8 @@ describe('outbound-tracking', () => {
 
   beforeEach(() => {
     env = makeEnv();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => { });
+    vi.spyOn(console, 'log').mockImplementation(() => { });
   });
 
   // ── Validation ──────────────────────────────────────────────────────
@@ -108,6 +108,16 @@ describe('outbound-tracking', () => {
     it('rejects missing email', async () => {
       const req = makeTrackingRequest({
         type: 'outbound.email_sent',
+        source: 'visibility-marketing',
+        data: {},
+      });
+      const res = await handleOutboundTrackingEvent(req, env);
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects missing push identifier', async () => {
+      const req = makeTrackingRequest({
+        type: 'outbound.push_sent',
         source: 'visibility-marketing',
         data: {},
       });
@@ -164,6 +174,32 @@ describe('outbound-tracking', () => {
       const res = await handleOutboundTrackingEvent(req, env);
       expect(res.status).toBe(200);
     });
+
+    it('processes push events without an email when a push identifier is present', async () => {
+      const req = makeTrackingRequest({
+        type: 'outbound.push_clicked',
+        source: 'visibility-marketing',
+        data: { deviceToken: 'push-token-1', messageId: 'msg_1' },
+      });
+      const res = await handleOutboundTrackingEvent(req, env);
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.channel).toBe('push');
+      expect(body.email).toBeNull();
+    });
+
+    it('processes WhatsApp events without an email when a phone is present', async () => {
+      const req = makeTrackingRequest({
+        type: 'outbound.whatsapp_replied',
+        source: 'visibility-marketing',
+        data: { phone: '+15555550123', messageId: 'wamid.1' },
+      });
+      const res = await handleOutboundTrackingEvent(req, env);
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.channel).toBe('whatsapp');
+      expect(body.email).toBeNull();
+    });
   });
 
   // ── Event logging ──────────────────────────────────────────────────
@@ -184,6 +220,7 @@ describe('outbound-tracking', () => {
       const logged = JSON.parse(store.get(logKey));
       expect(logged).toHaveLength(1);
       expect(logged[0].email).toBe('logged@test.com');
+      expect(logged[0].contactId).toBe('logged@test.com');
       expect(logged[0].ts).toBe(1700000100);
     });
 

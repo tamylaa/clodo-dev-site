@@ -20,14 +20,14 @@ import {
   defaultBranding,
   defaultTenantInfo,
   defaultInjections,
+  defaultLoopProofSummary,
+  defaultAmplificationInsights,
 } from './analytics-data.mjs';
 
 import {
   defaultAppState,
   defaultDataSources,
   defaultEnrichment,
-  defaultSections,
-  defaultSectionReasons,
 } from './app-state.mjs';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -44,6 +44,8 @@ import {
 export function createAnalyticsData(raw = {}) {
   const r = raw || {};
   const base = defaultAnalyticsData();
+  const loopProof = mergeLoopProof(r.loopProof);
+  const amplificationInsights = mergeAmplificationInsights(r.amplificationInsights);
 
   // ── Consolidated data (deep merge) ────────────────────────────────
   const rawConsolidated = r.consolidatedData || {};
@@ -108,6 +110,11 @@ export function createAnalyticsData(raw = {}) {
     // User state
     weeklyMissionState: r.weeklyMissionState ?? null,
     impactData: r.impactData ?? null,
+    distributionSurfaceRegistry: Array.isArray(r.distributionSurfaceRegistry)
+      ? r.distributionSurfaceRegistry
+      : [],
+    loopProof,
+    amplificationInsights,
 
     // Insights & link analysis
     insightsEngine: r.insightsEngine ?? null,
@@ -115,6 +122,7 @@ export function createAnalyticsData(raw = {}) {
     ownershipTrendline: r.ownershipTrendline ?? null,
     outboundStats: r.outboundStats ?? null,
     governanceSlo: r.governanceSlo ?? null,
+    telemetryHealth: r.telemetryHealth ?? null,
     shareMetadata: r.shareMetadata ?? null,
 
     // AEO / ownership overlays
@@ -128,6 +136,87 @@ export function createAnalyticsData(raw = {}) {
     tenantInfo: { ...defaultTenantInfo(), ...(r.tenantInfo || {}) },
     authContext: r.authContext ?? null,
     injections: { ...defaultInjections(), ...(r.injections || {}) },
+  };
+}
+
+function mergeLoopProof(rawLoopProof) {
+  const base = defaultLoopProofSummary();
+  if (!rawLoopProof || typeof rawLoopProof !== 'object') {
+    return base;
+  }
+
+  return {
+    ...base,
+    ...rawLoopProof,
+    signal: {
+      ...base.signal,
+      ...(rawLoopProof.signal || {}),
+      evidence: {
+        ...base.signal.evidence,
+        ...(rawLoopProof.signal?.evidence || {}),
+      },
+    },
+    decision: { ...base.decision, ...(rawLoopProof.decision || {}) },
+    dispatch: { ...base.dispatch, ...(rawLoopProof.dispatch || {}) },
+    execution: {
+      ...base.execution,
+      ...(rawLoopProof.execution || {}),
+      funnel: {
+        ...base.execution.funnel,
+        ...(rawLoopProof.execution?.funnel || {}),
+      },
+    },
+    outcome: { ...base.outcome, ...(rawLoopProof.outcome || {}) },
+    learning: { ...base.learning, ...(rawLoopProof.learning || {}) },
+    metadata: {
+      ...base.metadata,
+      ...(rawLoopProof.metadata || {}),
+      caveats: Array.isArray(rawLoopProof.metadata?.caveats)
+        ? rawLoopProof.metadata.caveats
+        : base.metadata.caveats,
+    },
+    humanControls: Array.isArray(rawLoopProof.humanControls)
+      ? rawLoopProof.humanControls
+      : base.humanControls,
+    smallWins: Array.isArray(rawLoopProof.smallWins) ? rawLoopProof.smallWins : base.smallWins,
+    nextMove: { ...base.nextMove, ...(rawLoopProof.nextMove || {}) },
+  };
+}
+
+function mergeAmplificationInsights(rawAmplificationInsights) {
+  const base = defaultAmplificationInsights();
+  if (!rawAmplificationInsights || typeof rawAmplificationInsights !== 'object') {
+    return base;
+  }
+
+  return {
+    ...base,
+    ...rawAmplificationInsights,
+    window: {
+      ...base.window,
+      ...(rawAmplificationInsights.window || {}),
+    },
+    confidence: {
+      ...base.confidence,
+      ...(rawAmplificationInsights.confidence || {}),
+    },
+    lenses: {
+      ...base.lenses,
+      ...(rawAmplificationInsights.lenses || {}),
+    },
+    channels: Array.isArray(rawAmplificationInsights.channels)
+      ? rawAmplificationInsights.channels
+      : base.channels,
+    trend: {
+      ...base.trend,
+      ...(rawAmplificationInsights.trend || {}),
+      series: Array.isArray(rawAmplificationInsights.trend?.series)
+        ? rawAmplificationInsights.trend.series
+        : base.trend.series,
+    },
+    recommendedActions: Array.isArray(rawAmplificationInsights.recommendedActions)
+      ? rawAmplificationInsights.recommendedActions
+      : base.recommendedActions,
   };
 }
 

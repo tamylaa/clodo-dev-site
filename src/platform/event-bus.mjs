@@ -34,12 +34,25 @@
  * @module platform/event-bus
  */
 
-import { TTL } from '../config/ttl.mjs';
 import { SB_HEADERS } from '../../shared/contracts.mjs';
 import { hashKVKey, hashEmail, encryptObjectPII, decryptObjectPII } from '../shared/pii-safe.mjs';
 import { createLogger } from './logger.mjs';
 import { SERVICE_NAMES } from '../config/service-names.mjs';
 import { resolvePublicEventName } from '../config/communications.mjs';
+import {
+  CORE_EVENT_SCHEMA_VERSION,
+  CORE_EVENT_SOURCE_WORKERS,
+  inferCoreEventChannel,
+  normalizeCoreEventInput,
+} from '../contracts/analytics-data.mjs';
+import {
+  archiveTelemetryEvent,
+  mirrorTelemetryEventToR2,
+  publishTelemetryToQueue,
+  recordDlqEvent,
+  recordEventRetry,
+  validateTelemetryTenant,
+} from './telemetry-store.mjs';
 
 const logger = createLogger({ service: SERVICE_NAMES.CORE, component: 'event-bus' });
 
@@ -65,6 +78,24 @@ export const NODE_REGISTRY = Object.freeze({
   'visibility-analytics': {
     name: 'Analytics Engine',
     identityField: 'siteId', // primary key: tenant site ID
+    headerSignature: 'cf-worker',
+    planHeader: null,
+  },
+  'visibility-marketing': {
+    name: 'Marketing Engine',
+    identityField: 'tenantId',
+    headerSignature: 'cf-worker',
+    planHeader: null,
+  },
+  skrip: {
+    name: 'Execution Engine',
+    identityField: 'tenantId',
+    headerSignature: 'cf-worker',
+    planHeader: null,
+  },
+  matrikz: {
+    name: 'Decision Engine',
+    identityField: 'tenantId',
     headerSignature: 'cf-worker',
     planHeader: null,
   },
@@ -143,8 +174,22 @@ export const PLATFORM_EVENTS = Object.freeze({
   OUTBOUND_EMAIL_BOUNCED: 'outbound.email_bounced',
   OUTBOUND_EMAIL_COMPLAINED: 'outbound.email_complained',
   OUTBOUND_UNSUBSCRIBED: 'outbound.unsubscribed',
+  OUTBOUND_PUSH_SENT: 'outbound.push_sent',
+  OUTBOUND_PUSH_OPENED: 'outbound.push_opened',
+  OUTBOUND_PUSH_CLICKED: 'outbound.push_clicked',
+  OUTBOUND_PUSH_FAILED: 'outbound.push_failed',
+  OUTBOUND_WHATSAPP_SENT: 'outbound.whatsapp_sent',
+  OUTBOUND_WHATSAPP_DELIVERED: 'outbound.whatsapp_delivered',
+  OUTBOUND_WHATSAPP_READ: 'outbound.whatsapp_read',
+  OUTBOUND_WHATSAPP_REPLIED: 'outbound.whatsapp_replied',
+  OUTBOUND_WHATSAPP_FAILED: 'outbound.whatsapp_failed',
   /** Cold-email prospect completed OAuth signup — close the attribution loop. */
   OUTBOUND_PROSPECT_CONVERTED: 'outbound.prospect_converted',
+
+  // ── Attribution Model Surface ──
+  ATTRIBUTION_TOUCH_OBSERVED: 'attribution.touch_observed',
+  ATTRIBUTION_CONVERSION_OBSERVED: 'attribution.conversion_observed',
+  ATTRIBUTION_CREDIT_COMPUTED: 'attribution.credit_computed',
 });
 
 // ── PLG Stage Mapping ─────────────────────────────────────────────────
@@ -187,6 +232,19 @@ const PLG_STAGE_MAP = Object.freeze({
   [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]: 'lifecycle',
   [PLATFORM_EVENTS.OUTBOUND_EMAIL_COMPLAINED]: 'lifecycle',
   [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]: 'lifecycle',
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_SENT]: 'outreach',
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_OPENED]: 'engagement',
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_CLICKED]: 'intent',
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_FAILED]: 'lifecycle',
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_SENT]: 'outreach',
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_DELIVERED]: 'engagement',
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_READ]: 'engagement',
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_REPLIED]: 'intent',
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_FAILED]: 'lifecycle',
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_CONVERTED]: 'conversion',
+  [PLATFORM_EVENTS.ATTRIBUTION_TOUCH_OBSERVED]: 'analytics',
+  [PLATFORM_EVENTS.ATTRIBUTION_CONVERSION_OBSERVED]: 'analytics',
+  [PLATFORM_EVENTS.ATTRIBUTION_CREDIT_COMPUTED]: 'analytics',
 });
 
 // ── PQL Score Weights ─────────────────────────────────────────────────
@@ -228,6 +286,19 @@ const PQL_WEIGHTS = Object.freeze({
   [PLATFORM_EVENTS.OUTBOUND_EMAIL_BOUNCED]: -5, // cleanup — reduce score
   [PLATFORM_EVENTS.OUTBOUND_EMAIL_COMPLAINED]: -15, // spam report — strong negative signal
   [PLATFORM_EVENTS.OUTBOUND_UNSUBSCRIBED]: -10, // opt-out — strong negative signal
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_SENT]: 0,
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_OPENED]: 2,
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_CLICKED]: 8,
+  [PLATFORM_EVENTS.OUTBOUND_PUSH_FAILED]: -3,
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_SENT]: 0,
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_DELIVERED]: 2,
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_READ]: 5,
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_REPLIED]: 25,
+  [PLATFORM_EVENTS.OUTBOUND_WHATSAPP_FAILED]: -5,
+  [PLATFORM_EVENTS.OUTBOUND_PROSPECT_CONVERTED]: 100,
+  [PLATFORM_EVENTS.ATTRIBUTION_TOUCH_OBSERVED]: 0,
+  [PLATFORM_EVENTS.ATTRIBUTION_CONVERSION_OBSERVED]: 0,
+  [PLATFORM_EVENTS.ATTRIBUTION_CREDIT_COMPUTED]: 0,
 });
 
 /** PQL thresholds for lead segmentation. */
@@ -259,9 +330,22 @@ export function classifyPQL(score) {
 // ── Core: Platform Event Emission ─────────────────────────────────────
 
 const SERVICE_BINDING_TIMEOUT = 5000;
-const MAX_RECENT_EVENTS = 500;
 const MAX_LEAD_EVENTS = 200;
 const EVENT_JOURNAL_TTL = 90 * 24 * 3600; // 90 days
+
+function _resolveRetryDelaysMs(env) {
+  const configured = String(env?.TELEMETRY_RETRY_DELAYS_MS || '').trim();
+  if (configured) {
+    const parsed = configured
+      .split(',')
+      .map((part) => Number(part.trim()))
+      .filter((value) => Number.isFinite(value) && value >= 0);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  }
+  return [500, 2000, 10000];
+}
 
 // Monotonic sequence counter for sub-millisecond event ordering within a single isolate.
 let _eventSeq = 0;
@@ -288,21 +372,17 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const timestamp = new Date().toISOString();
   const sourceEventId =
     options.sourceEventId || identity.sourceEventId || payload?._sourceEventId || null;
-  const schemaVersion = Number(options.schemaVersion || payload?._schemaVersion || 1) || 1;
+  const numericSchemaVersion = Number(options.schemaVersion || payload?._schemaVersion || 1) || 1;
   const stableSourcePart =
     typeof sourceEventId === 'string' && sourceEventId.trim()
       ? sourceEventId.trim().replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 80)
       : '';
-  const eventId = stableSourcePart
-    ? `src-${stableSourcePart}`
-    : `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
   const node = identity.node || 'visibility-analytics';
   const tenantId = identity.tenantId || options.tenantId || '';
+  const coreTenantId = tenantId || env?.SITE_ID || env?.TENANT_ID || 'default';
   const plgStage = PLG_STAGE_MAP[eventType] || 'unknown';
   const pqlDelta = PQL_WEIGHTS[eventType] || 0;
-  const occurredAt = options.occurredAt || payload?.occurredAt || payload?.timestamp || null;
-  const occurredAtMs = occurredAt ? Date.parse(occurredAt) : NaN;
-  const freshnessMs = Number.isFinite(occurredAtMs) ? Math.max(0, Date.now() - occurredAtMs) : null;
+  const occurredAt = options.occurredAt || payload?.occurredAt || payload?.timestamp || timestamp;
   const publicEventName =
     options.publicEventName || resolvePublicEventName(eventType, options.communications || {});
   const decisionId =
@@ -315,6 +395,79 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
   const actionType =
     options.actionType || payload?.actionType || payload?.action || payload?.type || eventType;
   const authorityHash = decisionId ? await hashKVKey('authority', decisionId) : null;
+  const defaultSourceWorker = CORE_EVENT_SOURCE_WORKERS.includes(node)
+    ? node
+    : 'visibility-analytics';
+  const coreValidation = normalizeCoreEventInput(
+    {
+      ...payload,
+      event_id: options.eventId || payload?.event_id || payload?.eventId,
+      correlation_id: options.correlationId || payload?.correlation_id || payload?.correlationId,
+      tenant_id: coreTenantId,
+      source_worker: options.sourceWorker || payload?.source_worker || payload?.sourceWorker,
+      timestamp: occurredAt,
+      ingestion_timestamp: timestamp,
+      event_type: eventType,
+      channel: options.channel || payload?.channel || inferCoreEventChannel(eventType, payload),
+      schema_version:
+        options.schema_version || payload?.schema_version || payload?.schemaVersion || CORE_EVENT_SCHEMA_VERSION,
+      payload,
+    },
+    {
+      allowGeneratedIds: options.enforceCoreEvent !== true,
+      allowLegacySchemaVersion: true,
+      allowSourceWorkerNormalization: true,
+      defaultTenantId: coreTenantId,
+      defaultSourceWorker,
+      defaultChannel: inferCoreEventChannel(eventType, payload),
+      maxLatencyMs: Number(env?.TELEMETRY_MAX_LATENCY_MS || 24 * 60 * 60 * 1000),
+    }
+  );
+
+  if (!coreValidation.ok) {
+    await recordDlqEvent(env, {
+      rawEvent: { eventType, payload, identity, options },
+      tenantId,
+      eventType,
+      sourceWorker: defaultSourceWorker,
+      channel: inferCoreEventChannel(eventType, payload),
+      dropReason: 'schema_violation',
+      errorMessage: coreValidation.errors.join('; '),
+      replayable: false,
+    });
+    return {
+      eventId: null,
+      persisted: false,
+      forwarded: false,
+      error: 'CORE_EVENT_VALIDATION_FAILED',
+      validationErrors: coreValidation.errors,
+    };
+  }
+
+  const coreEvent = coreValidation.normalized;
+  const eventId = coreEvent.event_id;
+  const schemaVersion = numericSchemaVersion;
+  const freshnessMs = coreEvent.latency_ms;
+
+  const tenantCheck = await validateTelemetryTenant(env, coreEvent.tenant_id);
+  if (!tenantCheck.ok) {
+    await recordDlqEvent(env, {
+      rawEvent: { eventType, payload, identity, options },
+      coreEvent,
+      dropReason: tenantCheck.reason || 'tenant_validation_failed',
+      errorMessage: tenantCheck.reason || 'tenant_validation_failed',
+      replayable: false,
+    });
+    if (options.enforceCoreEvent === true) {
+      return {
+        eventId,
+        persisted: false,
+        forwarded: false,
+        error: 'TENANT_VALIDATION_FAILED',
+        validationErrors: [tenantCheck.reason || 'tenant_validation_failed'],
+      };
+    }
+  }
 
   const event = {
     id: eventId,
@@ -332,6 +485,8 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     data: payload,
     version: schemaVersion,
     schemaVersion,
+    schema_version: CORE_EVENT_SCHEMA_VERSION,
+    coreEvent,
     provenance: {
       sourceEventId: stableSourcePart || null,
       sourceOccurredAt: occurredAt || null,
@@ -430,6 +585,16 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
     }
   }
 
+  const archiveResult = await archiveTelemetryEvent(env, coreEvent, event);
+  if (archiveResult.ok) {
+    persisted = true;
+    metrics.d1_persisted = 1;
+  } else if (!archiveResult.skipped) {
+    metrics.d1_persist_failed = 1;
+  }
+  mirrorTelemetryEventToR2(env, coreEvent, event).catch(() => { });
+  publishTelemetryToQueue(env, coreEvent, event).catch(() => { });
+
   // ── 3. Forward to marketing worker (with retry + DLQ) ────────────
   // The marketing worker ONLY accepts source='visibility-analytics' (its TRUSTED_SOURCE).
   // All events flow through this analytics engine, so we are always the source from
@@ -472,16 +637,24 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         _actionType: actionType,
         // Canonical authority context (preferred shape for new code)
         authorityContext,
+        event_id: coreEvent.event_id,
+        correlation_id: coreEvent.correlation_id,
+        tenant_id: coreEvent.tenant_id,
+        source_worker: coreEvent.source_worker,
+        channel: coreEvent.channel,
+        schema_version: coreEvent.schema_version,
       },
       schemaVersion,
+      schema_version: CORE_EVENT_SCHEMA_VERSION,
     };
 
-    // Retry up to 2 times with exponential backoff (200ms, 600ms)
-    const MAX_RETRIES = 2;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const retryDelaysMs = _resolveRetryDelaysMs(env);
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+      const startedAtMs = Date.now();
+      let timeoutId = null;
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), SERVICE_BINDING_TIMEOUT);
+        timeoutId = setTimeout(() => controller.abort(), SERVICE_BINDING_TIMEOUT);
         const response = await env.MARKETING.fetch(
           new Request('https://internal/events', {
             method: 'POST',
@@ -495,7 +668,21 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
           })
         );
         clearTimeout(timeoutId);
+        timeoutId = null;
         forwarded = response.ok;
+        const latencyMs = Math.max(0, Date.now() - startedAtMs);
+        await recordEventRetry(env, {
+          eventId,
+          correlationId: coreEvent.correlation_id,
+          tenantId: coreEvent.tenant_id,
+          sourceWorker: coreEvent.source_worker,
+          eventType,
+          attempt: attempt + 1,
+          status: forwarded ? 'success' : 'failed',
+          latencyMs,
+          errorMessage: forwarded ? null : `HTTP ${response.status}`,
+          nextDelayMs: forwarded ? null : retryDelaysMs[attempt] || null,
+        });
         if (forwarded) {
           metrics.forwarded = 1;
           break; // success — stop retrying
@@ -505,16 +692,40 @@ export async function emitPlatformEvent(env, eventType, payload, identity = {}, 
         );
       } catch (e) {
         logger.warn(`[EventBus] Marketing binding attempt ${attempt + 1} error:`, e.message);
+        await recordEventRetry(env, {
+          eventId,
+          correlationId: coreEvent.correlation_id,
+          tenantId: coreEvent.tenant_id,
+          sourceWorker: coreEvent.source_worker,
+          eventType,
+          attempt: attempt + 1,
+          status: 'failed',
+          latencyMs: Math.max(0, Date.now() - startedAtMs),
+          errorMessage: e.message,
+          nextDelayMs: retryDelaysMs[attempt] || null,
+        });
+      } finally {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
       }
-      // Wait before retry (200ms * 3^attempt)
-      if (attempt < MAX_RETRIES) {
-        await new Promise((r) => setTimeout(r, 200 * Math.pow(3, attempt)));
+      if (attempt < retryDelaysMs.length) {
+        const baseDelayMs = retryDelaysMs[attempt];
+        const jitterMs = baseDelayMs > 0 ? Math.floor(Math.random() * 100) : 0;
+        await new Promise((r) => setTimeout(r, baseDelayMs + jitterMs));
       }
     }
 
     // Dead-letter: persist failed events in KV for manual replay
     if (!forwarded) {
       metrics.fwd_failed = 1;
+      await recordDlqEvent(env, {
+        payload: marketingEnvelope,
+        coreEvent,
+        dropReason: 'marketing_forward_failed',
+        errorMessage: 'Marketing service binding did not accept the event',
+        retryCount: retryDelaysMs.length + 1,
+      });
       if (env?.KV_ANALYTICS) {
         try {
           await env.KV_ANALYTICS.put(

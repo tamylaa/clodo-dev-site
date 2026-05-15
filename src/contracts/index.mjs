@@ -16,6 +16,8 @@ export {
   defaultBranding,
   defaultTenantInfo,
   defaultInjections,
+  defaultLoopProofSummary,
+  defaultAmplificationInsights,
 } from './analytics-data.mjs';
 
 export {
@@ -26,3 +28,10 @@ export {
 } from './app-state.mjs';
 
 export { createAnalyticsData, createAppState, buildContracts } from './factory.mjs';
+
+export {
+  ATTRIBUTION_MODELS,
+  ATTRIBUTION_EVENTS,
+  ATTRIBUTION_REQUIRED_FIELDS,
+  validateAttributionEventShape,
+} from './attribution-data.mjs';

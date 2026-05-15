@@ -54,6 +54,36 @@ function createEnv(overrides = {}) {
   };
 }
 
+function createMockDB() {
+  const calls = [];
+  return {
+    _calls: calls,
+    prepare(sql) {
+      return {
+        bind(...params) {
+          return {
+            async run() {
+              calls.push({ sql, params, method: 'run' });
+              return { success: true };
+            },
+            async first() {
+              calls.push({ sql, params, method: 'first' });
+              if (sql.includes('telemetry_tenants')) {
+                return { tenant_id: params[0] };
+              }
+              return null;
+            },
+            async all() {
+              calls.push({ sql, params, method: 'all' });
+              return { results: [] };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // classifyPQL
 // ═══════════════════════════════════════════════════════════════════════
@@ -120,7 +150,7 @@ describe('emitPlatformEvent', () => {
     const mockMarketing = {
       fetch: vi.fn(async () => new Response('ok', { status: 200 })),
     };
-    const env = createEnv({ MARKETING: mockMarketing });
+    const env = createEnv({ MARKETING: mockMarketing, TELEMETRY_RETRY_DELAYS_MS: '0,0,0' });
 
     const result = await emitPlatformEvent(env, PLATFORM_EVENTS.USER_SIGNUP, {}, {
       email: 'u@test.com',
@@ -143,7 +173,7 @@ describe('emitPlatformEvent', () => {
     const mockMarketing = {
       fetch: vi.fn(async () => new Response('ok', { status: 200 })),
     };
-    const env = createEnv({ MARKETING: mockMarketing });
+    const env = createEnv({ MARKETING: mockMarketing, TELEMETRY_RETRY_DELAYS_MS: '0,0,0' });
 
     await emitPlatformEvent(
       env,
@@ -165,7 +195,7 @@ describe('emitPlatformEvent', () => {
     const mockMarketing = {
       fetch: vi.fn(async () => { throw new Error('Service down'); }),
     };
-    const env = createEnv({ MARKETING: mockMarketing });
+    const env = createEnv({ MARKETING: mockMarketing, TELEMETRY_RETRY_DELAYS_MS: '0,0,0' });
 
     const result = await emitPlatformEvent(env, PLATFORM_EVENTS.USER_SIGNUP, {}, {});
     expect(result.forwarded).toBe(false);
@@ -173,37 +203,29 @@ describe('emitPlatformEvent', () => {
   });
 
   it('retries failed marketing forwards and writes the final envelope to DLQ', async () => {
-    vi.useFakeTimers();
-    try {
-      const mockMarketing = {
-        fetch: vi.fn(async () => new Response('fail', { status: 500 })),
-      };
-      const env = createEnv({ MARKETING: mockMarketing });
+    const mockMarketing = {
+      fetch: vi.fn(async () => new Response('fail', { status: 500 })),
+    };
+    const env = createEnv({ MARKETING: mockMarketing, TELEMETRY_RETRY_DELAYS_MS: '0,0,0' });
 
-      const resultPromise = emitPlatformEvent(env, PLATFORM_EVENTS.USER_SIGNUP, {}, {
-        email: 'retry@test.com',
-      });
+    const result = await emitPlatformEvent(env, PLATFORM_EVENTS.USER_SIGNUP, {}, {
+      email: 'retry@test.com',
+    });
 
-      await vi.runAllTimersAsync();
-      const result = await resultPromise;
+    expect(result.forwarded).toBe(false);
+    expect(result.persisted).toBe(true);
+    expect(mockMarketing.fetch).toHaveBeenCalledTimes(4);
 
-      expect(result.forwarded).toBe(false);
-      expect(result.persisted).toBe(true);
-      expect(mockMarketing.fetch).toHaveBeenCalledTimes(3);
+    const dlqWrites = env.KV_ANALYTICS.put.mock.calls.filter(([key]) =>
+      String(key).startsWith('dlq:marketing:')
+    );
+    expect(dlqWrites).toHaveLength(1);
 
-      const dlqWrites = env.KV_ANALYTICS.put.mock.calls.filter(([key]) =>
-        String(key).startsWith('dlq:marketing:')
-      );
-      expect(dlqWrites).toHaveLength(1);
-
-      const [, dlqEnvelope] = dlqWrites[0];
-      const parsed = JSON.parse(dlqEnvelope);
-      expect(parsed.event).toBe('user.signup');
-      expect(parsed.source).toBe('visibility-analytics');
-      expect(parsed.data._platformEventId).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
+    const [, dlqEnvelope] = dlqWrites[0];
+    const parsed = JSON.parse(dlqEnvelope);
+    expect(parsed.event).toBe('user.signup');
+    expect(parsed.source).toBe('visibility-analytics');
+    expect(parsed.data._platformEventId).toBeTruthy();
   });
 
   it('survives with no KV_ANALYTICS', async () => {
@@ -211,6 +233,24 @@ describe('emitPlatformEvent', () => {
     expect(result.eventId).toBeTruthy();
     expect(result.persisted).toBe(false);
     expect(result.forwarded).toBe(false);
+  });
+
+  it('archives CoreEvent rows to D1 when DB is bound', async () => {
+    const db = createMockDB();
+    const env = createEnv({ DB: db });
+    const result = await emitPlatformEvent(
+      env,
+      PLATFORM_EVENTS.OUTBOUND_EMAIL_SENT,
+      { campaignId: 'cmp_1', email: 'lead@example.com' },
+      { tenantId: 'tenant-a', node: 'visibility-analytics' }
+    );
+
+    expect(result.persisted).toBe(true);
+    const insertCall = db._calls.find((call) => call.sql.includes('INSERT OR REPLACE INTO events'));
+    expect(insertCall).toBeTruthy();
+    expect(insertCall.params[2]).toBe('tenant-a');
+    expect(insertCall.params[7]).toBe('outbound.email_sent');
+    expect(insertCall.params[8]).toBe('email');
   });
 
   it('includes PLG stage and PQL delta in event', async () => {
@@ -511,10 +551,13 @@ describe('PLATFORM_EVENTS', () => {
 });
 
 describe('NODE_REGISTRY', () => {
-  it('has all three nodes', () => {
+  it('has all core nodes', () => {
     expect(NODE_REGISTRY).toHaveProperty('shopify-app');
     expect(NODE_REGISTRY).toHaveProperty('visibility-cockpit');
     expect(NODE_REGISTRY).toHaveProperty('visibility-analytics');
+    expect(NODE_REGISTRY).toHaveProperty('visibility-marketing');
+    expect(NODE_REGISTRY).toHaveProperty('skrip');
+    expect(NODE_REGISTRY).toHaveProperty('matrikz');
   });
 
   it('shopify-app uses shop identity', () => {
