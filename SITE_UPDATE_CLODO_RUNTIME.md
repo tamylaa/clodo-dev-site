@@ -1,10 +1,11 @@
 # Updating the site for @tamyla/clodo-runtime
 
-**Status of this document:** written 2026-12-23, after `@tamyla/clodo-runtime`
-0.1.3 was published and all 99 versions of `@tamyla/clodo-framework` were
-deprecated. Every claim below cites a file and line, and says what was measured
-rather than what was assumed. Check the citations before acting on them — some
-of this contradicts what the site currently says.
+**Status of this document:** written 2026-12-23; updated 2026-12-24, after
+`@tamyla/clodo-framework` 4.7.0 was published. The runtime package is at 0.1.3.
+The framework's latest is 4.7.0, which is **not** deprecated; the 99 releases up
+to and including 4.6.3 are. Every claim below cites a file and line, and says
+what was measured rather than what was assumed. Check the citations before
+acting on them — some of this contradicts what the site currently says.
 
 ---
 
@@ -13,14 +14,18 @@ of this contradicts what the site currently says.
 `@tamyla/clodo-framework` was one package doing two incompatible jobs. Its entry
 point reaches `child_process`, which has no polyfill on Cloudflare Workers even
 with `nodejs_compat`, so **no published version of it can be bundled for a
-Worker** — this was verified against nine tarballs spanning 1.0.0 to 4.6.3. The
-Worker-facing half has been extracted into a new package,
+Worker** — verified against nine tarballs spanning 1.0.0 to 4.6.3, and measured
+again on the published 4.7.0 tarball: bundling its root entry with esbuild under
+`--platform=browser --conditions=worker,browser` fails with 180 errors across 23
+distinct Node builtins, among them `child_process`, `fs`, `http`, `readline` and
+`tty`. The Worker-facing half has been extracted into a new package,
 `@tamyla/clodo-runtime`, which has zero dependencies and whose 26 entry points
-are checked against the Workers import graph on every build. All 99 framework
-versions are now deprecated with a message naming that defect. The framework
-name continues to exist for the Node-side toolchain (CLI, scaffolding,
-deployment), which is a legitimate thing to install — just never inside a
-Worker.
+are checked against the Workers import graph on every build. The 99 framework
+releases up to and including 4.6.3 are deprecated with a message naming that
+defect. 4.7.0 is not: it is the same Node-side toolchain, published with a README
+that states the split and sends Worker code to the runtime package. The framework
+name continues to exist for that toolchain (CLI, scaffolding, deployment), which
+is a legitimate thing to install — just never inside a Worker.
 
 | | Package | Install for |
 | --- | --- | --- |
@@ -31,22 +36,31 @@ Worker.
 
 ## 2. Things on the site that are now wrong
 
-### 2.1 Install instructions point at the deprecated package
+### 2.1 Install instructions are wrong in two different ways
 
-Anyone following these gets a deprecation warning, and if they are writing
-Worker code, a package that cannot bundle:
+Since 4.7.0 these fall into two groups, and the fix differs.
+
+**Pinned to a deprecated release.** These emit a deprecation warning on every
+install, and will keep doing so however long the page sits there, because an
+exact pin cannot self-correct:
 
 - `public/product.html:119` — `npm install @tamyla/clodo-framework@4.0.13`
 - `public/product.html:137` — same, in a second code block
 - `public/product.html:153` — same, in a third
+
+**Unpinned.** These now resolve to 4.7.0 and no longer warn — so the deprecation
+half of this problem has gone away on its own. What remains is that each one
+accompanies Worker code, and the package they install still cannot be bundled
+into a Worker:
+
 - `public/docs.html:168` — `npm install @tamyla/clodo-framework`
 - `public/cloudflare-stream-complete-guide.html:1297` and `:1564`
 - `public/cloudflare-workers-development-guide.html:968` — `--save-dev`
 - `templates/howto-section.html:4` — "Install Clodo Framework"
 
-The pinned `4.0.13` is worth noting separately: pinning to an exact deprecated
-version means the instruction cannot self-correct when a reader installs it
-later.
+Both groups need the same edit where the surrounding example is Worker code:
+install `@tamyla/clodo-runtime` instead. Keep the framework install only where
+the page is genuinely about the CLI or scaffolding.
 
 ### 2.2 Worker examples import from the framework root
 
@@ -85,9 +99,37 @@ warning on every `npm install`.
   `"softwareVersion": "1.0.0"`
 - `public/product.html` says `v4.0.13`
 - `package.json` pins `^4.0.12`
-- npm's latest is `4.6.3` (deprecated), and the runtime package is `0.1.3`
+- npm's latest is `4.7.0` (not deprecated), and the runtime package is `0.1.3`
 
 Pick one source of truth. The npm registry is the only one that cannot drift.
+
+### 2.6 Two CLI defects the site will expose, both pre-existing
+
+Found by installing the published 4.7.0 from the registry and running it, not by
+reading the source. Both are present in 4.6.3 as well, so neither is new — but
+the site documents these commands, so the site is where a reader meets them.
+
+**`clodo-security` does not start.** It is one of three binaries declared in
+`package.json`. The published `dist/cli/security-cli.js` imports
+`'../src/security/SecurityCLI.js'`, but the build flattens `src/` into `dist/`,
+so that path resolves to `dist/src/security/SecurityCLI.js`, which is not in the
+tarball. Running it exits with `ERR_MODULE_NOT_FOUND`. The site references
+`clodo-security` once; drop that reference until the binary works.
+
+Four deployment modules fail to import for the same reason:
+`dist/deployment/orchestration/index.js` (missing `EnterpriseOrchestrator.js`),
+`dist/lib/deployment/modules/DeploymentOrchestrator.js`,
+`dist/lib/deployment/modules/ValidationManager.js` and
+`dist/lib/deployment/orchestration/BaseDeploymentOrchestrator.js`. Of the 568
+relative imports in the published `dist/`, 20 do not resolve; 15 of those turned
+out to be strings inside code-generator templates, and these 5 are real.
+
+**`clodo-service --version` prints `1.0.0`.** `cli/clodo-service.js:34` and
+`cli/clodo-simple.js:20` both hardcode `.version('1.0.0')`. The framework repo's
+`check:version` gate scans only `src/`, and only for literals that claim to be
+the *current* version, so `1.0.0` sitting in `cli/` evades it twice over. The
+site uses `clodo-service` in 72 places; any instruction telling a reader to
+check their installed version will mislead them.
 
 ---
 
