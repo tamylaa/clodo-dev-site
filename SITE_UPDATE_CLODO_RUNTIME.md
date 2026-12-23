@@ -122,8 +122,10 @@ Published as `Review` and `AggregateRating` markup, these are representations to
 search engines that 1,974 people rated this software 4.8 out of 5 and that four
 named individuals gave specific accounts of using it in production. The package
 they describe had, across its entire published history, no version that could be
-bundled for the runtime it targets, and its npm download count is still low
-enough that shields.io reports "too new" rather than a number.
+bundled for the runtime it targets. For scale, the npm registry reports 1,276
+downloads for it in the month to 2026-12-22 — so the markup claims more
+individual ratings (1,974) than the package had downloads in a month, and
+downloads are mostly CI and mirrors rather than people.
 
 I did not write any of this content and I am not going to extend or restyle it.
 What needs to happen:
