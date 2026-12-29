@@ -68,6 +68,28 @@ try {
             continue;
         }
 
+        // Cloudflare Pages header detachment: an indented "! Header-Name" drops a
+        // header set by an earlier rule. _headers applies EVERY matching rule and
+        // joins duplicate values instead of letting the most specific win, so this
+        // is the only way a later block can override an earlier one.
+        if (line.startsWith('  ') && line.trim().startsWith('!')) {
+            const detached = line.trim().slice(1).trim();
+            if (!detached) {
+                errors.push({
+                    line: lineNumber,
+                    message: 'Detach line "!" is missing a header name.',
+                    severity: 'error'
+                });
+            } else if (!currentPath) {
+                errors.push({
+                    line: lineNumber,
+                    message: `Detach line for ${detached} appears before any path block.`,
+                    severity: 'error'
+                });
+            }
+            continue;
+        }
+
         // Check if this is a header line (contains colon and is indented)
         if (line.includes(':') && line.startsWith('  ')) {
             const [headerName] = line.trim().split(':');

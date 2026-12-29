@@ -24,7 +24,9 @@ const manifest = JSON.parse(
 );
 
 // Base URL for sitemap
-const SITE_BASE = 'https://clodo.dev';
+// www is canonical: the apex 301s to it and every rel=canonical already says
+// www. Advertising the apex here made each sitemap URL cost a redirect hop.
+const SITE_BASE = 'https://www.clodo.dev';
 
 // Build priority rules
 function getPriority(entry) {
