@@ -1,17 +1,49 @@
 # Cloudflare Pages headers configuration for Clodo Framework
 # Enterprise-grade security and performance optimization
 
-# BROWSER CACHE BASELINE - must stay first in this file.
-# Canonical URLs here are extensionless (/docs, /blog, /pricing), so they match
-# none of the /*.ext rules below and previously carried no Cache-Control at all.
-# Cloudflare Pages applies EVERY matching rule and JOINS duplicate header values
-# rather than letting the most specific win, so each block below that sets its
-# own Cache-Control opens with "! Cache-Control" to drop this baseline first.
+# DEFAULT FOR EVERY PATH - must stay first in this file.
+# Cache-Control lives here because the canonical URLs on this site are
+# extensionless (/docs, /blog, /pricing): they match none of the /*.ext rules
+# below, so before this they carried no Cache-Control at all.
+# Pages honours ONE block per path pattern, so there must be exactly one "/*"
+# block - a second one is ignored. Pages also JOINS duplicate header values
+# instead of letting the most specific rule win, so every block below that sets
+# its own Cache-Control opens with "! Cache-Control" to drop this baseline. A
+# detach only removes what an EARLIER rule added, which is why this block is
+# first.
 /*
+  ! Cache-Control
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  # Security Headers
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  X-XSS-Protection: 1; mode=block
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+  # Content Security Policy (CSP)
+  # Note: We allow cloudflareinsights.com for beacon loading but prevent auto-injected versions
+  # Note: We allow frame-src for Brevo chat widget integration
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com; script-src-elem 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://conversations-widget.brevo.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; frame-src https://conversations-widget.brevo.com; connect-src 'self' https://api.github.com https://api.brevo.com https://www.google-analytics.com https://www.googletagmanager.com https://static.cloudflareinsights.com https://conversations-widget.brevo.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.brevo.com;
+
+  # HTTPS Enforcement
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+
+  # Core Web Vitals Optimization - Force fresh deployment
+  X-DNS-Prefetch-Control: on
+
+# Static Assets - Aggressive Caching
 
 # Admin/Monitoring Pages - RESTRICTED ACCESS
 /performance-dashboard.html
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  ! Cache-Control
+  Cache-Control: private, no-cache, no-store, must-revalidate
+
+/performance-dashboard
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
@@ -26,8 +58,20 @@
   ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
+/analytics
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  ! Cache-Control
+  Cache-Control: private, no-cache, no-store, must-revalidate
+
 # Explicit noindex for thank-you / utility pages (match meta)
 /subscribe/thanks.html
+  X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
+  Cache-Control: private, no-cache, no-store, must-revalidate
+
+/subscribe/thanks
   X-Robots-Tag: noindex, nofollow
   ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
@@ -49,8 +93,23 @@
   ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
+/404
+  X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
+  Cache-Control: private, no-cache, no-store, must-revalidate
+
 # AI Agent Resources - ALLOW INDEXING (Critical for AI Discovery)
 /structured-data.html
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+  
+/sitemap.xml
+  X-Robots-Tag: index, follow
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+
+/structured-data
   X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
   ! Cache-Control
   Cache-Control: public, max-age=86400
@@ -71,27 +130,6 @@
 # Lighthouse audit bypass - allow bot for performance auditing
 # This prevents rate-limiting from blocking legitimate performance metrics
 
-# Default for all other pages
-/*
-  # Security Headers
-  X-Frame-Options: DENY
-  X-Content-Type-Options: nosniff
-  X-XSS-Protection: 1; mode=block
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
-
-  # Content Security Policy (CSP)
-  # Note: We allow cloudflareinsights.com for beacon loading but prevent auto-injected versions
-  # Note: We allow frame-src for Brevo chat widget integration
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com; script-src-elem 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://conversations-widget.brevo.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; frame-src https://conversations-widget.brevo.com; connect-src 'self' https://api.github.com https://api.brevo.com https://www.google-analytics.com https://www.googletagmanager.com https://static.cloudflareinsights.com https://conversations-widget.brevo.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.brevo.com;
-
-  # HTTPS Enforcement
-  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-
-  # Core Web Vitals Optimization - Force fresh deployment
-  X-DNS-Prefetch-Control: on
-
-# Static Assets - Aggressive Caching
 /*.css
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
