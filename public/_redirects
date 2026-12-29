@@ -37,12 +37,16 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 # Cloudflare Pages answers /dir with a built-in 308 to /dir/ whenever
 # dir/index.html exists. The strip below then sends /dir/ back to /dir, so
 # the two chase each other forever and the edge gives up with a 504.
-# A 200 rewrite serves index.html directly: /dir stays canonical, matches the
-# extensionless scheme above, and the chain terminates.
-/blog /blog/index.html 200
-/case-studies /case-studies/index.html 200
-/download /download/index.html 200
-/download/thanks /download/thanks/index.html 200
+# A 200 proxy to /dir/ serves that directory index at /dir, so /dir stays
+# canonical and matches the extensionless scheme above. The destination must be
+# /dir/ and NOT /dir/index.html: Pages redirects an index.html path to its
+# directory form, so proxying to index.html just re-enters the loop.
+# Proxy destinations do not re-enter this file, so the strip below cannot
+# bounce them back. Verified with `wrangler pages dev dist`.
+/blog /blog/ 200
+/case-studies /case-studies/ 200
+/download /download/ 200
+/download/thanks /download/thanks/ 200
 
 # TRAILING SLASH NORMALIZATION
 # Redirect trailing slashes to no-trailing-slash for consistency
