@@ -20,15 +20,29 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 /*/index.html /* 301
 /*/index.amp.html /* 301
 /index.amp.html / 301
-/amp/* /amp/:splat 301
+# NOTE: /amp/* -> /amp/:splat was a self-redirect - every URL under /amp/
+# answered 301 to itself, so all 12 AMP pages were unreachable. Removed; the
+# .html strip above now lands /amp/<path>.amp.html on /amp/<path>.amp, which
+# the static asset lookup serves.
 /blog/*.html /blog/:splat 301
-/blog/index.amp.html /blog/ 301
+/blog/index.amp.html /blog 301
 /blog/*.amp.html /blog/:splat 301
 /i18n/*/*.html /i18n/:splat 301
 /i18n/*/index.html /i18n/:splat 301
 /i18n/*.amp.html /i18n/:splat 301
 /case-studies/*.html /case-studies/:splat 301
-/case-studies/index.html /case-studies/ 301
+/case-studies/index.html /case-studies 301
+
+# DIRECTORY INDEX PAGES - must precede trailing-slash normalization.
+# Cloudflare Pages answers /dir with a built-in 308 to /dir/ whenever
+# dir/index.html exists. The strip below then sends /dir/ back to /dir, so
+# the two chase each other forever and the edge gives up with a 504.
+# A 200 rewrite serves index.html directly: /dir stays canonical, matches the
+# extensionless scheme above, and the chain terminates.
+/blog /blog/index.html 200
+/case-studies /case-studies/index.html 200
+/download /download/index.html 200
+/download/thanks /download/thanks/index.html 200
 
 # TRAILING SLASH NORMALIZATION
 # Redirect trailing slashes to no-trailing-slash for consistency
@@ -36,9 +50,11 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 
 # STRATEGY NOTE:
 # Cloudflare Pages serves both .html and extensionless URLs for the same content,
-# but does NOT automatically redirect. This creates duplicate content issues for SEO.
-# The explicit *.html -> extensionless redirects above consolidate to one canonical URL.
-# This is intentional and necessary for proper SEO consolidation (no redirect loops occur).
+# and does not redirect between them, so the explicit *.html -> extensionless
+# redirects above consolidate them to one canonical URL.
+# It DOES redirect /dir to /dir/ for any directory holding an index.html.
+# That built-in 308 is what the DIRECTORY INDEX PAGES rewrites pre-empt;
+# without them it forms an infinite loop with the strip above.
 
 # Legacy URL redirects (maintain SEO value)
 /old-framework/* /:splat 301
@@ -74,7 +90,9 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 /developer-docs /docs 301
 
 # Blog redirects
-/blog /blog/ 301
+# /blog is served by the 200 rewrite in DIRECTORY INDEX PAGES above. It must
+# not be redirected to /blog/ here - the trailing-slash strip sends that
+# straight back, which is the loop this file served on every /blog hit.
 # Note: removed wildcard redirect (/blog/* -> /blog/:splat) because it caused redirect loops for URLs that already include .html
 
 # FIX: Malformed paths where non-blog pages were crawled under /blog folder
@@ -102,24 +120,19 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 
 # Locale path normalization
 # Short locale codes redirect to proper i18n paths with trailing slash
-/ar/ /i18n/ar/ 301
-/br/ /i18n/br/ 301
-/in/ /i18n/in/ 301
-/de/ /i18n/de/ 301
-/es-419/ /i18n/es-419/ 301
-/fa/ /i18n/fa/ 301
-/he/ /i18n/he/ 301
-/it/ /i18n/it/ 301
+/ar/ /i18n/ar 301
+/br/ /i18n/br 301
+/in/ /i18n/in 301
+/de/ /i18n/de 301
+/es-419/ /i18n/es-419 301
+/fa/ /i18n/fa 301
+/he/ /i18n/he 301
+/it/ /i18n/it 301
 
-# Ensure i18n paths have trailing slashes (optional index access)
-/i18n/ar /i18n/ar/ 301
-/i18n/br /i18n/br/ 301
-/i18n/de /i18n/de/ 301
-/i18n/es-419 /i18n/es-419/ 301
-/i18n/fa /i18n/fa/ 301
-/i18n/he /i18n/he/ 301
-/i18n/in /i18n/in/ 301
-/i18n/it /i18n/it/ 301
+# NOTE: dist/i18n/<lang>/ ships translated pages but no index.html, so the
+# rules that forced /i18n/<lang> to /i18n/<lang>/ pointed at nothing and fed
+# the trailing-slash strip, looping until the edge returned 504. Removed:
+# /i18n/<lang> now 404s cleanly until a locale index page is built.
 
 # Social media and external links (tracking)
 /github https://github.com/tamylaa/clodo-framework 301

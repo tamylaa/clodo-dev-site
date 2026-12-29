@@ -16,7 +16,11 @@ export function copyAssets() {
 
     // Root assets (sitemap, robots, manifest, favicons, CF Pages config, …)
     ['robots.txt', 'sitemap.xml', 'site.webmanifest', 'google1234567890abcdef.html',
-     'favicon.svg', 'favicon.ico', '_redirects', '_headers', '_routes.json', '404.html'
+     'favicon.svg', 'favicon.ico', '_redirects', '_headers', '_routes.json', '404.html',
+     // llms.txt is requested by AI crawlers; og-image*.png back the og:image tags
+     // that 40+ pages already declare. Both 404'd before they were listed here.
+     'llms.txt', 'og-image.png', 'og-image-pricing.png', 'og-image-calculator.png',
+     'og-image-workers-guide.png'
     ].forEach(file => {
         const src = join('public', file);
         if (existsSync(src)) copyFileSync(src, join('dist', file));

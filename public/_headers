@@ -1,45 +1,69 @@
 # Cloudflare Pages headers configuration for Clodo Framework
 # Enterprise-grade security and performance optimization
 
+# BROWSER CACHE BASELINE - must stay first in this file.
+# Canonical URLs here are extensionless (/docs, /blog, /pricing), so they match
+# none of the /*.ext rules below and previously carried no Cache-Control at all.
+# Cloudflare Pages applies EVERY matching rule and JOINS duplicate header values
+# rather than letting the most specific win, so each block below that sets its
+# own Cache-Control opens with "! Cache-Control" to drop this baseline first.
+/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
 # Admin/Monitoring Pages - RESTRICTED ACCESS
 /performance-dashboard.html
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+  ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
 /analytics.html
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
+  ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
 # Explicit noindex for thank-you / utility pages (match meta)
 /subscribe/thanks.html
   X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
 /download/thanks/index.html
   X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
+  Cache-Control: private, no-cache, no-store, must-revalidate
+
+# Served at /download/thanks by the _redirects rewrite, which is the path
+# _headers matches on - the index.html rule above never sees it.
+/download/thanks
+  X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
 /404.html
   X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
 # AI Agent Resources - ALLOW INDEXING (Critical for AI Discovery)
 /structured-data.html
   X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
+  ! Cache-Control
   Cache-Control: public, max-age=86400
   
 /sitemap.xml
   X-Robots-Tag: index, follow
+  ! Cache-Control
   Cache-Control: public, max-age=3600
 
 # Main content pages - FULL INDEXING for SEO
 /*.html
   X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
+  ! Cache-Control
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   Vary: Accept-Encoding
   # cf-bot-management-score: 100
@@ -69,28 +93,35 @@
 
 # Static Assets - Aggressive Caching
 /*.css
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
   Content-Type: text/css; charset=utf-8
   # Note: Cloudflare Auto Minify + Compression enabled
 
 /*.js
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
   Content-Type: application/javascript; charset=utf-8
   # Note: Cloudflare Auto Minify + Compression enabled
 
 /*.woff2
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 /*.png
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 
 /*.jpg
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 
 /*.svg
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 
 /*.webp
+  ! Cache-Control
   Cache-Control: public, max-age=86400
 
 # HTML Pages - Short Cache for Fresh Content
@@ -98,10 +129,12 @@
 # Admin pages override (more specific rules above take precedence)
 
 /robots.txt
+  ! Cache-Control
   Cache-Control: public, max-age=3600
 
 # API Routes - No Cache
 /api/*
+  ! Cache-Control
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
   Expires: 0
@@ -109,21 +142,27 @@
 # Security for Sensitive Files
 /.env*
   X-Robots-Tag: noindex, nofollow
+  ! Cache-Control
+  Cache-Control: no-store
 
 # JavaScript Modules
 /js/github-integration.js
   Content-Type: application/javascript
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 /js/scroll-animations.js
   Content-Type: application/javascript
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 /js/component-nav.js
   Content-Type: application/javascript
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 # Service Worker (if implemented)
 /sw.js
+  ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
   Service-Worker-Allowed: /

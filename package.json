@@ -9,6 +9,8 @@
     "build": "node build/build.js && npm run generate:amp",
     "images:optimize": "powershell -ExecutionPolicy Bypass -File tools/optimize-images.ps1",
     "images:manifest": "node tools/generate-image-manifest.mjs",
+    "images:og": "node tools/generate-og-images.mjs",
+    "llms:generate": "node tools/generate-llms-txt.mjs",
     "start": "npm run serve",
     "dev": "npm run serve",
     "preview": "vite preview --config config/vite.config.js",
