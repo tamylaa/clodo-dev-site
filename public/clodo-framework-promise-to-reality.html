@@ -1,375 +1,87 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clodo Framework — From Prototype to Production with 98.9% Test Success | Clodo</title>
-    <meta name="description" content="Read how Clodo became production-ready: validation process, automated tests, and practical lessons for Cloudflare developers.">
-    <meta name="keywords" content="Clodo Framework, Cloudflare Workers, automated service creation, edge computing, Cloudflare development, production-ready framework, developer tools">
-    <meta name="author" content="Clodo Framework Team">
-    <meta name="robots" content="index, follow">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clodo From Prototype to Release: What It Took</title>
+    <meta name="description" content="How Clodo went from a few deployment scripts to a published npm package: what broke on the way, what we check now, and what is still missing.">
     <link rel="canonical" href="https://www.clodo.dev/clodo-framework-promise-to-reality">
-    <meta property="og:title" content="Clodo Framework — From Prototype to Production with 98.9% Test Success">
-    <meta property="og:description" content="Read how Clodo became production-ready: validation process, automated tests, and practical lessons for Cloudflare developers.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/clodo-framework-promise-to-reality">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Clodo Framework — From Prototype to Production with 98.9% Test Success">
-    <meta name="twitter:description" content="Read how Clodo became production-ready: validation process, automated tests, and practical lessons for Cloudflare developers.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:site" content="@clodoframework">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Clodo Framework Promise To Reality",
-      "item": "https://clodo.dev/clodo-framework-promise-to-reality"
-    }
-  ]
-}
-</script>
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
-    <!-- Announcement Banner Container -->
-    <div class="announcement-container"></div>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main id="main-content">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <ol itemscope itemtype="https://schema.org/BreadcrumbList">
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <a href="/" itemprop="item"><span itemprop="name">Home</span></a>
-                    <meta itemprop="position" content="1">
-                </li>
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <span itemprop="name">Clodo Framework: Promise to Reality</span>
-                    <meta itemprop="position" content="2">
-                </li>
-            </ol>
-        </nav>
-
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1 class="hero-title">
-                        Clodo Framework:<br>
-                        <span class="hero-title-accent">From Accidental Innovation to Production Reality</span>
-                    </h1>
-                    <p class="blog-hero-subtitle">
-                        The authentic story of how a simple deployment script evolved into a comprehensive framework that transforms Cloudflare development
-                    </p>
-                    <div class="quick-answers">
-                        <h2>Key results</h2>
-                        <p><strong>TL;DR:</strong> Production-ready with 98.9% test success; extensive validation, automation, and a production-first design.</p>
-                        <ul>
-                          <li>Test success rate: 98.9%</li>
-                          <li>Tests written: 1800+</li>
-                        </ul>
-                    </div>
-                    <div class="hero-meta">
-                        <span class="hero-meta-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <polyline points="12,6 12,12 16,14"></polyline>
-                            </svg>
-                            5 min read
-                        </span>
-                        <span class="hero-meta-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                <polyline points="14,2 14,8 20,8"></polyline>
-                            </svg>
-                            Technical Story
-                        </span>
-                        <span class="hero-meta-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M16 4h.01M16 20h.01M8 8h.01M8 16h.01M12 12h.01M12 12h.01M12 12h.01M12 12h.01"></path>
-                            </svg>
-                            November 7, 2025
-                        </span>
-                    </div>
-                    <div class="hero-stats">
-                        <div class="stat-item">
-                            <span class="stat-number">98.9%</span>
-                            <span class="stat-label">Test Success Rate</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-number">1800+</span>
-                            <span class="stat-label">Tests Written</span>
-                        </div>
-                        <div class="stat-item">
-                            <span class="stat-number">28+</span>
-                            <span class="stat-label">Files Per Service</span>
-                        </div>
-                    </div>
-                </div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Clodo: from prototype to release</h1>
+                <p class="ck-lead">Clodo started as a few deployment scripts. This is how it became a published package, what broke on the way, and what is still missing.</p>
+                <p class="ck-byline">By <a href="/about">The Clodo team</a> · Published <time datetime="2025-11-07">November 7, 2025</time> · Updated <time datetime="2026-12-30">December 30, 2026</time></p>
             </div>
-        </section>
-
-        <section id="table-of-contents" class="toc-section">
-            <div class="container">
-                <h2>📋 Article Contents</h2>
-                <nav class="toc-nav" aria-label="Article navigation">
-                    <ul>
-                        <li><a href="#origin">The Accidental Origin</a></li>
-                        <li><a href="#evolution">The Evolution Journey</a></li>
-                        <li><a href="#validation">The Validation Process</a></li>
-                        <li><a href="#impact">Real-World Impact</a></li>
-                        <li><a href="#future">Future Roadmap</a></li>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#origin">How it started</a></li><li><a href="#broke">What broke</a></li><li><a href="#checks">What we check now</a></li><li><a href="#now">Where it is now</a></li><li><a href="#missing">What is still missing</a></li><li><a href="#advice">If you are building a tool</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="origin">
+                    <h2>How it started</h2>
+                    <p>We had several services to deploy to several domains, and we did it by hand. The first scripts only saved typing. Then they learned to create a service, then to check one before a deploy.</p>
+                    <p>Much of the early code was written with help from AI assistants: Claude, Grok and Microsoft Copilot. That made it quick to build and easy to overestimate. The name is a play on "cloud".</p>
+                </section>
+                <section id="broke">
+                    <h2>What broke</h2>
+                    <p>Passing tests did not mean that a user could use it. Going through the package as a new user showed problems the tests had missed:</p>
+                    <ul class="ck-list">
+                        <li><strong>Generated services did not build.</strong> They imported from the package root, which includes Node.js tools that a Worker cannot load. We split it, and services now import from <code>/runtime</code>.</li>
+                        <li><strong>Some functions reported success without doing the work.</strong> We replaced them, or made them fail with a clear message.</li>
+                        <li><strong>Importing the package had side effects.</strong> It read files and wrote to the console. Now nothing runs until you call it.</li>
+                        <li><strong>Column names went into SQL unchecked.</strong> They are now compared with a list of allowed names.</li>
                     </ul>
-                </nav>
-            </div>
-        </section>
+                    <p>Most of these fixes are in version 4.7. The <a href="https://github.com/tamylaa/clodo-framework/blob/main/CHANGELOG.md" rel="noopener">changelog</a> lists every one.</p>
+                </section>
+                <section id="checks">
+                    <h2>What we check now</h2>
+                    <p>Each release has to pass more than unit tests:</p>
+                    <ul class="ck-list">
+                        <li>Every module meant for Workers is followed through all its imports. If one reaches Node.js code, the release stops.</li>
+                        <li>Services are generated and built, and their routes are tested.</li>
+                        <li>The version number is checked against the generated files.</li>
+                    </ul>
+                </section>
+                <section id="now">
+                    <h2>Where it is now</h2>
+                    <p>Version 4.8 added what we now think Clodo is best at: <a href="/docs/d1-fleet-migrations">applying one migration to every D1 database in a fleet</a>, with a backup of each one first.</p>
+                </section>
+                <section id="missing">
+                    <h2>What is still missing</h2>
+                    <ul class="ck-list">
+                        <li><strong>Automatic rollback.</strong> Use <code>wrangler rollback</code> for code and D1 Time Travel for data.</li>
+                        <li><strong>A list of production users.</strong> Clodo is young. Try it on something small before you depend on it.</li>
+                        <li><strong>Parallel migrations.</strong> Databases are migrated one after another.</li>
+                    </ul>
+                </section>
+                <section id="advice">
+                    <h2>If you are building a tool</h2>
+                    <ol>
+                        <li>Install your own package in an empty folder before each release, and follow your own guide.</li>
+                        <li>Make unfinished features fail loudly. A false success costs the user hours.</li>
+                        <li>Do one thing better than the alternatives, and say plainly what you do not do.</li>
+                    </ol>
+                </section>
+            </article>
+        </div>
+    </main>
 
-        <section id="origin">
-            <div class="container">
-                <h2>🎯 The Accidental Origin Story</h2>
-                <div class="callout">
-                    <h3>🤔 It Started with a Simple Problem</h3>
-                    <p>Unlike many frameworks born from grand visions, Clodo Framework emerged organically. It started as a simple need: <strong>deploying services across multiple domains</strong>. What began as "quick deployment scripts" to automate mundane tasks evolved into something much bigger.</p>
-                    <p>Two months of relentless iteration, powered by AI assistance from Claude, Grok, and Microsoft Copilot, transformed a side project into a comprehensive framework.</p>
-                </div>
-                <p>This wasn't planned innovation—it was practical problem-solving that grew into enterprise-grade tooling. The name itself? A playful wordplay on "CLOUD" that stuck as the framework evolved.</p>
+    <!--#include file="../templates/footer.html" -->
 
-                <div class="highlight-box">
-                    <h4>💡 The Transformation Timeline</h4>
-                    <div class="timeline">
-                        <div class="timeline-item">
-                            <strong>Month 1:</strong> "Let me just deploy these services quickly" → Basic automation scripts
-                        </div>
-                        <div class="timeline-item">
-                            <strong>Month 2:</strong> Simple domain management → Full service generation system
-                        </div>
-                        <div class="timeline-item">
-                            <strong>Result:</strong> 28+ files per service, enterprise security, CI/CD integration
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="evolution">
-            <div class="container">
-                <h2>🚀 The Evolution Journey</h2>
-                <p>The framework didn't emerge perfectly formed. It went through extensive refactoring, experimentation, and continuous improvement:</p>
-
-                <div class="feature-grid">
-                    <div class="feature-card">
-                        <h3>🔧 From Scripts to Framework</h3>
-                        <p>"Quick deployment scripts" became a full framework with modular architecture and comprehensive tooling.</p>
-                    </div>
-                    <div class="feature-card">
-                        <h3>🌍 Domain Management Evolution</h3>
-                        <p>Simple domain handling evolved into sophisticated multi-domain deployment with automatic configuration.</p>
-                    </div>
-                    <div class="feature-card">
-                        <h3>✅ Validation System Growth</h3>
-                        <p>Basic checks grew into a rigorous 10-phase validation system ensuring production readiness.</p>
-                    </div>
-                    <div class="feature-card">
-                        <h3>🎯 Side Project to Enterprise Tool</h3>
-                        <p>What started as a personal automation tool became a production-ready framework with enterprise features.</p>
-                    </div>
-                </div>
-
-                <div class="code-example">
-                    <h3>📝 See It In Action</h3>
-                    <pre><code># Create a production-ready service in seconds
-npx create-clodo-service my-new-service --type data-service
-
-# Result: 28+ files generated automatically
-✅ Service created successfully!
-📝 Generated complete service structure
-🔗 Deployed across multiple domains</code></pre>
-                </div>
-            </div>
-        </section>
-
-        <section id="validation">
-            <div class="container">
-                <h2>🧪 The Validation Process</h2>
-                <p>Rigorous testing ensures every generated service meets production standards:</p>
-
-                <div class="validation-metrics">
-                    <div class="metric-card">
-                        <div class="metric-number">1800+</div>
-                        <div class="metric-label">Tests Written</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="metric-number">98.9%</div>
-                        <div class="metric-label">Success Rate</div>
-                    </div>
-                    <div class="metric-card">
-                        <div class="metric-number">10</div>
-                        <div class="metric-label">Validation Phases</div>
-                    </div>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="validation-table">
-                        <thead>
-                            <tr>
-                                <th>Validation Phase</th>
-                                <th>Status</th>
-                                <th>Description</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>Service Generation</td>
-                                <td><span class="status-badge success">✅ PASSED</span></td>
-                                <td>Complete service creation</td>
-                            </tr>
-                            <tr>
-                                <td>Structure Validation</td>
-                                <td><span class="status-badge success">✅ PASSED</span></td>
-                                <td>All required files present</td>
-                            </tr>
-                            <tr>
-                                <td>Worker Compatibility</td>
-                                <td><span class="status-badge success">✅ PASSED</span></td>
-                                <td>Cloudflare Worker standards</td>
-                            </tr>
-                            <tr>
-                                <td>Security Validation</td>
-                                <td><span class="status-badge success">✅ PASSED</span></td>
-                                <td>Enterprise security checks</td>
-                            </tr>
-                            <tr>
-                                <td>Deployment Testing</td>
-                                <td><span class="status-badge success">✅ PASSED</span></td>
-                                <td>Multi-domain deployment</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <section id="impact">
-            <div class="container">
-                <h2>💪 Real-World Impact</h2>
-
-                <div class="impact-stats">
-                    <div class="impact-item">
-                        <h3>⚡ 10x Faster Development</h3>
-                        <p>Services created in seconds instead of hours. Focus on business logic, not infrastructure.</p>
-                    </div>
-                    <div class="impact-item">
-                        <h3>🔒 Enterprise Security</h3>
-                        <p>Built-in security validation, AES-256 encryption, and compliance-ready architecture.</p>
-                    </div>
-                    <div class="impact-item">
-                        <h3>🌍 Multi-Domain Ready</h3>
-                        <p>Deploy across multiple domains with automatic configuration and health monitoring.</p>
-                    </div>
-                    <div class="impact-item">
-                        <h3>🧪 Comprehensive Testing</h3>
-                        <p>1800+ tests ensure reliability and catch issues before they reach production.</p>
-                    </div>
-                </div>
-
-                <div class="testimonial-callout">
-                    <blockquote>
-                        <p>"What started as a deployment headache became a game-changer for our Cloudflare development workflow. The framework handles the complexity so we can focus on building features."</p>
-                        <cite>— Clodo Framework Team</cite>
-                    </blockquote>
-                </div>
-            </div>
-        </section>
-
-        <section id="future">
-            <div class="container">
-                <h2>🔮 Future Roadmap</h2>
-                <p>The journey continues. While the core framework is production-ready, there's always room for evolution:</p>
-
-                <div class="roadmap-grid">
-                    <div class="roadmap-phase">
-                        <h3>🚀 Immediate Focus</h3>
-                        <ul>
-                            <li>Real customer deployments</li>
-                            <li>User feedback integration</li>
-                            <li>Performance optimizations</li>
-                        </ul>
-                    </div>
-                    <div class="roadmap-phase">
-                        <h3>🎯 Short Term (3-6 months)</h3>
-                        <ul>
-                            <li>Advanced service templates</li>
-                            <li>Enhanced monitoring tools</li>
-                            <li>Third-party integrations</li>
-                        </ul>
-                    </div>
-                    <div class="roadmap-phase">
-                        <h3>🌍Ÿ Long Term Vision</h3>
-                        <ul>
-                            <li>AI-powered code generation</li>
-                            <li>Service marketplace</li>
-                            <li>Enterprise certification</li>
-                        </ul>
-                    </div>
-                </div>
-
-                <div class="cta-section">
-                    <h3>Ready to Experience the Framework?</h3>
-                    <p>Join the growing community of developers building the future of edge computing.</p>
-                    <div class="cta-buttons">
-                        <a href="https://github.com/tamylaa/clodo-framework" class="btn btn-primary" target="_blank" rel="noopener">
-                            <span>View on GitHub</span>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                                <polyline points="15,3 21,3 21,9"/>
-                                <line x1="10" y1="14" x2="21" y2="3"/>
-                            </svg>
-                        </a>
-                        <a href="/docs" class="btn btn-secondary">
-                            <span>Read Documentation</span>
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
-
-    
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

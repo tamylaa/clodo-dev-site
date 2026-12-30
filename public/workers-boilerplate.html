@@ -1,387 +1,98 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Workers Boilerplates: Starter Templates & Frameworks Comparison</title>
-    <link rel="canonical" href="https://www.clodo.dev/workers-boilerplate/"> 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    
-    <meta name="description" content="Compare top Cloudflare Workers boilerplates and starter templates. Find the best framework for your project with feature comparisons, setup guides, and deployment examples.">
-    
-    <!-- Open Graph -->
-    <meta property="og:title" content="Cloudflare Workers Boilerplates: Ultimate Starter Template Guide">
-    <meta property="og:description" content="Comprehensive comparison of Workers boilerplates including Clodo, Wrangler templates, and community frameworks.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:url" content="https://www.clodo.dev/workers-boilerplate/">
-    
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Workers Boilerplates: Template Comparison Guide">
-    <meta name="twitter:description" content="Find the perfect Cloudflare Workers starter template for your project.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- Article & Structured Data -->
-    <!-- Preload critical styles and use init-preload.js to swap to hashed assets when available -->
-    <link rel="preload" href="/css/components-reusable.css" as="style"><noscript><link rel="stylesheet" href="/css/components-reusable.css"></noscript>
-    <link rel="preload" href="/styles.css" as="style"><noscript><link rel="stylesheet" href="/styles.css"></noscript>
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="/css/pages/workers-boilerplate.css" media="print" onload="this.media='all'">
-    
-    <meta name="author" content="Clodo Framework">
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "Article",
-          "headline": "Cloudflare Workers Boilerplates: Starter Templates & Frameworks Comparison",
-          "description": "Compare top Cloudflare Workers boilerplates and starter templates with feature comparisons and setup guides.",
-          "author": {"@type": "Organization","name": "Clodo"},
-          "publisher": {"@type":"Organization","name":"Clodo","logo":{"@type":"ImageObject","url":"https://www.clodo.dev/logo.png"}},
-          "datePublished": "2024-11-01",
-          "mainEntityOfPage": {"@type":"WebPage","@id":"https://www.clodo.dev/workers-boilerplate/"},
-          "image": "https://www.clodo.dev/og-image.png"
-        },
-        {
-          "@type":"BreadcrumbList",
-          "itemListElement":[
-            {"@type":"ListItem","position":1,"name":"Home","item":"https://www.clodo.dev/"},
-            {"@type":"ListItem","position":2,"name":"Workers Boilerplates","item":"https://www.clodo.dev/workers-boilerplate/"}
-          ]
-        },
-        {
-          "@type":"SoftwareApplication",
-          "name":"Clodo",
-          "url":"https://www.clodo.dev",
-          "applicationCategory":"DeveloperTool",
-          "offers":{"@type":"Offer","price":"0.00","priceCurrency":"USD"}
-        },
-        {
-          "@type":"FAQPage",
-          "mainEntity":[
-            {"@type":"Question","name":"Which boilerplate is best for multi-tenant SaaS?","acceptedAnswer":{"@type":"Answer","text":"Clodo is designed for multi-tenant SaaS with built-in auth and DB integrations, making it a strong option for enterprise use."}},
-            {"@type":"Question","name":"Can I migrate from Wrangler to Clodo?","acceptedAnswer":{"@type":"Answer","text":"Yes — check our Wrangler migration guide for step-by-step instructions to adapt routes, env bindings, and datastore integrations."}}
-          ]
-        }
-      ]
-    }
-    </script>
-    </head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers Boilerplates and Starter Templates</title>
+    <meta name="description" content="Compare Cloudflare Workers starter templates: the new Cloudflare CLI, Hono, Clodo and others. What each generates, which to pick, and how to create it.">
+    <link rel="canonical" href="https://www.clodo.dev/workers-boilerplate">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
+</head>
 <body>
-    <!--#include file="../templates/nav-main.html" -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <!-- Enhanced Hero Section -->
-        <section class="hero-section enhanced-hero">
-            <div class="hero-content">
-                <div class="hero-badges">
-                    <span class="hero-badge">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                        </svg>
-                        Complete Guide
-                    </span>
-                </div>
-                <h1 id="hero-title">Cloudflare Workers Boilerplates</h1>
-                <p class="hero-subtitle">Find the perfect starter template for your Cloudflare Workers project. Compare frameworks, features, and deployment options.</p>
-                <div class="hero-actions">
-                    <a href="#popular-boilerplates" class="btn btn--primary">
-                        Explore Templates
-                    </a>
-                    <a href="#feature-comparison" class="btn btn--secondary">
-                        Compare Features
-                    </a>
-                </div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Cloudflare Workers boilerplates and starter templates</h1>
             </div>
-        </section>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#popular-boilerplates">The options</a></li><li><a href="#cloudflare">Cloudflare CLI</a></li><li><a href="#hono">Hono</a></li><li><a href="#getting-started">Clodo</a></li><li><a href="#checklist">What a good one has</a></li><li><a href="#questions">Questions</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <div class="ck-answer"><p><strong>Short answer:</strong> run <code>npx cf init my-worker</code> for a clean, official start. Run <code>npm create hono@latest</code> for an API. Use <code>clodo-service create</code> if you want tests, CI workflows and three environments set up from the first day.</p></div>
 
-        <article>
-            <nav id="page-toc" class="page-toc table-of-contents" aria-label="Table of contents">
-                <h2>On this page</h2>
-                <!-- JS will populate this list. The content below is a fallback for non-JS users -->
-                <ul id="page-toc-list" class="toc-list">
-                    <li><a href="#popular-boilerplates">Popular Workers Boilerplates</a></li>
-                    <li><a href="#feature-comparison">Feature Comparison</a></li>
-                    <li><a href="#getting-started">Getting Started Guide</a></li>
-                    <li><a href="#migration">Migration Strategies</a></li>
-                    <li><a href="#best-practices">Best Practices</a></li>
-                </ul>
-                <button class="toc-toggle" aria-expanded="true" aria-controls="page-toc-list" aria-label="Toggle table of contents">Toggle</button>
-            </nav>    
+                <section id="popular-boilerplates">
+                    <h2 id="feature-comparison">The options</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Starters for Cloudflare Workers, checked in December 2026."><table><caption>Starters for Cloudflare Workers, checked in December 2026.</caption><thead><tr><th scope="col">Starter</th><th scope="col">Command</th><th scope="col">What you get</th><th scope="col">Choose it for</th></tr></thead><tbody>
+<tr><th scope="row">Cloudflare CLI</th><td><code>npx cf init my-worker</code></td><td>A TypeScript Worker with Vite, a test and typed config</td><td>Most new projects</td></tr>
+<tr><th scope="row">Cloudflare templates</th><td>Copy from <a href="https://github.com/cloudflare/templates" rel="noopener">cloudflare/templates</a></td><td>Complete examples with D1, Durable Objects, AI and more</td><td>Learning a product from working code</td></tr>
+<tr><th scope="row">Hono</th><td><code>npm create hono@latest</code></td><td>A Hono app for the platform you choose</td><td>JSON APIs</td></tr>
+<tr><th scope="row">Clodo</th><td><code>npx -p @tamyla/clodo-framework clodo-service create</code></td><td>27 files: routes, schema, three environments, tests, CI and docs</td><td>Several services that should look the same</td></tr>
+</tbody></table></div>
+                </section>
 
-            <section id="popular-boilerplates">
-                <h2>Popular Cloudflare Workers Boilerplates</h2>
-                
-                <div class="boilerplate-grid">
-                    <div class="boilerplate-card">
-                        <h3>Clodo Framework</h3>
-                        <p>Enterprise-grade framework with multi-tenant SaaS support, authentication, and database integration.</p>
-                        <div class="features">
-                            <span class="feature">Multi-tenant ready</span>
-                            <span class="feature">Built-in auth</span>
-                            <span class="feature">TypeScript</span>
-                            <span class="feature">Testing included</span>
-                        </div>
-                        <div class="actions">
-                            <a href="/docs" class="btn-primary">Get Started</a>
-                            <a href="https://github.com/clodo/clodo" class="btn-secondary" target="_blank" rel="noopener noreferrer">GitHub</a>
-                        </div>
-                    </div>
+                <section id="cloudflare">
+                    <h2>Cloudflare CLI</h2>
+                    <p><code>cf init</code> is the official project creator. It writes a TypeScript Worker, a test and a <code>cloudflare.config.ts</code> file, and installs the dependencies. It needs Node.js 22.19 or later. If you are not sure what to pick, pick this.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx cf init my-worker
+cd my-worker
+npx cf dev</code></pre></figure>
+                    <div class="ck-callout"><p><strong>Following an older tutorial?</strong> <code>npm create cloudflare</code>, also called C3, has been retired and now only prints a message that points to <code>cf init</code>. Projects that use <code>wrangler.toml</code> or <code>wrangler.jsonc</code> still work with Wrangler.</p></div>
+                </section>
 
-                    <div class="boilerplate-card">
-                        <h3>Wrangler Templates</h3>
-                        <p>Official Cloudflare templates for various use cases, maintained by the Workers team.</p>
-                        <div class="features">
-                            <span class="feature">Official support</span>
-                            <span class="feature">Multiple languages</span>
-                            <span class="feature">Well documented</span>
-                            <span class="feature">Free</span>
-                        </div>
-                        <div class="actions">
-                            <a href="https://developers.cloudflare.com/workers/get-started/guide/" class="btn-primary">Official Guide</a>
-                            <a href="https://github.com/cloudflare/workers-sdk/tree/main/templates" class="btn-secondary" target="_blank" rel="noopener noreferrer">Templates</a>
-                        </div>
-                    </div>
+                <section id="hono">
+                    <h2>Hono</h2>
+                    <p>Choose the <code>cloudflare-workers</code> template when it asks.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm create hono@latest my-api
+cd my-api
+npm run dev</code></pre></figure>
+                </section>
 
-                    <div class="boilerplate-card">
-                        <h3>Hono Framework</h3>
-                        <p>Fast, lightweight web framework for Cloudflare Workers with excellent TypeScript support.</p>
-                        <div class="features">
-                            <span class="feature">Fast performance</span>
-                            <span class="feature">TypeScript first</span>
-                            <span class="feature">Middleware rich</span>
-                            <span class="feature">Active community</span>
-                        </div>
-                        <div class="actions">
-                            <a href="https://hono.dev" class="btn-primary">Documentation</a>
-                            <a href="https://github.com/honojs/hono" class="btn-secondary" target="_blank" rel="noopener noreferrer">GitHub</a>
-                        </div>
-                    </div>
-
-                    <div class="boilerplate-card">
-                        <h3>Itty Router</h3>
-                        <p>Simple, functional router for Cloudflare Workers with minimal overhead.</p>
-                        <div class="features">
-                            <span class="feature">Lightweight</span>
-                            <span class="feature">Functional style</span>
-                            <span class="feature">Easy to learn</span>
-                            <span class="feature">CORS built-in</span>
-                        </div>
-                        <div class="actions">
-                            <a href="https://itty.dev" class="btn-primary">Documentation</a>
-                            <a href="https://github.com/kwhitley/itty-router" class="btn-secondary" target="_blank" rel="noopener noreferrer">GitHub</a>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section id="feature-comparison">
-                <h2>Feature Comparison Table</h2>
-                <div class="comparison-table">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Feature</th>
-                                <th>Clodo</th>
-                                <th>Wrangler</th>
-                                <th>Hono</th>
-                                <th>Itty Router</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>TypeScript Support</td>
-                                <td>✅ Excellent</td>
-                                <td>✅ Good</td>
-                                <td>✅ Excellent</td>
-                                <td>✅ Good</td>
-                            </tr>
-                            <tr>
-                                <td>Multi-tenant SaaS</td>
-                                <td>✅ Built-in</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                            </tr>
-                            <tr>
-                                <td>Authentication</td>
-                                <td>✅ JWT + OAuth</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                            </tr>
-                            <tr>
-                                <td>Database Integration</td>
-                                <td>✅ D1 + KV</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                            </tr>
-                            <tr>
-                                <td>Testing Framework</td>
-                                <td>✅ Vitest</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                                <td>❌ Manual</td>
-                            </tr>
-                            <tr>
-                                <td>Learning Curve</td>
-                                <td>Medium</td>
-                                <td>Low</td>
-                                <td>Low</td>
-                                <td>Low</td>
-                            </tr>
-                            <tr>
-                                <td>Community Size</td>
-                                <td>Growing</td>
-                                <td>Large</td>
-                                <td>Large</td>
-                                <td>Medium</td>
-                            </tr>
-                            <tr>
-                                <td>Cost Reduction</td>
-                                <td>60%</td>
-                                <td>0%</td>
-                                <td>0%</td>
-                                <td>0%</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section id="getting-started">
-                <h2>Getting Started with Clodo Framework</h2>
-                <p>Ready to build production-ready Workers applications? Here's how to get started with Clodo:</p>
-                
-                <div class="code-example">
-                    <h3>Quick Setup</h3>
-                    <p class="lead">Create and run a new Clodo app in minutes — zero-configuration demo below. For production, follow the environment and deployment steps after the quick start.</p>
-                    <pre><code class="language-bash"># Create a project
-npm create clodo@latest my-app
-cd my-app
-# Install deps and run locally
+                <section id="getting-started">
+                    <h2>Clodo</h2>
+                    <p>The generator asks for a service type, a domain and your Cloudflare IDs, then writes a complete project. It suits a team that wants each service to have the same layout.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx -p @tamyla/clodo-framework clodo-service create
+cd my-service
 npm install
-npm run dev</code></pre>
-                    <div class="try-it">
-                        <h4>Try it (curl)</h4>
-                        <pre><code class="language-bash"># From project root (after npm run dev)
-curl -s http://localhost:8787/ | head -n 40</code></pre>
-                        <p class="note">Tip: bind D1 and KV namespaces via env and test locally using Wrangler or the Clodo CLI.</p>
-                    </div>
-                </div>
+npx wrangler dev</code></pre></figure>
+                    <p>For something smaller, copy one of the <a href="/examples#templates">eight single-purpose templates</a>.</p>
+                </section>
 
-                <div class="steps">
-                    <div class="step">
-                        <h3>1. Create Your Project</h3>
-                        <p>Use our CLI to scaffold a Clodo project with enterprise features: auth, DB migrations, metrics and observability pre-configured.</p>
-                    </div>
-                    <div class="step">
-                        <h3>2. Configure Environment</h3>
-                        <p>Set up your Cloudflare account, provision D1 and KV namespaces, and add secrets (e.g., <code>CLOUDFLARE_ACCOUNT_ID</code>, <code>D1_DB</code>, <code>SECRET_KEY</code>).</p>
-                    </div>
-                    <div class="step">
-                        <h3>3. Deploy to Production</h3>
-                        <p>One-command production deploy with automatic scaling, monitoring, and security. Use the Clodo upgrade guide for zero-downtime migrations.</p>
-                    </div>
-                </div> 
-            </section>
+                <section id="checklist">
+                    <h2 id="best-practices">What a good boilerplate has</h2>
+                    <ul class="ck-list">
+                        <li><strong>A recent <code>compatibility_date</code>.</strong> It decides which version of the runtime you get. Update it when you start.</li>
+                        <li><strong>Separate environments.</strong> Staging needs its own database, not a copy of the production ID.</li>
+                        <li><strong>No secrets in the config.</strong> Use <code>.dev.vars</code> on your machine and <code>wrangler secret put</code> when deployed.</li>
+                        <li><strong>Tests that run in the Workers runtime.</strong> Cloudflare's Vitest integration does this. Tests in plain Node.js miss real differences.</li>
+                        <li><strong>A health route</strong> that a monitor can call.</li>
+                        <li><strong>Module syntax.</strong> If it uses <code>addEventListener('fetch', …)</code>, it is out of date.</li>
+                        <li><strong>Few dependencies.</strong> Each one adds to the size and startup time of your Worker.</li>
+                    </ul>
+                </section>
 
-            <section id="generated-service">
-                <h2>Lessons from a generated worker: analytics-service</h2>
-                <p>We reviewed a generated Cloudflare Worker (the <code>analytics-service</code> example) and distilled practical boilerplate requirements so you can scaffold production-ready services quickly.</p>
+                <section id="questions">
+                    <h2 id="migration">Questions</h2>
+                    <details class="ck-faq"><summary>Can I change boilerplate later?</summary><p>Yes, if your logic is in its own files. Keep the fetch handler thin and import the rest, and a change of router touches only one file.</p></details>
+<details class="ck-faq"><summary>Do these templates cost anything?</summary><p>No. They are all open source. Cloudflare has a free Workers plan with 100,000 requests a day.</p></details>
+<details class="ck-faq"><summary>Is there a starter for multi-tenant SaaS?</summary><p>Clodo generates single services, not a whole SaaS product. For tenant data, a common design is one D1 database per customer, which you can <a href="/docs/d1-fleet-migrations">migrate together</a>.</p></details>
+                </section>
+            </div>
+        </div>
+    </main>
 
-                <h3>Key takeaways</h3>
-                <ul>
-                    <li><strong>Consistent project layout:</strong> include <code>src/</code>, <code>routes/</code>, <code>tests/</code>, and <code>examples/</code> in the scaffold for discoverability.</li>
-                    <li><strong>Bindings & typed helpers:</strong> a template <code>wrangler.toml</code> with placeholders for D1/KV/R2/secrets and small typed wrappers reduces onboarding friction.</li>
-                    <li><strong>Routing & middleware:</strong> a clear handler/router pattern with middleware hooks for auth, validation, and metrics improves maintainability.</li>
-                    <li><strong>Observability:</strong> include a lightweight metrics middleware (counters & timing) and a <code>/health</code> endpoint for quick uptime checks.</li>
-                    <li><strong>Testing & CI:</strong> unit tests + a minimal e2e visual or smoke test and a GitHub Actions workflow ensure code quality and repeatable deploys.</li>
-                </ul>
-
-                <h3>Generator checklist</h3>
-                <ol>
-                    <li>Scaffold basic layout and sample requests in <code>examples/</code>.</li>
-                    <li>Include a template <code>wrangler.toml</code> with binding placeholders and comments.</li>
-                    <li>Add typed binding helpers and a simple middleware stack.</li>
-                    <li>Add a health endpoint, basic metrics, and structured logging.</li>
-                    <li>Add unit tests, a simple smoke test, and GitHub Actions workflow templates.</li>
-                    <li>Provide README + quickstart + how-to snippet in the docs (JSON-LD <code>HowTo</code> where applicable).</li>
-                </ol>
-
-                <h3>Minimal handler example</h3>
-                <pre><code class="language-js">// Minimal analytics-service handler
-addEventListener('fetch', event =&gt; {
-  event.respondWith(handle(event.request));
-});
-
-async function handle(req) {
-  const url = new URL(req.url);
-  if (url.pathname === '/health') return new Response('OK', { status: 200 });
-
-  if (req.method === 'POST' && url.pathname === '/events') {
-    try {
-      const payload = await req.json();
-      // TODO: validate and persist to KV/D1/R2
-      return new Response(JSON.stringify({ status: 'accepted' }), { status: 202, headers: { 'content-type': 'application/json' } });
-    } catch (err) {
-      return new Response(JSON.stringify({ error: 'invalid payload' }), { status: 400, headers: { 'content-type': 'application/json' } });
-    }
-  }
-
-  return new Response('Not Found', { status: 404 });
-}</code></pre>
-
-                <p><strong>Why include this in the docs?</strong> Embedding concrete boilerplate guidance helps teams onboard faster, ship with sensible security and observability defaults, and avoid repeating integration work across projects.</p>
-            </section>
-
-            <section id="migration">
-                <h2>Migrating from Other Frameworks</h2>
-                <p>Already using another Workers framework? Migration guides are coming soon. For now, check our <a href="/wrangler-to-clodo-migration">Wrangler migration guide</a> for detailed steps.</p>
-            </section>
-
-            <section id="best-practices">
-                <h2>Workers Boilerplate Best Practices</h2>
-                
-                <h3>Choose Based on Project Needs</h3>
-                <p>For simple APIs or scheduled tasks, basic templates suffice. For complex applications requiring authentication, databases, and multi-tenancy, choose frameworks like Clodo that provide these features out of the box.</p>
-                
-                <h3>Consider Long-term Maintenance</h3>
-                <p>Evaluate community size, documentation quality, and update frequency. Official Cloudflare templates offer stability, while community frameworks provide innovation.</p>
-                
-                <h3>Start Small, Scale Up</h3>
-                <p>Begin with a minimal template and add features as needed. Most boilerplates support incremental enhancement without complete rewrites.</p>
-            </section>
-        </article>
-   </main>
     <!--#include file="../templates/footer.html" -->
 
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/announcements-manager.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Interactive features for enhanced user experience -->
-    <script src="js/pages/workers-boilerplate.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-<parameter name="filePath">G:\coding\clodo-dev-site\public\workers-boilerplate.html
-

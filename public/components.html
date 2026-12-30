@@ -6,9 +6,6 @@
     <title>Component Library - Clodo Framework</title>
     <meta name="description" content="Comprehensive component documentation and showcase for Clodo Framework UI components.">
     <link rel="canonical" href="https://www.clodo.dev/components">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
     <link rel="manifest" href="site.webmanifest">
@@ -122,7 +119,7 @@
             overflow-x: auto;
         }
 
-        .component-usage h4 {
+        .component-usage h3 {
             margin: 0 0 1rem 0;
             font-size: 0.875rem;
             color: var(--text-secondary);
@@ -346,6 +343,7 @@
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a><!--#include file="../templates/nav-main.html" -->
+    <main id="main-content">
 
     <!-- Breadcrumbs -->
     <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -384,7 +382,7 @@
     <div class="components-container">
 
         <!-- Buttons Section -->
-        <section id="main-content" class="component-section">
+        <section id="buttons" class="component-section">
             <h2>Buttons</h2>
             <p class="component-description">
                 Buttons are the primary call-to-action elements. They support multiple variants, sizes, and states.
@@ -429,7 +427,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;button class="btn btn--primary"&gt;Click Me&lt;/button&gt;
 &lt;button class="btn btn--secondary"&gt;Secondary&lt;/button&gt;
 &lt;button class="btn btn--outline"&gt;Outline&lt;/button&gt;
@@ -530,7 +528,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;div class="card"&gt;
     &lt;div class="card__header"&gt;
         &lt;h3 class="card__title"&gt;Card Title&lt;/h3&gt;
@@ -576,7 +574,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;form&gt;
     &lt;div class="form-group"&gt;
         &lt;label class="form-label" for="input-id"&gt;Label&lt;/label&gt;
@@ -610,7 +608,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;span class="badge badge--primary"&gt;Primary&lt;/span&gt;
 &lt;span class="badge badge--success"&gt;Success&lt;/span&gt;
 &lt;span class="badge badge--warning"&gt;Warning&lt;/span&gt;</div>
@@ -641,7 +639,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;div class="alert alert--success"&gt;
     &lt;strong&gt;Success!&lt;/strong&gt; Message content
 &lt;/div&gt;
@@ -686,7 +684,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>HTML Usage</h4>
+                <h3>HTML Usage</h3>
                 <div class="code-block">&lt;!-- Basic spinner --&gt;
 &lt;div class="spinner"&gt;&lt;/div&gt;
 
@@ -831,7 +829,7 @@
             </div>
 
             <div class="component-usage">
-                <h4>Using Design Tokens in CSS</h4>
+                <h3>Using Design Tokens in CSS</h3>
                 <div class="code-block">.my-component {
     /* Color tokens */
     color: var(--text-primary);
@@ -874,6 +872,7 @@
         </section>
 
     </div>
+    </main>
 
     <!-- Footer --><!--#include file="../templates/footer.html" -->
 

@@ -1,956 +1,246 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Authentication on Cloudflare Workers: JWT, OAuth, & Session Management</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Authentication on Cloudflare Workers: Sessions, JWT, Access</title>
+    <meta name="description" content="Add login to a Cloudflare Worker: password sessions in D1, JWTs, API keys, Cloudflare Access, Turnstile and rate limits, with code tested in the Workers runtime.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-workers-auth">
-    
-    <meta name="description" content="Complete guide to implementing authentication in Cloudflare Workers. Learn JWT, OAuth, Cloudflare Access, Turnstile, and session management with code examples.">
-    <!-- Open Graph -->
-    <meta property="og:title" content="Authentication on Cloudflare Workers: Complete Guide">
-    <meta property="og:description" content="Master authentication in Cloudflare Workers with JWT, OAuth, Access, and session management. Code examples and best practices included.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-workers-auth">
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Authentication on Cloudflare Workers">
-    <meta name="twitter:description" content="Complete authentication guide for Cloudflare Workers developers.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- QAPage Schema for AI Search Optimization -->
-    <!-- Article Schema -->
-    <!-- BreadcrumbList Schema -->
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="styles.css">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare Workers Auth",
-      "item": "https://clodo.dev/cloudflare-workers-auth"
-    }
-  ]
-}
-</script>
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
 </head>
 <body>
-    <nav class="navbar" aria-label="Main navigation">
-    <div class="nav-container">
-        <a href="/" class="logo" aria-label="Clodo Framework home">
-            <svg class="logo-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 256 256">
-                <defs>
-                    <linearGradient id="main-logo-g" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#1d4ed8"/>
-                        <stop offset="100%" stop-color="#6366f1"/>
-                    </linearGradient>
-                </defs>
-                <rect width="256" height="256" rx="48" fill="#0b1220"/>
-                <path d="M144 16l-80 128h56l-8 96 80-128h-56l8-96z" fill="url(#main-logo-g)"/>
-            </svg>
-            <span class="logo-text">Clodo</span>
-        </a>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
 
-        <button id="mobile-menu-toggle" class="mobile-menu-toggle touch-target" aria-label="Toggle mobile menu" aria-expanded="false" aria-controls="mobile-menu">
-            <span class="hamburger">
-                <span class="hamburger__line hamburger__line--top"></span>
-                <span class="hamburger__line hamburger__line--middle"></span>
-                <span class="hamburger__line hamburger__line--bottom"></span>
-            </span>
-        </button>
-
-        <ul class="nav-menu" id="mobile-menu" data-visible="false" role="menu" aria-label="Main navigation">
-            <li role="none"><a href="/" class="nav-link touch-target" role="menuitem">Home</a></li>
-            <li class="nav-dropdown" role="none">
-                <a href="/product" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">Product</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li role="none"><a href="/product" class="nav-dropdown-link touch-target" role="menuitem">Overview</a></li>
-                    <li role="none"><a href="/migrate" class="nav-dropdown-link touch-target" role="menuitem">Migrate</a></li>
-                    <li role="none"><a href="/community/welcome" class="nav-dropdown-link touch-target" role="menuitem">Community</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>⚖️ Comparisons</strong></span>
-                    </li>
-                    <li role="none"><a href="/edge-vs-cloud-computing" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Edge vs Cloud Computing</a></li>
-                    <li role="none"><a href="/workers-vs-lambda" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Workers vs Lambda</a></li>
-                    <li role="none"><a href="/clodo-vs-lambda" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Clodo vs AWS Lambda</a></li>
-                    <li role="none"><a href="/what-is-cloudflare-workers" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">What is Cloudflare Workers</a></li>
-                    <li role="none"><a href="/what-is-edge-computing" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">What is Edge Computing</a></li>
-                </ul>
-            </li>
-            <li class="nav-dropdown" role="none">
-                <a href="#" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">Learn</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li class="nav-dropdown-section">
-                        <a href="/docs" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>📚 Documentation</strong></a>
-                    </li>
-                    <li role="none"><a href="/docs" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Getting Started</a></li>
-                    <li role="none"><a href="/components" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Components</a></li>
-                    <li role="none"><a href="/development-deployment-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Development & Deployment</a></li>
-                    <li role="none"><a href="/clodo-framework-api-simplification" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">API Simplification</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>🚀 Guides</strong></span>
-                    </li>
-                    <li role="none"><a href="/cloudflare-workers-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Cloudflare Workers Guide</a></li>
-                    <li role="none"><a href="/edge-computing-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Edge Computing Guide</a></li>
-                    <li role="none"><a href="/cloudflare-framework" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Cloudflare Framework Guide</a></li>
-                    <li role="none"><a href="/workers-boilerplate" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Workers Boilerplates</a></li>
-                    <li role="none"><a href="/how-to-migrate-from-wrangler" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Migration Guide</a></li>
-                    <li role="none"><a href="/clodo-framework-promise-to-reality" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Framework Promise to Reality</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <a href="/examples" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>💡 Examples</strong></a>
-                    </li>
-                    <li role="none"><a href="/examples" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Code Examples & Templates</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>❓ Help & Support</strong></span>
-                    </li>
-                    <li role="none"><a href="/faq" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Frequently Asked Questions</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <a href="/case-studies" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>📈 Case Studies</strong></a>
-                    </li>
-                    <li role="none"><a href="/case-studies" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Real-world Implementations</a></li>
-                    <li role="none"><a href="/cloudflare-top-10-saas-edge-computing-workers-case-study-docs" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Companies Using Cloudflare</a></li>
-                </ul>
-            </li>
-            <li role="none"><a href="/blog" class="nav-link touch-target" role="menuitem">Blog</a></li>
-            <li role="none"><a href="/pricing" class="nav-link touch-target" role="menuitem">Pricing</a></li>
-            <li class="nav-dropdown" role="none">
-                <a href="/about" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">About</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li role="none"><a href="/about" class="nav-dropdown-link touch-target" role="menuitem">About Us</a></li>
-                    <li role="none"><a href="/privacy" class="nav-dropdown-link touch-target" role="menuitem">Privacy Policy</a></li>
-                </ul>
-            </li>
-        </ul>
-
-        <div class="nav-actions">
-            <button id="theme-toggle" class="theme-toggle touch-target" aria-label="Toggle dark mode" title="Toggle dark mode">
-                <svg class="theme-icon theme-icon--light" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                </svg>
-                <svg class="theme-icon theme-icon--dark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-            </button>
-            <a href="https://github.com/tamylaa/clodo-framework" class="github-btn touch-target" target="_blank" rel="noopener" aria-label="View on GitHub">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                </svg>
-                <span id="star-count" aria-label="GitHub stars">0</span>
-            </a>
-        </div>
-    </div>
-</nav>
-
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="hero-container">
-            <h1>Authentication on Cloudflare Workers</h1>
-            <p class="hero-subtitle">Complete guide to implementing secure authentication with JWT, OAuth, Cloudflare Access, and session management in serverless environments.</p>
-            <div class="hero-cta">
-                <a href="#jwt-auth" class="btn btn-primary">JWT Implementation</a>
-                <a href="#oauth" class="btn btn-secondary">OAuth Flows</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Authentication on Cloudflare Workers</h1>
+                <p class="ck-lead">Working code for password login with sessions, JWTs, API keys, Cloudflare Access and Turnstile. Every sample here was run in the Workers runtime.</p>
             </div>
-        </div>
-    </section>
-
-    <!-- Main Content -->
-    <main class="main-content">
-        <div class="content-container">
-
-            <!-- Table of Contents -->
-            <aside class="toc">
-                <h3>Table of Contents</h3>
-                <ul>
-                    <li><a href="#auth-overview">Authentication Overview</a></li>
-                    <li><a href="#jwt-auth">JWT Authentication</a></li>
-                    <li><a href="#oauth">OAuth Integration</a></li>
-                    <li><a href="#access">Cloudflare Access</a></li>
-                    <li><a href="#turnstile">Turnstile Bot Protection</a></li>
-                    <li><a href="#sessions">Session Management</a></li>
-                    <li><a href="#security">Security Best Practices</a></li>
-                </ul>
-            </aside>
-
-            <article class="article-content">
-
-                <section id="auth-overview">
-                    <h2>Authentication Methods Overview</h2>
-
-                    <table class="auth-comparison">
-                        <thead>
-                            <tr>
-                                <th>Method</th>
-                                <th>Use Case</th>
-                                <th>Pros</th>
-                                <th>Cons</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>JWT</td>
-                                <td>API authentication, stateless apps</td>
-                                <td>Fast, stateless, scalable</td>
-                                <td>Token revocation challenges</td>
-                            </tr>
-                            <tr>
-                                <td>OAuth</td>
-                                <td>Social login, third-party access</td>
-                                <td>Delegated authorization, secure</td>
-                                <td>Complex setup, requires providers</td>
-                            </tr>
-                            <tr>
-                                <td>Cloudflare Access</td>
-                                <td>Zero-trust security, enterprise</td>
-                                <td>Zero-trust, SSO integration</td>
-                                <td>Cloudflare-specific</td>
-                            </tr>
-                            <tr>
-                                <td>Basic Auth</td>
-                                <td>Simple APIs, internal tools</td>
-                                <td>Simple implementation</td>
-                                <td>Credentials in every request</td>
-                            </tr>
-                        </tbody>
-                    </table>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#choose">Choose a method</a></li><li><a href="#sessions">Password login with sessions</a></li><li><a href="#jwt">JSON Web Tokens</a></li><li><a href="#api-keys">API keys</a></li><li><a href="#access">Cloudflare Access</a></li><li><a href="#turnstile">Stop bots with Turnstile</a></li><li><a href="#rate-limit">Limit login attempts</a></li><li><a href="#permissions">Check permissions too</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="choose">
+                    <h2>Choose a method</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Which method fits which caller."><table><caption>Which method fits which caller.</caption><thead><tr><th scope="col">Who is calling</th><th scope="col">Use</th><th scope="col">Why</th></tr></thead><tbody>
+<tr><th scope="row">People signing in to your app</th><td>Sessions in a cookie</td><td>You can end one at any time</td></tr>
+<tr><th scope="row">Your staff, on an internal tool</th><td>Cloudflare Access</td><td>Your company login, with no code for passwords</td></tr>
+<tr><th scope="row">A mobile app or another service</th><td>Short-lived JWTs</td><td>Checked without a database read</td></tr>
+<tr><th scope="row">A customer's script</th><td>API keys</td><td>Simple to use and to replace</td></tr>
+<tr><th scope="row">People who want "Sign in with Google"</th><td>An OAuth library or provider</td><td>The flow is easy to get wrong</td></tr>
+</tbody></table></div>
                 </section>
+                <section id="sessions">
+                    <h2>Password login with sessions</h2>
+                    <p>Use two tables. The session table stores a hash of the token, so a leaked copy of the database does not let anyone sign in.</p>
+                    <figure class="ck-code"><figcaption>migrations/0001_auth.sql</figcaption><pre tabindex="0"><code>CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  password TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member'
+);
 
-                <section id="jwt-auth">
-                    <h2>JWT Authentication</h2>
+CREATE TABLE sessions (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  expires_at INTEGER NOT NULL
+);</code></pre></figure>
+                    <figure class="ck-code"><figcaption>src/session.js</figcaption><pre tabindex="0"><code>import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 
-                    <p>JWT (JSON Web Tokens) are perfect for Workers due to their stateless nature and fast verification.</p>
+const derive = promisify(scrypt);
+const DAY = 86400;
 
-                    <h3>JWT Implementation</h3>
-                    <pre><code>import jwt from 'jsonwebtoken';
+export async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const key = await derive(password, salt, 32);
+  return `${salt.toString('hex')}:${key.toString('hex')}`;
+}
 
-export default {
-  async fetch(request, env) {
-    // Verify JWT token
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return new Response('Unauthorized', { status: 401 });
-    }
+export async function checkPassword(password, stored) {
+  const [salt, key] = stored.split(':').map((part) =&gt; Buffer.from(part, 'hex'));
+  return timingSafeEqual(key, await derive(password, salt, 32));
+}
 
-    const token = authHeader.substring(7); // Remove 'Bearer '
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Buffer.from(bytes).toString('hex');
+}
 
-    try {
-      const decoded = jwt.verify(token, env.JWT_SECRET);
-      // Token is valid, proceed with request
-      return new Response(`Hello ${decoded.userId}!`);
-    } catch (error) {
-      return new Response('Invalid token', { status: 401 });
-    }
-  }
-}</code></pre>
+export async function createSession(env, userId) {
+  const token = randomBytes(32).toString('hex');
+  const expires = Math.floor(Date.now() / 1000) + 7 * DAY;
+  await env.DB.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)')
+    .bind(await sha256(token), userId, expires).run();
+  return `__Host-session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${7 * DAY}`;
+}
 
-                    <h3>Creating JWT Tokens</h3>
-                    <pre><code>// Login endpoint that creates JWT
-export async function handleLogin(request, env) {
-  const { email, password } = await request.json();
+export async function getUser(request, env) {
+  const cookie = request.headers.get('Cookie') ?? '';
+  const token = /(?:^|;\s*)__Host-session=([0-9a-f]{64})/.exec(cookie)?.[1];
+  if (!token) return null;
+  return env.DB.prepare(
+    `SELECT users.id, users.email, users.role FROM sessions
+     JOIN users ON users.id = sessions.user_id
+     WHERE sessions.id = ? AND sessions.expires_at &gt; unixepoch()`
+  ).bind(await sha256(token)).first();
+}</code></pre></figure>
+                    <figure class="ck-code"><figcaption>src/login.js</figcaption><pre tabindex="0"><code>import { checkPassword, createSession, hashPassword } from './session.js';
 
-  // Verify credentials (implement your own logic)
-  const user = await verifyCredentials(email, password);
-  if (!user) {
-    return new Response('Invalid credentials', { status: 401 });
-  }
+export async function login(request, env) {
+  const { email = '', password = '' } = await request.json();
+  const { success } = await env.LOGIN_LIMIT.limit({ key: email.toLowerCase() });
+  if (!success) return new Response('Too many attempts', { status: 429 });
 
-  // Create JWT token
-  const token = jwt.sign(
-    {
-      userId: user.id,
-      email: user.email,
-      exp: Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 24 hours
-    },
-    env.JWT_SECRET
-  );
+  const user = await env.DB.prepare('SELECT id, password FROM users WHERE email = ?')
+    .bind(email.toLowerCase()).first();
+<span class="c">  // Do the same work for an unknown email, so timing does not reveal who has an account</span>
+  const ok = user ? await checkPassword(password, user.password) : (await hashPassword(password), false);
+  if (!ok) return new Response('Wrong email or password', { status: 401 });
 
-  return new Response(JSON.stringify({ token }), {
-    headers: { 'Content-Type': 'application/json' }
-  });
-}</code></pre>
+  return new Response(null, { status: 204, headers: { 'Set-Cookie': await createSession(env, user.id) } });
+}</code></pre></figure>
+                    <p>To sign someone out, delete the row. To sign them out everywhere, delete all rows with their <code>user_id</code>.</p>
+                    <div class="ck-callout"><strong>Password hashing uses CPU time on purpose.</strong> One scrypt hash takes tens of milliseconds, which is more than the 10 ms a request gets on the Free plan. Plan for Workers Paid, or let Access or an identity provider handle passwords.</div>
+                </section>
+                <section id="jwt">
+                    <h2>JSON Web Tokens</h2>
+                    <p>The <a href="https://www.npmjs.com/package/jose" rel="noopener">jose</a> package works on Workers without extra setup.</p>
+                    <figure class="ck-code"><figcaption>src/jwt.js</figcaption><pre tabindex="0"><code>import { SignJWT, jwtVerify } from 'jose';
 
-                    <h3>JWT Middleware</h3>
-                    <pre><code>// Reusable JWT authentication middleware
-export async function authenticate(request, env) {
-  const authHeader = request.headers.get('Authorization');
+const ISSUER = 'https://api.example.com';
+const AUDIENCE = 'example-app';
+const key = (env) =&gt; new TextEncoder().encode(env.JWT_SECRET);
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw new Error('Missing or invalid authorization header');
-  }
+export function signToken(env, user) {
+  return new SignJWT({ role: user.role })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(String(user.id))
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('15m')
+    .sign(key(env));
+}
 
-  const token = authHeader.substring(7);
-
+export async function readToken(request, env) {
+  const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) return null;
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET);
-
-    // Add user info to request
-    request.user = decoded;
-    return request;
-  } catch (error) {
-    throw new Error('Invalid or expired token');
+    const { payload } = await jwtVerify(token, key(env), {
+      algorithms: ['HS256'],
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    });
+    return payload;
+  } catch {
+    return null; <span class="c">// expired, wrong audience or bad signature</span>
   }
-}
-
-// Usage in routes
-export default {
-  async fetch(request, env) {
-    try {
-      const authenticatedRequest = await authenticate(request, env);
-
-      // Handle authenticated request
-      return new Response(`Welcome ${authenticatedRequest.user.email}!`);
-    } catch (error) {
-      return new Response(error.message, { status: 401 });
-    }
-  }
-}</code></pre>
+}</code></pre></figure>
+                    <ul class="ck-list">
+                        <li>Name the algorithm you accept. Never take it from the token.</li>
+                        <li>Check the issuer and audience, so a token made for another app is refused.</li>
+                        <li>Keep the lifetime short. A signed token stays valid until it expires, even after you block the user.</li>
+                        <li>Generate the secret with <code>openssl rand -hex 32</code> and store it with <code>wrangler secret put</code>.</li>
+                    </ul>
                 </section>
+                <section id="api-keys">
+                    <h2>API keys</h2>
+                    <p>Compare keys in constant time. An ordinary <code>===</code> stops at the first wrong character, and that difference can be measured.</p>
+                    <figure class="ck-code"><figcaption>src/apikey.js</figcaption><pre tabindex="0"><code>export async function hasValidKey(request, env) {
+  const encoder = new TextEncoder();
+  const hash = (text) =&gt; crypto.subtle.digest('SHA-256', encoder.encode(text));
+  const [given, expected] = await Promise.all([
+    hash(request.headers.get('X-API-Key') ?? ''),
+    hash(env.API_KEY),
+  ]);
+  return crypto.subtle.timingSafeEqual(given, expected);
+}</code></pre></figure>
+                    <p>Hashing both sides first gives them the same length, which <code>timingSafeEqual</code> needs. For many customers, store the hash of each key in D1 and look it up by hash.</p>
+                </section>
+                <section id="access">
+                    <h2>Cloudflare Access</h2>
+                    <p>Access puts a login page in front of your Worker and works with Google, Microsoft Entra ID, Okta and others. It adds a signed token to each request. Check it in the Worker as well, so a request that arrives by another route is refused:</p>
+                    <figure class="ck-code"><figcaption>src/access.js</figcaption><pre tabindex="0"><code>import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-                <section id="oauth">
-                    <h2>OAuth Integration</h2>
+let keys; <span class="c">// public keys, safe to share between requests</span>
 
-                    <p>OAuth allows users to authenticate using third-party providers like Google, GitHub, or Auth0.</p>
-
-                    <h3>OAuth Flow Implementation</h3>
-                    <pre><code>// OAuth initiation
-export async function handleOAuthStart(request, env) {
-  const state = crypto.randomUUID(); // CSRF protection
-
-  // Store state in Durable Object or KV for verification
-  await env.OAUTH_STATE.put(state, 'pending', { expirationTtl: 300 }); // 5 min
-
-  const authUrl = new URL('https://github.com/login/oauth/authorize');
-  authUrl.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
-  authUrl.searchParams.set('redirect_uri', `${env.BASE_URL}/oauth/callback`);
-  authUrl.searchParams.set('scope', 'user:email');
-  authUrl.searchParams.set('state', state);
-
-  return Response.redirect(authUrl.toString());
-}
-
-// OAuth callback
-export async function handleOAuthCallback(request, env) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get('code');
-  const state = url.searchParams.get('state');
-
-  // Verify state to prevent CSRF
-  const storedState = await env.OAUTH_STATE.get(state);
-  if (!storedState) {
-    return new Response('Invalid state', { status: 400 });
+export async function getAccessUser(request, env) {
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return null;
+  keys ??= createRemoteJWKSet(new URL(`${env.TEAM_DOMAIN}/cdn-cgi/access/certs`));
+  try {
+    const { payload } = await jwtVerify(token, keys, {
+      issuer: env.TEAM_DOMAIN,      <span class="c">// https://your-team.cloudflareaccess.com</span>
+      audience: env.POLICY_AUD,     <span class="c">// the application's AUD tag</span>
+    });
+    return payload;
+  } catch {
+    return null;
   }
-
-  // Exchange code for access token
-  const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      code: code,
-      redirect_uri: `${env.BASE_URL}/oauth/callback`
-    })
-  });
-
-  const tokenData = await tokenResponse.json();
-
-  if (tokenData.error) {
-    return new Response('OAuth failed', { status: 400 });
-  }
-
-  // Get user info
-  const userResponse = await fetch('https://api.github.com/user', {
-    headers: {
-      'Authorization': `Bearer ${tokenData.access_token}`,
-      'User-Agent': 'Clodo-App'
-    }
-  });
-
-  const userData = await userResponse.json();
-
-  // Create session or JWT for your app
-  const sessionToken = jwt.sign({
-    userId: userData.id,
-    provider: 'github',
-    exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60) // 7 days
-  }, env.JWT_SECRET);
-
-  // Redirect to app with session token
-  return Response.redirect(`${env.FRONTEND_URL}/login/success?token=${sessionToken}`);
-}</code></pre>
-
-                    <h3>OAuth with Auth0</h3>
-                    <pre><code>// Auth0 integration
-export async function handleAuth0Login(request, env) {
-  const authUrl = new URL(`https://${env.AUTH0_DOMAIN}/authorize`);
-  authUrl.searchParams.set('client_id', env.AUTH0_CLIENT_ID);
-  authUrl.searchParams.set('redirect_uri', `${env.BASE_URL}/auth0/callback`);
-  authUrl.searchParams.set('response_type', 'code');
-  authUrl.searchParams.set('scope', 'openid profile email');
-  authUrl.searchParams.set('state', crypto.randomUUID());
-
-  return Response.redirect(authUrl.toString());
-}
-
-export async function handleAuth0Callback(request, env) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get('code');
-
-  // Exchange code for tokens
-  const tokenResponse = await fetch(`https://${env.AUTH0_DOMAIN}/oauth/token`, {
+}</code></pre></figure>
+                    <p>For scripts, create a service token in Access and send its <code>CF-Access-Client-Id</code> and <code>CF-Access-Client-Secret</code> headers.</p>
+                </section>
+                <section id="turnstile">
+                    <h2>Stop bots with Turnstile</h2>
+                    <p>Turnstile is Cloudflare's CAPTCHA alternative. The widget in the page is not enough on its own. Your Worker has to check the token:</p>
+                    <figure class="ck-code"><figcaption>src/turnstile.js</figcaption><pre tabindex="0"><code>export async function isHuman(form, request, env) {
+  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      grant_type: 'authorization_code',
-      client_id: env.AUTH0_CLIENT_ID,
-      client_secret: env.AUTH0_CLIENT_SECRET,
-      code: code,
-      redirect_uri: `${env.BASE_URL}/auth0/callback`
-    })
-  });
-
-  const tokens = await tokenResponse.json();
-
-  // Decode ID token to get user info
-  const userInfo = jwt.decode(tokens.id_token);
-
-  return new Response(JSON.stringify({
-    access_token: tokens.access_token,
-    user: userInfo
-  }));
-}</code></pre>
-                </section>
-
-                <section id="access">
-                    <h2>Cloudflare Access</h2>
-
-                    <p>Cloudflare Access provides zero-trust security with SSO integration.</p>
-
-                    <h3>Access JWT Validation</h3>
-                    <pre><code>// Validate Cloudflare Access JWT
-export async function validateAccessToken(request, env) {
-  const token = request.headers.get('Cf-Access-Jwt-Assertion');
-
-  if (!token) {
-    return new Response('Access token missing', { status: 401 });
-  }
-
-  try {
-    // Fetch Cloudflare's public keys
-    const keysResponse = await fetch(`https://${env.CLOUDFLARE_TEAM}.cloudflareaccess.com/cdn-cgi/access/certs`);
-    const keys = await keysResponse.json();
-
-    // Verify JWT (simplified - use a proper JWT library)
-    const decoded = jwt.verify(token, keys.keys[0].x, {
-      issuer: `https://${env.CLOUDFLARE_TEAM}.cloudflareaccess.com`,
-      audience: env.ACCESS_AUDIENCE
-    });
-
-    return decoded;
-  } catch (error) {
-    return new Response('Invalid access token', { status: 401 });
-  }
-}
-
-// Protected route
-export default {
-  async fetch(request, env) {
-    const user = await validateAccessToken(request, env);
-
-    if (!user) {
-      return new Response('Unauthorized', { status: 401 });
-    }
-
-    return new Response(`Hello ${user.email}!`);
-  }
-}</code></pre>
-
-                    <h3>Access with Service Tokens</h3>
-                    <pre><code>// Service token authentication for API-to-API
-export async function validateServiceToken(request, env) {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '');
-
-  if (!token) {
-    return false;
-  }
-
-  // Verify service token (implement your own validation)
-  const expectedToken = await env.SERVICE_TOKENS.get('api-service');
-
-  return token === expectedToken;
-}
-
-// API route with service token auth
-export async function handleAPIRequest(request, env) {
-  const isValidService = await validateServiceToken(request, env);
-
-  if (!isValidService) {
-    return new Response('Invalid service token', { status: 401 });
-  }
-
-  // Process API request
-  return new Response('API response');
-}</code></pre>
-                </section>
-
-                <section id="turnstile">
-                    <h2>Turnstile Bot Protection</h2>
-
-                    <p>Turnstile provides invisible bot protection and CAPTCHA challenges.</p>
-
-                    <h3>Turnstile Integration</h3>
-                    <pre><code>// Verify Turnstile token
-export async function verifyTurnstile(token, env) {
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
       secret: env.TURNSTILE_SECRET,
-      response: token
-    })
+      response: form.get('cf-turnstile-response'),
+      remoteip: request.headers.get('CF-Connecting-IP'),
+    }),
   });
-
-  const result = await response.json();
-  return result.success;
-}
-
-// Login with Turnstile verification
-export async function handleLogin(request, env) {
-  const { email, password, turnstileToken } = await request.json();
-
-  // Verify Turnstile token first
-  const isValidBot = await verifyTurnstile(turnstileToken, env);
-  if (!isValidBot) {
-    return new Response('Bot verification failed', { status: 400 });
-  }
-
-  // Proceed with authentication
-  const user = await verifyCredentials(email, password);
-  if (!user) {
-    return new Response('Invalid credentials', { status: 401 });
-  }
-
-  const token = jwt.sign({ userId: user.id }, env.JWT_SECRET);
-  return new Response(JSON.stringify({ token }));
-}</code></pre>
-
-                    <h3>Frontend Turnstile Integration</h3>
-                    <pre><code>&lt;!DOCTYPE html&gt;
-&lt;html&gt;
-&lt;head&gt;
-  &lt;title&gt;Login with Turnstile&lt;/title&gt;
-  &lt;script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer&gt;&lt;/script&gt;
-&lt;/head&gt;
-&lt;body&gt;
-  &lt;form id="loginForm"&gt;
-    &lt;input type="email" name="email" placeholder="Email" required&gt;
-    &lt;input type="password" name="password" placeholder="Password" required&gt;
-
-    &lt;!-- Turnstile widget --&gt;
-    &lt;div class="cf-turnstile" data-sitekey="YOUR_SITE_KEY"&gt;&lt;/div&gt;
-
-    &lt;button type="submit"&gt;Login&lt;/button&gt;
-  &lt;/form&gt;
-
-  &lt;script&gt;
-    document.getElementById('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const formData = new FormData(e.target);
-      const turnstileToken = formData.get('cf-turnstile-response');
-
-      const response = await fetch('/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: formData.get('email'),
-          password: formData.get('password'),
-          turnstileToken: turnstileToken
-        })
-      });
-
-      const result = await response.json();
-      if (response.ok) {
-        localStorage.setItem('token', result.token);
-        window.location.href = '/dashboard';
-      } else {
-        alert(result.error);
-      }
-    });
-  &lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;</code></pre>
+  const { success } = await response.json();
+  return success;
+}</code></pre></figure>
+                    <p>A token is valid for 5 minutes and is meant to be used once.</p>
                 </section>
-
-                <section id="sessions">
-                    <h2>Session Management with Durable Objects</h2>
-
-                    <p>Use Durable Objects for server-side session storage in stateless Workers.</p>
-
-                    <h3>Durable Object Session Store</h3>
-                    <pre><code>// Session Durable Object
-export class SessionStore {
-  constructor(state) {
-    this.state = state;
-    this.sessions = new Map();
-  }
-
-  async handleSession(request) {
-    const url = new URL(request.url);
-
-    if (request.method === 'POST') {
-      // Create session
-      const sessionId = crypto.randomUUID();
-      const sessionData = await request.json();
-
-      this.sessions.set(sessionId, {
-        ...sessionData,
-        created: Date.now(),
-        lastAccess: Date.now()
-      });
-
-      return new Response(JSON.stringify({ sessionId }));
+                <section id="rate-limit">
+                    <h2>Limit login attempts</h2>
+                    <p>The <code>LOGIN_LIMIT</code> used above is a rate limit binding:</p>
+                    <figure class="ck-code"><figcaption>wrangler.jsonc</figcaption><pre tabindex="0"><code>{
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 5, "period": 60 }
     }
-
-    if (request.method === 'GET') {
-      // Get session
-      const sessionId = url.searchParams.get('id');
-
-      if (!this.sessions.has(sessionId)) {
-        return new Response('Session not found', { status: 404 });
-      }
-
-      const session = this.sessions.get(sessionId);
-      session.lastAccess = Date.now();
-
-      return new Response(JSON.stringify(session));
-    }
-
-    if (request.method === 'DELETE') {
-      // Delete session
-      const sessionId = url.searchParams.get('id');
-      this.sessions.delete(sessionId);
-
-      return new Response('Session deleted');
-    }
-
-    return new Response('Method not allowed', { status: 405 });
-  }
-}
-
-export default {
-  async fetch(request, env) {
-    const id = env.SESSION_STORE.idFromName('global-sessions');
-    const stub = env.SESSION_STORE.get(id);
-
-    return stub.fetch(request);
-  }
-}</code></pre>
-
-                    <h3>Session Middleware</h3>
-                    <pre><code>// Session middleware for Workers
-export async function withSession(handler, env) {
-  return async (request) => {
-    const sessionId = getSessionIdFromRequest(request);
-
-    if (sessionId) {
-      // Get session data
-      const sessionResponse = await env.SESSION_STORE.fetch(
-        `${env.SESSION_STORE_URL}?id=${sessionId}`
-      );
-
-      if (sessionResponse.ok) {
-        const sessionData = await sessionResponse.json();
-        request.session = sessionData;
-      }
-    }
-
-    const response = await handler(request, env);
-
-    // Set session cookie if needed
-    if (request.newSession) {
-      const sessionCookie = `session=${request.newSession.id}; HttpOnly; Secure; SameSite=Strict`;
-      response.headers.set('Set-Cookie', sessionCookie);
-    }
-
-    return response;
-  };
-}
-
-function getSessionIdFromRequest(request) {
-  const cookie = request.headers.get('Cookie');
-  if (!cookie) return null;
-
-  const sessionMatch = cookie.match(/session=([^;]+)/);
-  return sessionMatch ? sessionMatch[1] : null;
-}
-
-// Usage
-const authenticatedHandler = withSession(async (request, env) => {
-  if (!request.session) {
-    return new Response('Not authenticated', { status: 401 });
-  }
-
-  return new Response(`Hello ${request.session.user.email}!`);
-}, env);</code></pre>
+  ]
+}</code></pre></figure>
+                    <p>Limits are approximate and counted separately in each Cloudflare location. That slows down guessing. For an exact count, use a Durable Object.</p>
                 </section>
+                <section id="permissions">
+                    <h2>Check permissions too</h2>
+                    <p>Knowing who someone is does not tell you what they may do. Check both in every handler, and put the owner in the query itself:</p>
+                    <figure class="ck-code"><figcaption>src/notes.js</figcaption><pre tabindex="0"><code>const user = await getUser(request, env);
+if (!user) return new Response('Sign in first', { status: 401 });
 
-                <section id="security">
-                    <h2>Security Best Practices</h2>
-
-                    <h3>Rate Limiting</h3>
-                    <pre><code>// Rate limiting with Durable Objects
-export class RateLimiter {
-  constructor(state) {
-    this.state = state;
-    this.requests = new Map();
-  }
-
-  async checkLimit(identifier, maxRequests = 100, windowMs = 60000) {
-    const now = Date.now();
-    const windowStart = now - windowMs;
-
-    if (!this.requests.has(identifier)) {
-      this.requests.set(identifier, []);
-    }
-
-    const userRequests = this.requests.get(identifier);
-
-    // Remove old requests outside the window
-    const validRequests = userRequests.filter(time => time > windowStart);
-    this.requests.set(identifier, validRequests);
-
-    if (validRequests.length >= maxRequests) {
-      return false; // Rate limit exceeded
-    }
-
-    validRequests.push(now);
-    return true; // Within limit
-  }
-}
-
-// Usage in Worker
-export default {
-  async fetch(request, env) {
-    const clientIP = request.headers.get('CF-Connecting-IP');
-    const limiterId = env.RATE_LIMITER.idFromName(clientIP);
-    const limiter = env.RATE_LIMITER.get(limiterId);
-
-    const withinLimit = await limiter.checkLimit(clientIP);
-
-    if (!withinLimit) {
-      return new Response('Rate limit exceeded', {
-        status: 429,
-        headers: { 'Retry-After': '60' }
-      });
-    }
-
-    // Process request
-    return new Response('OK');
-  }
-}</code></pre>
-
-                    <h3>Input Validation and Sanitization</h3>
-                    <pre><code>// Input validation utilities
-export function validateEmail(email) {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
-}
-
-export function sanitizeInput(input) {
-  if (typeof input !== 'string') return input;
-
-  // Remove potentially dangerous characters
-  return input.replace(/[<>'"&]/g, '');
-}
-
-export function validatePassword(password) {
-  // At least 8 characters, one uppercase, one lowercase, one number
-  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[a-zA-Z\d@$!%*?&]{8,}$/;
-  return passwordRegex.test(password);
-}
-
-// Usage in auth endpoint
-export async function handleRegistration(request, env) {
-  const { email, password, name } = await request.json();
-
-  // Validate inputs
-  if (!validateEmail(email)) {
-    return new Response('Invalid email', { status: 400 });
-  }
-
-  if (!validatePassword(password)) {
-    return new Response('Password too weak', { status: 400 });
-  }
-
-  const sanitizedName = sanitizeInput(name);
-
-  // Proceed with registration
-  const user = await createUser(env, email, password, sanitizedName);
-
-  return new Response(JSON.stringify(user));
-}</code></pre>
-
-                    <h3>Secure Headers</h3>
-                    <pre><code>// Security headers middleware
-export function addSecurityHeaders(response) {
-  const headers = new Headers(response.headers);
-
-  // Prevent clickjacking
-  headers.set('X-Frame-Options', 'DENY');
-
-  // Prevent MIME type sniffing
-  headers.set('X-Content-Type-Options', 'nosniff');
-
-  // Enable XSS protection
-  headers.set('X-XSS-Protection', '1; mode=block');
-
-  // Strict transport security
-  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-
-  // Content Security Policy
-  headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'");
-
-  // Referrer policy
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  });
-}
-
-// Apply to all responses
-export default {
-  async fetch(request, env) {
-    const response = await handleRequest(request, env);
-    return addSecurityHeaders(response);
-  }
-}</code></pre>
+const note = await env.DB
+  .prepare('SELECT * FROM notes WHERE id = ? AND user_id = ?')
+  .bind(id, user.id)
+  .first();
+if (!note) return new Response('Not found', { status: 404 });</code></pre></figure>
                 </section>
-
-                <!-- Related Questions for AEO -->
-                <section id="related-questions">
-                    <h2>Related Questions</h2>
-
-                    <div class="related-questions">
-                        <div class="question-item">
-                            <h3>Can I use multiple authentication methods together?</h3>
-                            <p>Yes, you can combine JWT for API auth with Cloudflare Access for admin routes, and Turnstile for bot protection on public forms.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>How do I handle authentication in a multi-tenant app?</h3>
-                            <p>Use tenant-specific JWT secrets, isolate sessions per tenant in Durable Objects, and implement tenant-scoped access controls.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>What's the difference between JWT and sessions?</h3>
-                            <p>JWT is stateless and stored client-side, while sessions require server-side storage but offer better control over token revocation.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>How do I secure my authentication endpoints?</h3>
-                            <p>Use HTTPS, implement rate limiting, validate all inputs, use secure headers, and consider Cloudflare Access for additional protection.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Related Content -->
-                <section class="related-content">
-                    <h2>Related Resources</h2>
-                    <div class="related-links">
-                        <a href="/cloudflare-workers-guide" class="related-link">
-                            <h3>Cloudflare Workers Guide</h3>
-                            <p>Complete guide to building applications with Cloudflare Workers</p>
-                        </a>
-                        <a href="/docs" class="related-link">
-                            <h3>Clodo Documentation</h3>
-                            <p>Official documentation for the Clodo framework</p>
-                        </a>
-                        <a href="/examples" class="related-link">
-                            <h3>Code Examples</h3>
-                            <p>Authentication examples and code snippets</p>
-                        </a>
-                    </div>
-                </section>
-
             </article>
         </div>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-section">
-                <h4>Clodo Framework</h4>
-                <p>Pre-Flight Checker for Cloudflare Workers</p>
-                <p>Reduce custom software costs by 60%</p>
-            </div>
-            <div class="footer-section">
-                <h4>Resources</h4>
-                <ul>
-                    <li><a href="/docs">Documentation</a></li>
-                    <li><a href="/examples">Examples</a></li>
-                    <li><a href="/blog">Blog</a></li>
-                    <li><a href="/community">Community</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h4>Support</h4>
-                <ul>
-                    <li><a href="/faq">FAQ</a></li>
-                    <li><a href="https://github.com/your-repo">GitHub</a></li>
-                    <li><a href="/pricing#contact">Contact</a></li>
-                </ul>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            <p>&copy; 2025 Clodo. All rights reserved.</p>
-        </div>
-    </footer>
+    <!--#include file="../templates/footer.html" -->
 
-    <script src="/script.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-

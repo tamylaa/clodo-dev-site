@@ -1,1592 +1,195 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Workers Development Guide 2025 - Complete Tutorial | Clodo Framework</title>
-    <meta name="description" content="Master Cloudflare Workers development in 2025. Complete guide covering serverless functions, edge computing, D1 database, KV storage, and production deployment. Build scalable applications with Clodo Framework.">
-    <meta name="keywords" content="cloudflare workers tutorial, cloudflare workers development, edge computing guide, serverless functions, cloudflare d1 database, cloudflare kv storage, cloudflare workers deployment, cloudflare workers best practices, cloudflare workers vs lambda, cloudflare workers pricing">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers Development: D1, KV and Local Testing</title>
+    <meta name="description" content="How to develop Cloudflare Workers day to day: project setup, local development, D1 and KV, environments, testing, debugging and production deploys.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-workers-development-guide">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-    <!-- CSS Links - Optimized loading for better performance -->
-    <link rel="preload" href="styles.css" as="style">
     <link rel="stylesheet" href="styles.css">
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="css/pages/cloudflare-workers-development-guide.css" media="print" onload="this.media='all'">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-
-    <!-- Enhanced SEO Meta Tags -->
-    <meta property="og:title" content="Cloudflare Workers Development Guide 2025 - Complete Tutorial | Clodo Framework">
-    <meta property="og:description" content="Master Cloudflare Workers development in 2025. Complete guide covering serverless functions, edge computing, D1 database, KV storage, and production deployment.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-workers-development-guide">
-    <meta property="og:type" content="article">
-    <meta property="article:author" content="Clodo Framework">
-    <meta property="article:published_time" content="2025-12-17T00:00:00.000Z">
-    <meta property="article:modified_time" content="2026-01-08T00:00:00.000Z">
-    <meta property="article:section" content="Cloudflare Development">
-    <meta property="article:tag" content="edge computing">
-    <meta property="article:tag" content="serverless functions">
-    <meta property="article:tag" content="cloudflare workers">
-    <meta property="article:tag" content="d1 database">
-    <meta property="article:tag" content="kv storage">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Cloudflare Workers Development Guide 2025 - Complete Tutorial">
-    <meta name="twitter:description" content="Master Cloudflare Workers development in 2025. Complete guide covering serverless functions, edge computing, D1 database, KV storage, and production deployment.">
-    <meta name="twitter:site" content="@clodoframework">
-    <meta name="twitter:creator" content="@clodoframework">
-    <meta name="twitter:label1" content="Reading time">
-    <meta name="twitter:data1" content="25 minutes">
-    <meta property="article:reading_time_minutes" content="25">
-
-    <!-- Reading time and content metadata -->
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-
-    <!-- Schema.org Article Markup -->
-    <!-- Table of Contents Schema -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare Workers Development Guide",
-      "item": "https://clodo.dev/cloudflare-workers-development-guide"
-    }
-  ]
-}
-</script>
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
-    <header><!--#include file="../templates/nav-main.html" --></header>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
 
-    <main id="main-content">
-        <!-- Reading Progress Bar -->
-        <div class="reading-progress">
-            <div class="progress-bar" id="progress-bar"></div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Develop a Cloudflare Worker with D1 and KV</h1>
+                <p class="ck-lead">Build a small link shortener: create short links, store them in D1, cache them in KV, and test it all in the Workers runtime. It takes about 20 minutes.</p>
+            </div>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#setup">Set up</a></li><li><a href="#schema">Create the table</a></li><li><a href="#code">Write the Worker</a></li><li><a href="#run">Run it</a></li><li><a href="#test">Test it</a></li><li><a href="#kv-or-d1">KV or D1?</a></li><li><a href="#secrets">Add a secret</a></li><li><a href="#deploy">Deploy it</a></li><li><a href="#clodo">Start with more in place</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="setup">
+                    <h2>Set up</h2>
+                    <p>You need Node.js 22.19 or later and a free Cloudflare account.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>mkdir links &amp;&amp; cd links
+npm init -y
+npm install --save-dev wrangler vitest @cloudflare/vitest-plugin
+npx wrangler login</code></pre></figure>
+                    <p>Create the database and the cache. Each command prints an ID.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler d1 create links-db
+npx wrangler kv namespace create CACHE</code></pre></figure>
+                    <figure class="ck-code"><figcaption>wrangler.jsonc</figcaption><pre tabindex="0"><code>{
+  "name": "links",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "links-db", "database_id": "YOUR-DATABASE-ID" }
+  ],
+  "kv_namespaces": [
+    { "binding": "CACHE", "id": "YOUR-NAMESPACE-ID" }
+  ]
+}</code></pre></figure>
+                </section>
+                <section id="schema">
+                    <h2>Create the table</h2>
+                    <figure class="ck-code"><figcaption>migrations/0001_links.sql</figcaption><pre tabindex="0"><code>CREATE TABLE links (
+  slug TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);</code></pre></figure>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler d1 migrations apply links-db --local</code></pre></figure>
+                    <p>This changes the copy on your machine. Use <code>--remote</code> to change the real database.</p>
+                </section>
+                <section id="code">
+                    <h2>Write the Worker</h2>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>export default {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+
+    if (request.method === 'POST' &amp;&amp; pathname === '/links') {
+      return createLink(request, env);
+    }
+    if (request.method === 'GET' &amp;&amp; pathname.length &gt; 1) {
+      return followLink(pathname.slice(1), env, ctx);
+    }
+    return new Response('Not found', { status: 404 });
+  },
+};
+
+async function createLink(request, env) {
+  const body = await request.json().catch(() =&gt; null);
+  if (!/^[a-z0-9-]{1,50}$/.test(body?.slug ?? '') || !/^https:\/\//.test(body?.url ?? '')) {
+    return Response.json({ error: 'Send a slug and an https URL' }, { status: 400 });
+  }
+  const { meta } = await env.DB
+    .prepare('INSERT INTO links (slug, url) VALUES (?, ?) ON CONFLICT DO NOTHING')
+    .bind(body.slug, body.url)
+    .run();
+  return meta.changes
+    ? Response.json({ slug: body.slug }, { status: 201 })
+    : Response.json({ error: 'That slug is taken' }, { status: 409 });
+}
+
+async function followLink(slug, env, ctx) {
+  let url = await env.CACHE.get(slug);
+  if (!url) {
+    url = await env.DB.prepare('SELECT url FROM links WHERE slug = ?').bind(slug).first('url');
+    if (!url) return new Response('Not found', { status: 404 });
+<span class="c">    // Save it after the response is sent</span>
+    ctx.waitUntil(env.CACHE.put(slug, url, { expirationTtl: 3600 }));
+  }
+  return Response.redirect(url, 302);
+}</code></pre></figure>
+                    <ul class="ck-list">
+                        <li>The input is checked before it reaches the database, and values are bound with <code>?</code>.</li>
+                        <li>D1 is the record of what exists. KV only holds copies that expire after an hour.</li>
+                        <li><code>ctx.waitUntil()</code> fills the cache without making the visitor wait.</li>
+                    </ul>
+                </section>
+                <section id="run">
+                    <h2>Run it</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler dev</code></pre></figure>
+                    <p>In a second terminal:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>curl -X POST localhost:8787/links -d '{"slug":"docs","url":"https://developers.cloudflare.com"}'
+curl -I localhost:8787/docs</code></pre></figure>
+                    <p>The second command answers <code>302</code> with a <code>Location</code> header.</p>
+                </section>
+                <section id="test">
+                    <h2>Test it</h2>
+                    <p>The Cloudflare plugin for Vitest runs your tests inside the Workers runtime, with a real local D1 and KV. No mocks are needed.</p>
+                    <figure class="ck-code"><figcaption>vitest.config.js</figcaption><pre tabindex="0"><code>import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [
+    cloudflareTest(async () =&gt; ({
+      wrangler: { configPath: './wrangler.jsonc' },
+      miniflare: { bindings: { MIGRATIONS: await readD1Migrations('./migrations') } },
+    })),
+  ],
+});</code></pre></figure>
+                    <figure class="ck-code"><figcaption>test/links.test.js</figcaption><pre tabindex="0"><code>import { applyD1Migrations } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
+import { beforeAll, expect, it } from 'vitest';
+
+beforeAll(() =&gt; applyD1Migrations(env.DB, env.MIGRATIONS));
+
+const create = (body) =&gt; exports.default.fetch('https://example.com/links', {
+  method: 'POST',
+  body: JSON.stringify(body),
+});
+
+it('creates a link and follows it', async () =&gt; {
+  expect((await create({ slug: 'docs', url: 'https://example.com/docs' })).status).toBe(201);
+
+  const response = await exports.default.fetch('https://example.com/docs', { redirect: 'manual' });
+  expect(response.status).toBe(302);
+  expect(response.headers.get('Location')).toBe('https://example.com/docs');
+});
+
+it('rejects a URL that is not https', async () =&gt; {
+  expect((await create({ slug: 'bad', url: 'javascript:alert(1)' })).status).toBe(400);
+});</code></pre></figure>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx vitest run</code></pre></figure>
+                </section>
+                <section id="kv-or-d1">
+                    <h2>KV or D1?</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="How D1 and KV compare."><table><caption>How D1 and KV compare.</caption><thead><tr><td></td><th scope="col">D1</th><th scope="col">KV</th></tr></thead><tbody>
+<tr><th scope="row">Good for</th><td>Data you filter, join or update</td><td>Values you look up by key</td></tr>
+<tr><th scope="row">After a write</th><td>The next read from the primary sees it</td><td>Other locations can see the old value for 60 seconds or more</td></tr>
+<tr><th scope="row">Largest value</th><td>2 MB per row</td><td>25 MiB</td></tr>
+<tr><th scope="row">Free plan</th><td>5 million rows read a day</td><td>100,000 reads and 1,000 writes a day</td></tr>
+<tr><th scope="row">Avoid it for</th><td>Large files. Use R2</td><td>Counters, stock levels and anything that must be exact</td></tr>
+</tbody></table></div>
+                </section>
+                <section id="secrets">
+                    <h2>Add a secret</h2>
+                    <p>For local work, put secrets in <code>.dev.vars</code> and add that file to <code>.gitignore</code>. For the deployed Worker, store them with Wrangler:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>echo 'ADMIN_KEY="local-only"' &gt;&gt; .dev.vars
+echo '.dev.vars*' &gt;&gt; .gitignore
+npx wrangler secret put ADMIN_KEY</code></pre></figure>
+                    <p>As written, anyone can create links. Before you deploy, add the <a href="/cloudflare-workers-auth#api-keys">API key check</a> to the <code>POST</code> route.</p>
+                </section>
+                <section id="deploy">
+                    <h2>Deploy it</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler d1 migrations apply links-db --remote
+npx wrangler deploy
+npx wrangler tail</code></pre></figure>
+                    <p>Apply the migration first, so the table exists when the new code asks for it. <code>tail</code> shows live requests and errors. Next, read about <a href="/development-deployment-guide">environments, CI and rollouts</a>.</p>
+                </section>
+                <section id="clodo">
+                    <h2>Start with more in place</h2>
+                    <p><a href="/docs#create">Clodo's generator</a> creates a project with routes, schema checks, environments, tests and CI already wired together. Pick it if you would build those next anyway.</p>
+                </section>
+            </article>
         </div>
-
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <ol itemscope itemtype="https://schema.org/BreadcrumbList">
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <a href="/" itemprop="item"><span itemprop="name">Home</span></a>
-                    <meta itemprop="position" content="1">
-                </li>
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <a href="/docs" itemprop="item"><span itemprop="name">Documentation</span></a>
-                    <meta itemprop="position" content="2">
-                </li>
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <span itemprop="name">Cloudflare Workers Development Guide</span>
-                    <meta itemprop="position" content="3">
-                </li>
-            </ol>
-        </nav>
-
-    <main class="cloudflare-workers-guide">
-        <section class="hero-section">
-            <div class="hero-grid">
-                <div class="hero-content">
-                    <div class="hero-badges">
-                        <span class="hero-badge">📚 Complete Tutorial</span>
-                        <span class="hero-badge">⚡ 2025 Edition</span>
-                        <span class="hero-badge">🚀 Production Ready</span>
-                    </div>
-                    <h1 id="hero-title">Cloudflare Workers Development Guide 2025</h1>
-                    <p>Master edge computing with the most comprehensive Cloudflare Workers tutorial. Build scalable serverless applications with D1, KV, and enterprise-grade deployment strategies used by Shopify, Discord, and GitHub. If you're deciding between cloud vs edge, see our comparison: <a href="/edge-vs-cloud-computing">Cloud vs Edge: direct comparison</a>.</p>
-                    <div class="article-meta">
-                        <span class="article-date">Updated: December 17, 2025</span>
-                        <span class="article-reading-time">⏱️ 25 min read</span>
-                        <span class="article-level">🎯 Intermediate to Advanced</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Enhanced Table of Contents -->
-        <section class="table-of-contents">
-            <div class="container">
-                <h2>📋 Table of Contents</h2>
-                <nav aria-label="Article navigation">
-                    <ol>
-                        <li><a href="#what-are-workers">What are Cloudflare Workers?</a></li>
-                        <li><a href="#getting-started">Getting Started with Cloudflare Workers</a></li>
-                        <li><a href="#runtime-apis">Cloudflare Workers Runtime & APIs</a></li>
-                        <li><a href="#d1-database">D1 Database Integration</a></li>
-                        <li><a href="#kv-storage">KV Storage Guide</a></li>
-                        <li><a href="#deployment">Deployment & Best Practices</a></li>
-                        <li><a href="#enterprise-comparison">Enterprise Implementation Comparison</a></li>
-                        <li><a href="#clodo-automation">Accelerate with Clodo Automation</a></li>
-                        <li><a href="#clodo-framework">Why Choose Clodo Framework?</a></li>
-                    </ol>
-                </nav>
-            </div>
-        </section>
-
-        <article class="content-article">
-            <div class="container">
-                    <section id="what-are-workers">
-                        <h2>📍 What are Cloudflare Workers?</h2>
-                        <p>Cloudflare Workers are serverless functions that run at the edge of Cloudflare's global network. Unlike traditional serverless platforms that run in specific regions, Workers execute in 200+ cities worldwide, providing unparalleled performance and global reach.</p>
-
-                        <h3>Key Benefits of Cloudflare Workers</h3>
-                        <ul>
-                            <li><strong>Zero Cold Starts</strong> - Always-on compute with sub-millisecond startup times</li>
-                        <li><strong>Global Edge Network</strong> - Deploy to 200+ locations instantly</li>
-                        <li><strong>Cost Effective</strong> - Pay only for execution time, not idle resources</li>
-                        <li><strong>Developer Friendly</strong> - JavaScript/TypeScript runtime with familiar APIs</li>
-                    </ul>
-
-                    <h3>Cloudflare Workers vs. AWS Lambda</h3>
-                    <table class="comparison-table">
-                        <thead>
-                            <tr>
-                                <th>Feature</th>
-                                <th>Cloudflare Workers</th>
-                                <th>AWS Lambda</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>Cold Start Latency</td>
-                                <td>0ms (always warm)</td>
-                                <td>100-5000ms</td>
-                            </tr>
-                            <tr>
-                                <td>Global Locations</td>
-                                <td>200+ cities</td>
-                                <td>~20 regions</td>
-                            </tr>
-                            <tr>
-                                <td>Runtime</td>
-                                <td>V8 Isolate</td>
-                                <td>Container-based</td>
-                            </tr>
-                            <tr>
-                                <td>Free Tier</td>
-                                <td>100K requests/day</td>
-                                <td>1M requests/month</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </section>
-
-                <section id="getting-started">
-                    <h2>🚀 Getting Started with Cloudflare Workers</h2>
-
-                    <h3>Prerequisites</h3>
-                    <ul>
-                        <li>Node.js 18+ installed</li>
-                        <li>Cloudflare account (free tier available)</li>
-                        <li>Basic JavaScript/TypeScript knowledge</li>
-                    </ul>
-
-                    <h3>Install Wrangler CLI</h3>
-                    <pre><code>npm install -g wrangler</code></pre>
-
-                    <h3>Authenticate with Cloudflare</h3>
-                    <pre><code>wrangler auth login</code></pre>
-
-                    <h3>Create Your First Worker</h3>
-                    <pre><code>wrangler init my-first-worker
-cd my-first-worker</code></pre>
-
-                    <h3>Basic Worker Code</h3>
-                    <pre><code>// src/index.js
-export default {
-  async fetch(request, env, ctx) {
-    return new Response('Hello from Cloudflare Workers!', {
-      headers: { 'content-type': 'text/plain' },
-    });
-  },
-};</code></pre>
-
-                    <h3>Deploy Your Worker</h3>
-                    <pre><code>wrangler deploy</code></pre>
-                </section>
-
-                <section id="runtime-apis">
-                    <h2>⚙ï¸ Cloudflare Workers Runtime & APIs</h2>
-
-                    <h3>Web APIs Support</h3>
-                    <p>Cloudflare Workers support a comprehensive set of Web APIs:</p>
-                    <ul>
-                        <li><strong>Fetch API</strong> - Make HTTP requests</li>
-                        <li><strong>Web Crypto API</strong> - Cryptographic operations</li>
-                        <li><strong>Web Streams API</strong> - Stream processing</li>
-                        <li><strong>URL API</strong> - URL parsing and manipulation</li>
-                        <li><strong>Headers API</strong> - HTTP header management</li>
-                    </ul>
-
-                    <h3>Cloudflare-Specific APIs</h3>
-                    <ul>
-                        <li><strong>Cache API</strong> - Edge caching</li>
-                        <li><strong>HTMLRewriter</strong> - HTML transformation</li>
-                        <li><strong>WebSockets</strong> - Real-time communication</li>
-                        <li><strong>Durable Objects</strong> - Stateful coordination</li>
-                    </ul>
-
-                    <h3>Example: Using Fetch API</h3>
-                    <pre><code>export default {
-  async fetch(request, env, ctx) {
-    // Make an API call
-    const response = await fetch('https://api.example.com/data');
-    const data = await response.json();
-
-    return new Response(JSON.stringify(data), {
-      headers: { 'content-type': 'application/json' },
-    });
-  },
-};</code></pre>
-                </section>
-
-                <section id="d1-database">
-                    <h2>🗄️ D1 Database Integration</h2>
-                    <p>D1 is Cloudflare's serverless database, built on SQLite. It provides ACID transactions, relational data storage, and seamless integration with Workers.</p>
-
-                    <h3>Creating a D1 Database</h3>
-                    <pre><code># Create database
-wrangler d1 create my-database
-
-# Generate migration
-wrangler d1 migrations create my-database create_users_table</code></pre>
-
-                    <h3>Database Schema</h3>
-                    <pre><code>-- migrations/0001_create_users_table.sql
-CREATE TABLE users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  email TEXT UNIQUE NOT NULL,
-  name TEXT NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);</code></pre>
-
-                    <h3>Using D1 in Workers</h3>
-                    <pre><code>export default {
-  async fetch(request, env, ctx) {
-    // Query the database
-    const { results } = await env.DB.prepare(
-      "SELECT * FROM users WHERE email = ?"
-    ).bind('user@example.com').all();
-
-    return new Response(JSON.stringify(results), {
-      headers: { 'content-type': 'application/json' },
-    });
-  },
-};</code></pre>
-
-                    <h3>D1 Best Practices</h3>
-                    <ul>
-                        <li>Use prepared statements to prevent SQL injection</li>
-                        <li>Implement connection pooling for high-traffic applications</li>
-                        <li>Use migrations for schema changes</li>
-                        <li>Monitor query performance with analytics</li>
-                    </ul>
-                </section>
-
-                <section id="kv-storage">
-                    <h2>💾 KV Storage Guide</h2>
-                    <p>Cloudflare KV (Key-Value) is a global, low-latency key-value store that replicates data to all Cloudflare edge locations.</p>
-
-                    <h3>KV Operations</h3>
-                    <pre><code>export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-
-    if (request.method === 'PUT') {
-      // Store data
-      await env.MY_KV.put('key', 'value');
-      return new Response('Stored successfully');
-    }
-
-    if (request.method === 'GET') {
-      // Retrieve data
-      const value = await env.MY_KV.get('key');
-      return new Response(value || 'Not found');
-    }
-
-    return new Response('Method not allowed', { status: 405 });
-  },
-};</code></pre>
-
-                    <h3>KV Namespaces</h3>
-                    <pre><code># wrangler.toml
-kv_namespaces = [
-  { binding = "MY_KV", id = "your-kv-namespace-id" }
-]</code></pre>
-
-                    <h3>KV Use Cases</h3>
-                    <ul>
-                        <li><strong>Configuration</strong> - App settings and feature flags</li>
-                        <li><strong>User Sessions</strong> - Session data storage</li>
-                        <li><strong>Cache</strong> - Application-level caching</li>
-                        <li><strong>Rate Limiting</strong> - Request throttling data</li>
-                    </ul>
-                </section>
-
-                <section id="deployment">
-                    <h2>🚀 Deployment & Best Practices</h2>
-
-                    <h3>Environment Configuration</h3>
-                    <pre><code># wrangler.toml
-name = "my-worker"
-main = "src/index.js"
-compatibility_date = "2024-01-01"
-
-[vars]
-ENVIRONMENT = "production"
-
-[[kv_namespaces]]
-binding = "KV"
-id = "your-kv-id"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "my-database"
-database_id = "your-db-id"</code></pre>
-
-                    <h3>Deployment Process</h3>
-                    <pre><code># Deploy to production
-wrangler deploy
-
-# Deploy to staging
-wrangler deploy --env staging</code></pre>
-
-                    <h3>Monitoring & Analytics</h3>
-                    <ul>
-                        <li><strong>Cloudflare Dashboard</strong> - Real-time metrics and logs</li>
-                        <li><strong>Wrangler tail</strong> - Live log streaming</li>
-                        <li><strong>Analytics Engine</strong> - Custom analytics and insights</li>
-                    </ul>
-
-                    <h3>Performance Optimization</h3>
-                    <ul>
-                        <li>Minimize bundle size with code splitting</li>
-                        <li>Use caching strategies effectively</li>
-                        <li>Optimize database queries</li>
-                        <li>Implement proper error handling</li>
-                    </ul>
-                </section>
-
-                <section id="enterprise-comparison">
-                    <h2>🏢 Enterprise Implementation Comparison</h2>
-                    <p>Learn how leading companies implement Cloudflare Workers at scale. This interactive comparison shows real-world architectures, performance metrics, and implementation patterns.</p>
-
-                    <!-- Filter Controls -->
-                    <div class="filter-controls">
-                        <button class="filter-btn active" data-filter="all">All Companies</button>
-                        <button class="filter-btn" data-filter="ecommerce">E-Commerce</button>
-                        <button class="filter-btn" data-filter="social">Social Platforms</button>
-                        <button class="filter-btn" data-filter="developer">Developer Tools</button>
-                        <button class="filter-btn" data-filter="productivity">Productivity</button>
-                    </div>
-
-                    <!-- Interactive Comparison Table -->
-                    <div class="comparison-table-wrapper">
-                        <table class="comparison-table">
-                            <thead>
-                                <tr>
-                                    <th>Company</th>
-                                    <th>Edge Delivery %</th>
-                                    <th>Architecture</th>
-                                    <th>Key Services</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr class="platform-row" data-category="ecommerce">
-                                    <td class="company-cell">
-                                        <div class="company-info">
-                                            <span class="company-logo">🛍️</span>
-                                            <strong>Shopify</strong>
-                                        </div>
-                                    </td>
-                                    <td><span class="metric-badge max">100%</span></td>
-                                    <td>All-in Edge</td>
-                                    <td>Workers, Pages, KV</td>
-                                </tr>
-                                <tr class="platform-row" data-category="social">
-                                    <td class="company-cell">
-                                        <div class="company-info">
-                                            <span class="company-logo">💬</span>
-                                            <strong>Discord</strong>
-                                        </div>
-                                    </td>
-                                    <td><span class="metric-badge high">85-90%</span></td>
-                                    <td>Hybrid</td>
-                                    <td>CDN, Security, Workers</td>
-                                </tr>
-                                <tr class="platform-row" data-category="developer">
-                                    <td class="company-cell">
-                                        <div class="company-info">
-                                            <span class="company-logo">⚙️</span>
-                                            <strong>GitHub</strong>
-                                        </div>
-                                    </td>
-                                    <td><span class="metric-badge high">95%</span></td>
-                                    <td>Hybrid</td>
-                                    <td>CDN, Security, DDoS</td>
-                                </tr>
-                                <tr class="platform-row" data-category="productivity">
-                                    <td class="company-cell">
-                                        <div class="company-info">
-                                            <span class="company-logo">📝</span>
-                                            <strong>Notion</strong>
-                                        </div>
-                                    </td>
-                                    <td><span class="metric-badge max">100%</span></td>
-                                    <td>All-in Edge</td>
-                                    <td>Workers, Pages, Durable Objects</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <!-- Metrics Dashboard -->
-                    <div class="metrics-dashboard">
-                        <h3>Workers Implementation Metrics</h3>
-                        <div class="metrics-grid">
-                            <div class="metric-card" data-animate="counter" data-target="89">
-                                <div class="metric-icon">⚡</div>
-                                <div class="metric-value">0%</div>
-                                <div class="metric-label">Avg Edge Delivery</div>
-                            </div>
-                            <div class="metric-card" data-animate="counter" data-target="60">
-                                <div class="metric-icon">🏢</div>
-                                <div class="metric-value">0%</div>
-                                <div class="metric-label">Use Hybrid Architecture</div>
-                            </div>
-                            <div class="metric-card" data-animate="counter" data-target="40">
-                                <div class="metric-icon">💰</div>
-                                <div class="metric-value">0%</div>
-                                <div class="metric-label">Cost Reduction</div>
-                            </div>
-                            <div class="metric-card" data-animate="counter" data-target="99">
-                                <div class="metric-icon">🔒</div>
-                                <div class="metric-value">0%</div>
-                                <div class="metric-label">Uptime SLA</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Architecture Insights -->
-                    <div class="architecture-insights">
-                        <h3>Key Architecture Patterns</h3>
-                        <div class="insights-grid">
-                            <div class="insight-card">
-                                <h4>🔄 Hybrid Approach</h4>
-                                <p>60% of implementations combine Cloudflare edge services with proprietary infrastructure for optimal performance and control.</p>
-                            </div>
-                            <div class="insight-card">
-                                <h4>🎯 All-in Strategy</h4>
-                                <p>40% run complete platforms on Cloudflare Workers, achieving 100% edge delivery with sub-second global response times.</p>
-                            </div>
-                            <div class="insight-card">
-                                <h4>🛡️ Security First</h4>
-                                <p>All implementations prioritize Cloudflare's enterprise security features including DDoS protection and bot management.</p>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-                </section>
-
-                <!-- FAQ Section -->
-                <section id="faq" class="faq-section">
-                    <div class="container">
-                        <h2>❓ Frequently Asked Questions</h2>
-
-                        <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
-                            <h3 itemprop="name">How do Cloudflare Workers compare to AWS Lambda?</h3>
-                            <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                                <div itemprop="text">
-                                    <p>Cloudflare Workers offer several advantages over AWS Lambda: <strong>zero cold starts</strong> (always warm), <strong>200+ global locations</strong> vs Lambda's ~20 regions, and <strong>cost efficiency</strong> with pay-per-request pricing. Workers run in V8 isolates rather than containers, providing faster startup times and better performance for edge computing workloads.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
-                            <h3 itemprop="name">What's the difference between KV and D1 storage?</h3>
-                            <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                                <div itemprop="text">
-                                    <p><strong>KV (Key-Value)</strong> is optimized for high-read, low-write scenarios like caching, sessions, and configuration. <strong>D1</strong> is a relational database perfect for complex queries, transactions, and structured data. Use KV for simple key lookups and D1 for SQL queries and relationships.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
-                            <h3 itemprop="name">How do I handle authentication in Workers?</h3>
-                            <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                                <div itemprop="text">
-                                    <p>Use JSON Web Tokens (JWT) stored in encrypted cookies or Authorization headers. Validate tokens at the edge to reduce origin load. For session management, combine JWT with KV storage for fast lookups. Cloudflare Access provides enterprise SSO integration.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
-                            <h3 itemprop="name">What's the best way to deploy Workers?</h3>
-                            <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                                <div itemprop="text">
-                                    <p>Use Wrangler CLI for development and GitHub Actions for CI/CD. Implement staging environments with preview deployments. Use Cloudflare Pages for full-stack applications combining Workers with static assets. Monitor performance with Cloudflare's analytics and set up alerts for errors.</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="clodo-automation">
-                    <div class="container">
-                        <h2>⚡ Accelerate Development with Clodo Framework Automation</h2>
-                        <p>Building production-ready Cloudflare Workers applications requires extensive boilerplate code, consistent patterns, and reliable deployment processes. Manual development can take weeks for complex systems with multiple services. Clodo Framework eliminates this bottleneck through intelligent automation.</p>
-
-                        <div class="building-block">
-                            <h3>The Boilerplate Bottleneck</h3>
-                            <p>When building enterprise-scale applications, developers face repetitive tasks:</p>
-                            <ul>
-                                <li>🔄 <strong>Service Scaffolding</strong> - Creating consistent project structures for 10+ services</li>
-                                <li>🗄️ <strong>Database Setup</strong> - D1 migrations, schema definitions, and connection handling</li>
-                                <li>💾 <strong>Storage Configuration</strong> - KV namespaces, R2 buckets, and cache strategies</li>
-                                <li>🔐 <strong>Authentication & Security</strong> - JWT validation, rate limiting, CORS policies</li>
-                                <li>📊 <strong>Monitoring & Logging</strong> - Structured logging, error tracking, performance metrics</li>
-                                <li>🚀 <strong>Deployment Automation</strong> - Multi-environment configs, CI/CD pipelines, rollback strategies</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Five Core Pillars of Clodo Framework</h3>
-                            <p>Clodo Framework is built on five foundational concepts that work together to eliminate boilerplate:</p>
-                            <ul>
-                                <li><strong>🔄 Automation</strong> - Input Collection → Code Generation → Configuration → Validation → Deployment. What takes days manually happens in minutes.</li>
-                                <li><strong>🎼 Orchestration</strong> - Manage multi-domain services with automatic dependency management, cross-service communication, and environment consistency across dev/staging/prod.</li>
-                                <li><strong>⚙️ Configuration</strong> - Convention over Configuration with sensible defaults for 80% of cases, plus environment-specific overrides and validation to prevent "works on my machine" issues.</li>
-                                <li><strong>✅ Validation</strong> - Pre-deploy checks, runtime validation, deployment verification, and continuous monitoring to catch issues before production.</li>
-                                <li><strong>📏 Consistency</strong> - Standardized code patterns, naming conventions, security standards, and auto-generated documentation across all services.</li>
-                            </ul>
-                        </div>
-
-                        <!-- Download Validator Scripts CTA -->
-                        <div class="download-cta-section" style="margin: 60px 0; padding: 40px; background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%); border-radius: 12px; border: 1px solid #e0e0e0; animation: slideUp 0.6s ease-out;">
-                            <div style="max-width: 100%;">
-                                <h3 style="text-align: center; margin-bottom: 10px; font-size: 24px;">⚡ Get Code Validator Tools</h3>
-                                <p style="text-align: center; color: #666; margin-bottom: 30px; font-size: 14px;">Download our validator script to check code examples and validate your Cloudflare Workers setup</p>
-                                
-                                <form id="downloadForm" class="download-form" method="POST" action="/download-validator-scripts" style="display: flex; flex-direction: column; gap: 15px; max-width: 500px; margin: 0 auto;">
-                                    <div>
-                                        <label for="email" style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 14px;">Email Address</label>
-                                        <input type="email" id="email" name="email" required placeholder="your@email.com" 
-                                               style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; box-sizing: border-box; transition: border-color 0.2s;">
-                                    </div>
-                                    
-                                    <input type="hidden" name="source" value="cloudflare-workers-guide">
-                                    <input type="hidden" name="honeypot" style="display:none;" tabindex="-1" autocomplete="off">
-                                    <input type="hidden" name="website" style="display:none;">
-                                    
-                                    <button type="submit" style="padding: 12px 24px; background: linear-gradient(135deg, #0078d4 0%, #0063b1 100%); color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;">
-                                        📥 Get Validator Script
-                                    </button>
-                                    
-                                    <p style="text-align: center; font-size: 12px; color: #666; margin: 0;">
-                                        ✅ No spam • ✅ Open source • ✅ MIT licensed
-                                    </p>
-                                </form>
-                            </div>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Quick Start by Experience Level</h3>
-                            <p>Whether you're new to Cloudflare Workers or managing enterprise deployments, Clodo adapts to your needs:</p>
-
-                            <h4>🌱 Newbie (First Time with Cloudflare Workers)</h4>
-                            <pre><code># Install and create your first service with interactive prompts
-npm install -g @tamyla/clodo-framework
-npx clodo-service create
-# Follow the guided setup - no Cloudflare knowledge needed!
-# Framework generates: database, API endpoints, deployment scripts, documentation</code></pre>
-
-                            <h4>📚 Intermediate (Know Cloudflare Basics)</h4>
-                            <pre><code># Create a specific service type with your domain
-npx clodo-service create --type data-service --name my-api --domain myapp.com
-
-# Deploy with built-in validation
-npx clodo-service validate
-npx clodo-service deploy --environment production</code></pre>
-
-                            <h4>🚀 Expert (Enterprise Orchestration)</h4>
-                            <pre><code>import { MultiDomainOrchestrator } from '@tamyla/clodo-framework/orchestration';
-
-// Programmatic multi-service orchestration
-const orchestrator = new MultiDomainOrchestrator();
-await orchestrator.deployMultiple([
-  { path: './api', domain: 'api.example.com' },
-  { path: './auth', domain: 'auth.example.com' },
-  { path: './files', domain: 'files.example.com' }
-]);</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Intelligent Service Generation (28+ Files)</h3>
-                            <p>Clodo Framework generates production-ready services with 28+ pre-configured files, smart defaults, and environment-specific configurations:</p>
-
-                            <h4>Create a Complete API Service</h4>
-                            <pre><code># Generate a REST API service with authentication
-npx clodo-service create --type data-service --name user-management --domain users.myapp.com
-
-# Auto-generates:
-# - Project structure with source and tests
-# - Authentication middleware (JWT validation)
-# - D1 database integration with migrations
-# - CRUD endpoints with input validation
-# - Error handling and logging
-# - Unit and integration tests
-# - Deployment configuration
-# - Environment-specific configs (dev/staging/prod)</code></pre>
-
-                            <h4>Multi-Service Architecture</h4>
-                            <pre><code>// Orchestrate multiple services across domains
-import { Clodo } from '@tamyla/clodo-framework';
-
-const services = [
-  { type: 'data-service', name: 'users', domain: 'users.myapp.com' },
-  { type: 'data-service', name: 'products', domain: 'products.myapp.com' },
-  { type: 'api-gateway', name: 'gateway', domain: 'api.myapp.com' }
-];
-
-for (const service of services) {
-  await Clodo.createService(service);
-  await Clodo.deploy({ servicePath: `./${service.name}`, environment: 'production' });
-}</code></pre>
-
-                            <h4>What Gets Generated</h4>
-                            <ul>
-                                <li><strong>Source Code:</strong> Service handlers, middleware, utilities, types</li>
-                                <li><strong>Database:</strong> D1 migrations, schema validation, queries</li>
-                                <li><strong>Security:</strong> Authentication, authorization, validation schemas</li>
-                                <li><strong>Testing:</strong> Unit tests, integration tests, test fixtures</li>
-                                <li><strong>Configuration:</strong> Environment configs, secrets management, build config</li>
-                                <li><strong>Deployment:</strong> Wrangler config, CI/CD scripts, monitoring setup</li>
-                                <li><strong>Documentation:</strong> API docs, architecture guide, deployment guide</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Intelligent Code Generation</h3>
-                            <p>Clodo analyzes your requirements and generates contextually appropriate code:</p>
-
-                            <div class="code-example">
-                                <h4>Generated User Authentication Service</h4>
-                                <pre><code>// Auto-generated by Clodo Framework
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import { jwt } from 'hono/jwt';
-import { z } from 'zod';
-
-const app = new Hono();
-
-// Auto-generated middleware stack
-app.use('/api/*', cors({
-  origin: ['https://yourapp.com'],
-  credentials: true
-}));
-
-app.use('/api/protected/*', jwt({ secret: 'your-secret' }));
-
-// Auto-generated validation schemas
-const userSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(2),
-  password: z.string().min(8)
-});
-
-// Auto-generated CRUD endpoints
-app.post('/api/users', async (c) => {
-  const body = await c.req.json();
-  const validated = userSchema.parse(body);
-
-  // Auto-generated database operations
-  const result = await c.env.DB.prepare(
-    'INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)'
-  ).bind(
-    validated.email,
-    validated.name,
-    await hashPassword(validated.password),
-    new Date().toISOString()
-  ).run();
-
-  return c.json({ id: result.meta.last_row_id });
-});
-
-app.get('/api/users/:id', async (c) => {
-  const id = c.req.param('id');
-  const user = await c.env.DB.prepare(
-    'SELECT id, email, name, created_at FROM users WHERE id = ?'
-  ).bind(id).first();
-
-  return user ? c.json(user) : c.notFound();
-});
-
-export default app;</code></pre>
-                            </div>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Automated Deployment Pipeline</h3>
-                            <p>Clodo Framework handles the entire deployment lifecycle:</p>
-
-                            <h4>One-Command Deployment</h4>
-                            <pre><code># Deploy all services to production
-clodo deploy --environment production --services all
-
-# This automatically:
-# - Runs pre-flight checks
-# - Builds optimized bundles
-# - Updates database migrations
-# - Deploys to Cloudflare
-# - Runs integration tests
-# - Updates monitoring dashboards</code></pre>
-
-                            <h4>Multi-Environment Management</h4>
-                            <pre><code># Deploy to staging first
-clodo deploy --environment staging --services user,product
-
-# Promote to production after testing
-clodo promote --from staging --to production
-
-# Rollback if issues detected
-clodo rollback --environment production --version previous</code></pre>
-                        </div>
-
-                        <h3>Development Acceleration Metrics</h3>
-                        <div class="metrics-dashboard">
-                            <h4>Time Savings with Clodo Automation</h4>
-                            <div class="metrics-grid">
-                                <div class="metric-card" data-animate="counter" data-target="80">
-                                    <div class="metric-icon">⚡</div>
-                                    <div class="metric-value">0%</div>
-                                    <div class="metric-label">Faster Development</div>
-                                </div>
-                                <div class="metric-card" data-animate="counter" data-target="95">
-                                    <div class="metric-icon">🐛</div>
-                                    <div class="metric-value">0%</div>
-                                    <div class="metric-label">Fewer Bugs</div>
-                                </div>
-                                <div class="metric-card" data-animate="counter" data-target="99">
-                                    <div class="metric-icon">🔒</div>
-                                    <div class="metric-value">0%</div>
-                                    <div class="metric-label">Security Compliance</div>
-                                </div>
-                                <div class="metric-card" data-animate="counter" data-target="24">
-                                    <div class="metric-icon">🚀</div>
-                                    <div class="metric-value">0/7</div>
-                                    <div class="metric-label">Hours to Launch</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Consistency & Quality Assurance</h3>
-                            <p>Every generated service follows enterprise patterns:</p>
-                            <ul>
-                                <li><strong>🔒 Security First</strong> - Built-in authentication, authorization, and input validation</li>
-                                <li><strong>📊 Observability</strong> - Structured logging, metrics, and error tracking</li>
-                                <li><strong>🧪 Testing</strong> - Unit tests, integration tests, and performance benchmarks</li>
-                                <li><strong>📚 Documentation</strong> - Auto-generated API docs and deployment guides</li>
-                                <li><strong>🔄 DevOps</strong> - CI/CD pipelines, monitoring, and automated scaling</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>From Manual to Automated: A Comparison</h3>
-                            <table class="comparison-table">
-                                <thead>
-                                    <tr>
-                                        <th>Task</th>
-                                        <th>Manual Development</th>
-                                        <th>Clodo Automation</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td>Create API Service</td>
-                                        <td>2-3 days</td>
-                                        <td>5 minutes</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Setup Authentication</td>
-                                        <td>1-2 days</td>
-                                        <td>Auto-generated</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Database Integration</td>
-                                        <td>1 day</td>
-                                        <td>Auto-configured</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Deploy to Production</td>
-                                        <td>4-6 hours</td>
-                                        <td>2 minutes</td>
-                                    </tr>
-                                    <tr>
-                                        <td>Setup Monitoring</td>
-                                        <td>2-3 days</td>
-                                        <td>Auto-instrumented</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div class="cta-box">
-                            <h3>Ready to Accelerate Your Development?</h3>
-                            <p>Stop wasting weeks on boilerplate. Generate production-ready services in minutes with Clodo Framework's intelligent automation.</p>
-                            <div class="cta-actions">
-                                <a href="/quick-start" class="btn btn--primary">Start Automating Now</a>
-                                <a href="/docs/cli-commands" class="btn btn--secondary">View CLI Reference</a>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="clodo-framework">
-                    <div class="container">
-                        <h2>🎯 Why Choose Clodo Framework?</h2>
-                        <p>While Cloudflare Workers are powerful, building production applications requires significant infrastructure. Clodo Framework provides the missing pieces:</p>
-
-                        <div class="cta-box">
-                            <h3>Ready to Build Production SaaS?</h3>
-                            <p>Clodo Framework reduces development time from months to weeks and costs by 60%. Get started with enterprise-grade components today.</p>
-                            <div class="cta-actions">
-                                <a href="/quick-start" class="btn btn--primary">Get Started with Clodo</a>
-                                <a href="/docs" class="btn btn--secondary">View Documentation</a>
-                            </div>
-                        </div>
-
-                        <p>Clodo Framework builds on Cloudflare Workers by providing five core pillars that address the gaps between serverless functions and production SaaS applications.</p>
-
-                        <div class="building-block">
-                            <h3>The Five Pillars of Clodo</h3>
-
-                            <h4>1. Automation (Input → Output)</h4>
-                            <p>Transform requirements into production-ready code automatically:</p>
-                            <ul>
-                                <li>Parse user requirements and specifications</li>
-                                <li>Generate 28+ production files (handlers, middleware, tests, configs)</li>
-                                <li>Create database schemas with migrations</li>
-                                <li>Setup authentication and authorization patterns</li>
-                                <li>Generate API documentation automatically</li>
-                            </ul>
-
-                            <h4>2. Orchestration (Multi-Service Coordination)</h4>
-                            <p>Manage complex architectures with service dependencies:</p>
-                            <ul>
-                                <li>Multi-domain support for service distribution</li>
-                                <li>Service dependency resolution and deployment ordering</li>
-                                <li>Cross-service communication patterns</li>
-                                <li>API Gateway orchestration</li>
-                                <li>Load balancing and failover strategies</li>
-                            </ul>
-
-                            <h4>3. Configuration (Convention Over Configuration)</h4>
-                            <p>Smart defaults with environment-specific overrides:</p>
-                            <ul>
-                                <li>Sensible defaults for development and production</li>
-                                <li>Environment-specific configurations (dev/staging/prod)</li>
-                                <li>Secrets management integration</li>
-                                <li>Feature flags and gradual rollouts</li>
-                                <li>Zero-config deployment to Cloudflare</li>
-                            </ul>
-
-                            <h4>4. Validation (Pre-Deploy Quality Checks)</h4>
-                            <p>Comprehensive validation at every stage:</p>
-                            <ul>
-                                <li><strong>Syntax Validation:</strong> TypeScript, linting, code quality</li>
-                                <li><strong>Schema Validation:</strong> Database schemas, API contracts</li>
-                                <li><strong>Security Validation:</strong> Authentication rules, authorization checks</li>
-                                <li><strong>Integration Validation:</strong> Service dependencies, cross-service contracts</li>
-                                <li><strong>Performance Validation:</strong> Cold starts, memory usage, startup time</li>
-                            </ul>
-
-                            <h4>5. Consistency (Unified Patterns Across Services)</h4>
-                            <p>All services follow identical conventions and patterns:</p>
-                            <ul>
-                                <li><strong>Naming Conventions:</strong> Variables, functions, files follow standard patterns</li>
-                                <li><strong>Code Patterns:</strong> Error handling, logging, security patterns are unified</li>
-                                <li><strong>Security Standards:</strong> All services implement the same security measures</li>
-                                <li><strong>Testing Patterns:</strong> Unit and integration tests use same frameworks</li>
-                                <li><strong>Documentation:</strong> All services have consistent API and architecture docs</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>What Gets Generated</h3>
-                            <p>When you create a new service with Clodo, you get 28+ production-ready files:</p>
-                            <ul>
-                                <li><strong>Source Code:</strong> Handlers, middleware, utilities, type definitions, services</li>
-                                <li><strong>Database:</strong> D1 migrations, schema validation, ORM queries</li>
-                                <li><strong>Security:</strong> JWT authentication, role-based access, input validation</li>
-                                <li><strong>Testing:</strong> Unit tests, integration tests, fixtures, mocks</li>
-                                <li><strong>Configuration:</strong> Environment configs, secrets, build settings</li>
-                                <li><strong>Deployment:</strong> Wrangler config, CI/CD scripts, monitoring setup</li>
-                                <li><strong>Documentation:</strong> API docs, architecture guide, deployment guide</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Installation & Setup</h3>
-
-                            <h4>Basic Installation</h4>
-                            <p>Choose the installation method that fits your workflow:</p>
-                            <pre><code># For one-time use (npx - no installation required)
-npx @tamyla/clodo-framework create
-
-# For repeated use (install globally)
-npm install -g @tamyla/clodo-framework
-
-# For project-specific use (install locally)
-npm install @tamyla/clodo-framework --save-dev</code></pre>
-
-                            <h4>Environment Setup</h4>
-                            <p>Clodo Framework auto-detects your Cloudflare credentials, but you can configure explicitly:</p>
-                            <pre><code># Initialize configuration interactively
-npx clodo-service init-config
-
-# Or set environment variables
-export CLOUDFLARE_API_TOKEN=your_token
-export CLOUDFLARE_ACCOUNT_ID=your_account_id
-export CLOUDFLARE_ZONE_ID=your_zone_id</code></pre>
-
-                            <h4>Verification</h4>
-                            <p>Confirm everything is working correctly:</p>
-                            <pre><code># Check installation and version
-npx clodo-service --version
-
-# Test framework capabilities
-npx clodo-service diagnose
-
-# Validate your configuration
-npx clodo-service validate-config</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Available Tools & Commands</h3>
-
-                            <h4>CLI Tools</h4>
-                            <ul>
-                                <li><strong>clodo-service</strong> - Main CLI for complete service lifecycle management</li>
-                                <li><strong>clodo-simple</strong> - Streamlined CLI for basic operations and quick starts</li>
-                                <li><strong>clodo-security</strong> - Security-focused operations and compliance checks</li>
-                            </ul>
-
-                            <h4>Essential Commands</h4>
-                            <pre><code># Service Creation & Management
-npx clodo-service create              # Interactive service creation
-npx clodo-service create --help       # Show all options
-npx clodo-service validate            # Validate service configuration
-npx clodo-service update              # Update existing service
-
-# Deployment & Orchestration
-npx clodo-service deploy              # Deploy service to Cloudflare
-npx clodo-service diagnose            # Troubleshoot deployment issues
-npx clodo-service assess              # Capability assessment and reporting
-
-# Utilities
-npx clodo-service init-config         # Initialize configuration
-npx clodo-service list-types          # Show available service types
-npx clodo-service rollback            # Rollback to previous version</code></pre>
-
-                            <h4>Programmatic API</h4>
-                            <p>For advanced use cases, import the framework directly in your code:</p>
-                            <pre><code>// Simple operations
-import { Clodo } from '@tamyla/clodo-framework';
-
-await Clodo.createService({ name: 'my-api', type: 'data-service' });
-await Clodo.deploy({ servicePath: './my-api', environment: 'production' });
-await Clodo.validate({ servicePath: './my-api' });
-
-// Advanced orchestration
-import { ServiceOrchestrator } from '@tamyla/clodo-framework/service-management';
-import { MultiDomainOrchestrator } from '@tamyla/clodo-framework/orchestration';</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Usage Patterns by Real-World Scenario</h3>
-
-                            <h4>Scenario 1: Building Your First Service</h4>
-                            <p>Perfect for developers new to Cloudflare Workers:</p>
-                            <pre><code># Interactive creation with guided setup
-npx clodo-service create
-
-# Or programmatic creation
-import { Clodo } from '@tamyla/clodo-framework';
-
-await Clodo.createService({
-  name: 'user-service',
-  type: 'data-service',
-  domain: 'users.myapp.com',
-  withAuth: true,
-  withDatabase: true
-});</code></pre>
-
-                            <h4>Scenario 2: Multi-Environment Deployment</h4>
-                            <p>Deploy the same service across dev, staging, and production:</p>
-                            <pre><code># Development (with debugging)
-npx clodo-service deploy --environment development --debug
-
-# Staging (with validation)
-npx clodo-service validate
-npx clodo-service deploy --environment staging
-
-# Production (with extra checks)
-npx clodo-service assess --service-path ./my-service
-npx clodo-service deploy --environment production --dry-run
-npx clodo-service deploy --environment production</code></pre>
-
-                            <h4>Scenario 3: Managing Multiple Services</h4>
-                            <p>Orchestrate complex architectures with automatic dependency management:</p>
-                            <pre><code>import { MultiDomainOrchestrator } from '@tamyla/clodo-framework/orchestration';
-
-const orchestrator = new MultiDomainOrchestrator();
-
-// Deploy multiple services across different domains
-await orchestrator.deployMultiple([
-  { path: './services/api', domain: 'api.example.com' },
-  { path: './services/auth', domain: 'auth.example.com' },
-  { path: './services/files', domain: 'files.example.com' }
-], { 
-  environment: 'production',
-  validateDependencies: true,
-  orderedDeployment: true 
-});</code></pre>
-
-                            <h4>Scenario 4: Customizing Generated Services</h4>
-                            <p>Extend generated services with custom business logic:</p>
-                            <pre><code>import { GenericDataService } from '@tamyla/clodo-framework/services';
-import { SchemaManager } from '@tamyla/clodo-framework/schema';
-import { Hono } from 'hono';
-
-// Use framework components as a foundation
-const service = new GenericDataService();
-const schema = new SchemaManager();
-
-// Add your custom endpoints
-const app = new Hono();
-app.post('/custom-logic', async (c) => {
-  // Your business logic here
-  return c.json({ success: true });
-});
-
-export default app;</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Common Questions & Answers</h3>
-
-                            <h4>Q: Can I import internal `dist/*` files directly?</h4>
-                            <p><strong>A:</strong> No — always prefer public exports from the main package. Internal files may change between versions. If you need internal functionality exposed, request it explicitly and we'll evaluate adding it to the public API.</p>
-
-                            <h4>Q: Is the CLI intended for programmatic use?</h4>
-                            <p><strong>A:</strong> No — the CLI is optimized for human use and automation scripts. For programmatic tasks, use the library exports directly. This gives you better error handling and doesn't spawn subprocesses.</p>
-
-                            <h4>Q: What's the difference between `clodo-service` and `clodo-simple`?</h4>
-                            <p><strong>A:</strong> <strong>clodo-service</strong> provides full control and all options. <strong>clodo-simple</strong> provides a streamlined experience with smart defaults. Choose simple for quick setup, service for advanced customization.</p>
-
-                            <h4>Q: How do I handle multiple domains and services?</h4>
-                            <p><strong>A:</strong> Use the MultiDomainOrchestrator for orchestrated deployments. It handles service dependencies, deployment ordering, and environment consistency automatically across all domains.</p>
-
-                            <h4>Q: What happens if deployment fails?</h4>
-                            <p><strong>A:</strong> Framework automatically rolls back to the previous version. Check logs with <code>npx clodo-service diagnose</code> and validate configuration with <code>npx clodo-service validate</code> before re-deploying.</p>
-
-                            <h4>Q: How do I customize generated code without losing updates?</h4>
-                            <p><strong>A:</strong> Generated code uses clear sections marking framework-generated vs. custom areas. Keep custom logic in separate files or marked blocks, and regenerate with <code>npx clodo-service update</code> when needed.</p>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Service Types Available</h3>
-                            <p>Clodo Framework supports multiple service types to fit different use cases:</p>
-
-                            <h4>Data Service</h4>
-                            <p><strong>Best for:</strong> CRUD operations, database-driven APIs, data management services</p>
-                            <pre><code>npx clodo-service create --type data-service --name user-api
-
-# Generates:
-# - D1 database integration with migrations
-# - RESTful CRUD endpoints
-# - Input validation with Zod schemas
-# - Database connection pooling
-# - Query optimization utilities</code></pre>
-
-                            <h4>Authentication Service</h4>
-                            <p><strong>Best for:</strong> User authentication, JWT token management, session handling</p>
-                            <pre><code>npx clodo-service create --type auth-service --name auth-api
-
-# Generates:
-# - JWT token generation and validation
-# - Password hashing and verification
-# - OAuth integration patterns
-# - Rate limiting for auth endpoints
-# - Secure session management</code></pre>
-
-                            <h4>Content Service</h4>
-                            <p><strong>Best for:</strong> Content management, file handling, asset delivery</p>
-                            <pre><code>npx clodo-service create --type content-service --name cms-api
-
-# Generates:
-# - Content upload and storage handlers
-# - R2 bucket integration
-# - Content versioning
-# - Preview and publishing workflows
-# - Asset optimization</code></pre>
-
-                            <h4>API Gateway</h4>
-                            <p><strong>Best for:</strong> Service orchestration, request routing, API aggregation</p>
-                            <pre><code>npx clodo-service create --type api-gateway --name api-gateway
-
-# Generates:
-# - Multi-service request routing
-# - Request/response transformation
-# - Cross-service communication
-# - Load balancing patterns
-# - Service health checks</code></pre>
-
-                            <h4>Generic Service</h4>
-                            <p><strong>Best for:</strong> Custom use cases, specialized requirements, experimentation</p>
-                            <pre><code>npx clodo-service create --type generic --name custom-service
-
-# Generates:
-# - Minimal boilerplate structure
-# - Custom handler templates
-# - Flexible configuration
-# - Complete control over implementation</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Structured Learning Path</h3>
-                            <p>Progress through five levels as you become more proficient with Clodo Framework:</p>
-
-                            <h4>Level 1: Getting Started (30 minutes)</h4>
-                            <ul>
-                                <li>✅ Install Node.js 18+ and npm</li>
-                                <li>✅ Run <code>npx clodo-service create</code></li>
-                                <li>✅ Follow interactive prompts</li>
-                                <li>✅ Deploy with <code>npx clodo-service deploy</code></li>
-                                <li>✅ <strong>Goal:</strong> Have a working Cloudflare service live</li>
-                            </ul>
-
-                            <h4>Level 2: Understanding Automation (1 hour)</h4>
-                            <ul>
-                                <li>✅ Explore the 28+ generated files</li>
-                                <li>✅ Understand project structure and patterns</li>
-                                <li>✅ Customize handlers and middleware</li>
-                                <li>✅ Run <code>npx clodo-service validate</code></li>
-                                <li>✅ <strong>Goal:</strong> Understand what the framework generates and why</li>
-                            </ul>
-
-                            <h4>Level 3: Orchestration Basics (2 hours)</h4>
-                            <ul>
-                                <li>✅ Create multiple services</li>
-                                <li>✅ Deploy to dev, staging, and production</li>
-                                <li>✅ Use <code>npx clodo-service validate</code> in different environments</li>
-                                <li>✅ Learn the programmatic API</li>
-                                <li>✅ <strong>Goal:</strong> Manage multi-service applications confidently</li>
-                            </ul>
-
-                            <h4>Level 4: Advanced Orchestration (4+ hours)</h4>
-                            <ul>
-                                <li>✅ Multi-domain deployments with MultiDomainOrchestrator</li>
-                                <li>✅ Custom service types and templates</li>
-                                <li>✅ Integration with CI/CD pipelines</li>
-                                <li>✅ Advanced monitoring and diagnostics</li>
-                                <li>✅ <strong>Goal:</strong> Deploy enterprise-scale applications</li>
-                            </ul>
-
-                            <h4>Level 5: Expert Customization (Ongoing)</h4>
-                            <ul>
-                                <li>✅ Extend framework components for custom needs</li>
-                                <li>✅ Build and publish custom service templates</li>
-                                <li>✅ Contribute improvements to the framework</li>
-                                <li>✅ Mentor other developers in your organization</li>
-                                <li>✅ <strong>Goal:</strong> Become a Clodo Framework expert and contributor</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Cost & Licensing</h3>
-
-                            <h4>Framework Licensing</h4>
-                            <ul>
-                                <li><strong>License:</strong> MIT (free and open source)</li>
-                                <li><strong>Usage:</strong> Commercial and personal use allowed</li>
-                                <li><strong>Support:</strong> Community-driven via GitHub</li>
-                                <li><strong>Cost:</strong> $0 (framework itself)</li>
-                            </ul>
-
-                            <h4>Cloudflare Services Pricing</h4>
-                            <p>The framework is free, but Cloudflare charges for the services you deploy:</p>
-                            <ul>
-                                <li><strong>Workers:</strong> $0.30 per million requests (first 10 million free/month)</li>
-                                <li><strong>D1 Database:</strong> $0.75 per GB stored + $1.25 per million queries</li>
-                                <li><strong>KV Storage:</strong> $0.50 per million operations</li>
-                                <li><strong>R2 Storage:</strong> $0.015 per GB stored</li>
-                                <li><strong>Domains:</strong> Standard Cloudflare pricing varies by plan</li>
-                            </ul>
-
-                            <h4>Cost Optimization Tips</h4>
-                            <ul>
-                                <li>Start with Cloudflare's free tier for development and testing</li>
-                                <li>Use KV for caching to reduce D1 database queries</li>
-                                <li>Optimize cold starts by monitoring performance metrics</li>
-                                <li>Use appropriate caching strategies for static content</li>
-                                <li>Monitor usage regularly and set up billing alerts</li>
-                            </ul>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>CI/CD Integration</h3>
-                            <p>Integrate Clodo Framework into your continuous integration and deployment pipelines:</p>
-
-                            <h4>GitHub Actions Example</h4>
-                            <pre><code>name: Deploy Clodo Service
-
-on:
-  push:
-    branches: [ main ]
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Install Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
-      
-      - name: Install Clodo Framework
-        run: npm install -g @tamyla/clodo-framework
-      
-      - name: Validate Service
-        run: npx clodo-service validate
-      
-      - name: Deploy to Staging
-        run: npx clodo-service deploy --environment staging
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      
-      - name: Run Integration Tests
-        run: npm test
-      
-      - name: Deploy to Production
-        if: success()
-        run: npx clodo-service deploy --environment production
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}</code></pre>
-
-                            <h4>GitLab CI Example</h4>
-                            <pre><code>stages:
-  - validate
-  - deploy-staging
-  - deploy-production
-
-validate:
-  stage: validate
-  image: node:18
-  script:
-    - npm install -g @tamyla/clodo-framework
-    - npx clodo-service validate
-
-deploy-staging:
-  stage: deploy-staging
-  image: node:18
-  script:
-    - npm install -g @tamyla/clodo-framework
-    - npx clodo-service deploy --environment staging
-  environment:
-    name: staging
-
-deploy-production:
-  stage: deploy-production
-  image: node:18
-  script:
-    - npm install -g @tamyla/clodo-framework
-    - npx clodo-service deploy --environment production
-  environment:
-    name: production
-  when: manual</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Framework Integrations</h3>
-                            <p>Use Clodo Framework services with popular web frameworks:</p>
-
-                            <h4>Next.js Integration</h4>
-                            <pre><code>// Use Clodo service as API backend
-import { Clodo } from '@tamyla/clodo-framework';
-
-export async function getServerSideProps() {
-  // Call your Clodo service from Next.js
-  const response = await fetch('https://your-domain.com/api/data');
-  const data = await response.json();
-  
-  return { props: { data } };
-}</code></pre>
-
-                            <h4>Remix Integration</h4>
-                            <pre><code>// Deploy Clodo services alongside Remix
-import { json } from '@remix-run/cloudflare';
-
-export async function loader({ context }) {
-  // Access Clodo service
-  const response = await context.env.SERVICES.yourService.call('api/data');
-  return json(response);
-}</code></pre>
-
-                            <h4>Astro Integration</h4>
-                            <pre><code>// Use Clodo content service for Astro
----
-import { Clodo } from '@tamyla/clodo-framework';
-
-const data = await Clodo.getContent({
-  service: 'content-service',
-  path: '/blog'
-});
----
-
-{data.map(item => (
-  <article>{item.title}</article>
-))}</code></pre>
-
-                            <h4>SvelteKit Integration</h4>
-                            <pre><code>// Call Clodo services from SvelteKit endpoints
-export async function POST({ request }) {
-  const data = await request.json();
-  
-  const response = await fetch('https://your-api.com/api/items', {
-    method: 'POST',
-    body: JSON.stringify(data)
-  });
-  
-  return response;
-}</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Community & Support</h3>
-
-                            <h4>Getting Help</h4>
-                            <ul>
-                                <li><strong>📖 Documentation:</strong> This guide + generated service READMEs + API docs</li>
-                                <li><strong>🐛 GitHub Issues:</strong> Report bugs and request features</li>
-                                <li><strong>💬 GitHub Discussions:</strong> Ask questions and share ideas</li>
-                                <li><strong>📧 Email Support:</strong> Enterprise support inquiries</li>
-                                <li><strong>🔗 Community Forums:</strong> Connect with other developers</li>
-                            </ul>
-
-                            <h4>Contributing</h4>
-                            <ul>
-                                <li><strong>Code:</strong> Submit PRs for bug fixes and features</li>
-                                <li><strong>Documentation:</strong> Improve guides and examples</li>
-                                <li><strong>Templates:</strong> Share custom service templates</li>
-                                <li><strong>Testing:</strong> Add test cases and integration tests</li>
-                                <li><strong>Translations:</strong> Help translate documentation</li>
-                            </ul>
-
-                            <h4>Code of Conduct</h4>
-                            <p>We maintain a welcoming, inclusive community. All contributors are expected to follow our Code of Conduct. Be respectful, constructive, and supportive in all interactions.</p>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>API Reference</h3>
-
-                            <h4>Public Exports</h4>
-                            <ul>
-                                <li><strong>@tamyla/clodo-framework</strong> - Simple API (recommended for most use cases)</li>
-                                <li><strong>@tamyla/clodo-framework/service-management</strong> - Service creation and management</li>
-                                <li><strong>@tamyla/clodo-framework/orchestration</strong> - Multi-domain management</li>
-                                <li><strong>@tamyla/clodo-framework/deployment</strong> - Deployment utilities</li>
-                                <li><strong>@tamyla/clodo-framework/security</strong> - Security components</li>
-                                <li><strong>@tamyla/clodo-framework/config</strong> - Configuration management</li>
-                            </ul>
-
-                            <h4>Simple API Methods</h4>
-                            <pre><code>import { Clodo } from '@tamyla/clodo-framework';
-
-// Create a new service
-await Clodo.createService({
-  name: 'my-service',
-  type: 'data-service',
-  domain: 'api.example.com'
-});
-
-// Deploy a service
-await Clodo.deploy({
-  servicePath: './my-service',
-  environment: 'production'
-});
-
-// Validate service configuration
-await Clodo.validate({
-  servicePath: './my-service'
-});
-
-// Get framework information
-const info = Clodo.getInfo();</code></pre>
-
-                            <h4>Advanced API</h4>
-                            <pre><code>import { ServiceOrchestrator } from '@tamyla/clodo-framework/service-management';
-import { MultiDomainOrchestrator } from '@tamyla/clodo-framework/orchestration';
-
-// Advanced orchestration for complex architectures
-const orchestrator = new MultiDomainOrchestrator();
-await orchestrator.deployMultiple([
-  { path: './api', domain: 'api.example.com' },
-  { path: './auth', domain: 'auth.example.com' }
-]);</code></pre>
-                        </div>
-
-                        <div class="building-block">
-                            <h3>Best Practices</h3>
-
-                            <h4>Multi-Service Consistency</h4>
-                            <ul>
-                                <li>Use environment-specific config files (dev.toml, staging.toml, prod.toml) rather than branching generated code</li>
-                                <li>Define service templates for your domain to enforce naming and structure across teams</li>
-                                <li>Run <code>npx clodo-service validate</code> in pre-commit hooks to catch issues before CI/CD</li>
-                            </ul>
-
-                            <h4>Production Deployment Strategy</h4>
-                            <ul>
-                                <li>Deploy to staging first, run integration tests against live Cloudflare infrastructure (not mocks)</li>
-                                <li>Use <code>npx clodo-service deploy --strategy gradual</code> for canary deployments to catch edge cases</li>
-                                <li>Set up alerts on cold start times and D1 query latency to catch performance regressions early</li>
-                            </ul>
-
-                            <h4>Development Workflow</h4>
-                            <ul>
-                                <li>Keep generated framework code in git history but mark it clearly (use git diff to track customizations)</li>
-                                <li>Build custom business logic as separate modules imported by handlers, not inline modifications</li>
-                                <li>Use <code>npx clodo-service diagnose</code> when deployments fail—it reports actual vs expected configurations</li>
-                            </ul>
-
-                            <h4>Security Essentials</h4>
-                            <ul>
-                                <li>Store secrets in Cloudflare Secrets Manager, accessed via <code>context.env</code> (never .env files in production)</li>
-                                <li>Enable request signing for cross-service calls to prevent unauthorized internal requests</li>
-                                <li>Audit D1 query logs quarterly for access patterns and remove overly permissive role bindings</li>
-                            </ul>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Social Sharing Section -->
-                <div class="share-section">
-                    <h3>Share This Guide</h3>
-                    <p>Help developers master Cloudflare Workers with this comprehensive guide.</p>
-                    <div class="share-buttons">
-                        <button class="share-btn twitter-share" onclick="shareOnTwitter()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
-                            </svg>
-                            Twitter
-                        </button>
-                        <button class="share-btn linkedin-share" onclick="shareOnLinkedIn()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-                            </svg>
-                            LinkedIn
-                        </button>
-                        <button class="share-btn copy-link" onclick="copyLink()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
-                            </svg>
-                            Copy Link
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </article>
     </main>
+
     <!--#include file="../templates/footer.html" -->
 
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/announcements-manager.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-<!-- Interactive features for enhanced user experience -->
-    <script src="js/pages/cloudflare-workers-development-guide.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Download Form Handler -->
-    <script nonce="N0Nc3Cl0d0">
-    document.getElementById('downloadForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const formData = new FormData(e.target);
-        const button = e.target.querySelector('button[type="submit"]');
-        const originalText = button.textContent;
-        
-        try {
-            button.textContent = '⏳ Sending...';
-            button.disabled = true;
-            
-            // Convert FormData to JSON object for proper parsing
-            const jsonData = Object.fromEntries(formData.entries());
-            
-            const response = await fetch('/download-validator-scripts', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(jsonData)
-            });
-            
-            if (response.ok) {
-                button.textContent = '✅ Check your email!';
-                setTimeout(() => {
-                    window.location.href = '/download/thanks';
-                }, 1500);
-            } else {
-                const data = await response.json();
-                alert('Error: ' + (data.error || 'Please try again'));
-                button.textContent = originalText;
-                button.disabled = false;
-            }
-        } catch (err) {
-            console.error('Form submission error:', err);
-            button.textContent = originalText;
-            button.disabled = false;
-            // Fallback to form POST
-            e.target.submit();
-        }
-    });
-    </script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-

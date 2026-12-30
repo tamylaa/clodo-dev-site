@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>How to Migrate Many D1 Databases at Once | Clodo Docs</title>
+    <meta name="description" content="Apply one schema change to every Cloudflare D1 database in a fleet: list them in a file, preview with a dry run, back up each one, then migrate from CI.">
+    <link rel="canonical" href="https://www.clodo.dev/docs/d1-fleet-migrations">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../../templates/nav-main.html" -->
+    </header>
+
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>How to migrate many D1 databases at once</h1>
+            </div>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#before">Before you start</a></li><li><a href="#list">1. List the databases</a></li><li><a href="#write">2. Write the migration</a></li><li><a href="#preview">3. Preview</a></li><li><a href="#run">4. Run it</a></li><li><a href="#failures">5. Handle failures</a></li><li><a href="#ci">Run it from CI</a></li><li><a href="#restore">Restore a database</a></li><li><a href="#limits">Limits</a></li><li><a href="#questions">Questions</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <div class="ck-answer"><p><strong>Short answer:</strong> list your databases in a JSON file, put your SQL in <code>migrations/</code>, and run <code>npx clodo-service db migrate --config fleet.json --env production</code>. Each database is exported to a SQL file first, then migrated. Add <code>--dry-run</code> to see the plan.</p></div>
+                <p>Use this when you have one D1 database per customer, region or brand and need the same schema change in all of them. For a single database, <code>npx wrangler d1 migrations apply</code> is all you need.</p>
+
+                <section id="before">
+                    <h2>Before you start</h2>
+                    <ul class="ck-list">
+                        <li>Install the tools: <code>npm install --save-dev @tamyla/clodo-framework wrangler</code></li>
+                        <li>Create an API token with D1 edit permission.</li>
+                        <li>Test the migration on a copy of real data. A dry run shows the plan; it does not run your SQL.</li>
+                    </ul>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...</code></pre></figure>
+                </section>
+
+                <section id="list">
+                    <h2>1. List the databases</h2>
+                    <p>Each entry has a tenant name and one database per environment. The database name is the one you see in <code>npx wrangler d1 list</code>.</p>
+                    <figure class="ck-code"><figcaption>fleet.json</figcaption><pre tabindex="0"><code>{
+  "domains": [
+    { "name": "acme",    "databases": { "production": { "name": "acme-prod-db" } } },
+    { "name": "globex",  "databases": { "production": { "name": "globex-prod-db" } } },
+    { "name": "initech", "databases": { "production": { "name": "initech-prod-db" } } }
+  ]
+}</code></pre></figure>
+                    <p>If your tenants live in a database, generate this file from it just before each run, so a new customer is never missed. Names may contain letters, digits, hyphens and underscores.</p>
+                </section>
+
+                <section id="write">
+                    <h2>2. Write the migration</h2>
+                    <p>Clodo uses Wrangler's own layout: numbered SQL files in <code>migrations/</code>. Wrangler records which files each database has already had, so running the command again is safe.</p>
+                    <figure class="ck-code"><figcaption>migrations/0001_add_plan.sql</figcaption><pre tabindex="0"><code><span class="c">-- Adding a nullable column is safe while old code is still running</span>
+ALTER TABLE users ADD COLUMN plan TEXT;</code></pre></figure>
+                    <p>Never edit a file that has already run somewhere. Wrangler tracks migrations by file name and will not notice the change. Add a new file.</p>
+                </section>
+
+                <section id="preview">
+                    <h2>3. Preview</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service db migrate --config fleet.json --env production --dry-run</code></pre></figure>
+                    <p>The output lists every database that would be backed up and migrated. It contacts no database and writes no file. Check that the count at the end matches the number of tenants you expect.</p>
+                </section>
+
+                <section id="run">
+                    <h2>4. Run it</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service db migrate --config fleet.json --env production</code></pre></figure>
+                    <p>For production, every database is exported to <code>backups/database/production/&lt;backup-id&gt;/</code> first. These files hold customer data, so keep them out of git and delete them when you no longer need them.</p>
+                </section>
+
+                <section id="failures">
+                    <h2>5. Handle failures</h2>
+                    <p>By default the run stops at the first database that fails. For a large fleet you usually want to finish the rest and deal with the failures after:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service db migrate --config fleet.json --env production \
+  --continue-on-error --json</code></pre></figure>
+                    <p>The command still exits with an error code if any database failed. Fix the cause and run it again. Databases that are already up to date are skipped by Wrangler.</p>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Flags for clodo-service db migrate."><table><caption>Flags for <code>clodo-service db migrate</code>.</caption><thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead><tbody>
+<tr><th scope="row"><code>--config &lt;path&gt;</code></th><td>The JSON file that lists your databases</td></tr>
+<tr><th scope="row"><code>--env &lt;names&gt;</code></th><td>Environments, separated by commas. The default is all three: development, staging and production</td></tr>
+<tr><th scope="row"><code>--dry-run</code></th><td>Show the plan and change nothing</td></tr>
+<tr><th scope="row"><code>--continue-on-error</code></th><td>Go on to the next database after a failure</td></tr>
+<tr><th scope="row"><code>--skip-backup</code></th><td>Do not export databases first</td></tr>
+<tr><th scope="row"><code>--project-root &lt;path&gt;</code></th><td>The folder that holds <code>migrations/</code>. The default is the current folder</td></tr>
+<tr><th scope="row"><code>--json</code></th><td>Print the result, including the status of each database, as JSON</td></tr>
+</tbody></table></div>
+                </section>
+
+                <section id="ci">
+                    <h2>Run it from CI</h2>
+                    <p>This GitHub Actions job previews the plan, then migrates. The <code>concurrency</code> line matters: two runs at once are not safe.</p>
+                    <figure class="ck-code"><figcaption>.github/workflows/migrate.yml</figcaption><pre tabindex="0"><code>name: Migrate tenant databases
+on: workflow_dispatch
+concurrency: d1-fleet-production
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx clodo-service db migrate --config fleet.json --env production --dry-run
+      - run: npx clodo-service db migrate --config fleet.json --env production --continue-on-error</code></pre></figure>
+                    <p>The backups are written on the runner, which is deleted when the job ends. If you need to keep them, add a step that copies <code>backups/</code> to private storage. CI artifacts are often readable by everyone on the repository, so they are a poor place for customer data.</p>
+                </section>
+
+                <section id="restore">
+                    <h2>Restore a database</h2>
+                    <p>The quickest way back is D1 Time Travel. It can return a database to any minute in the last 30 days on the paid plan, or 7 days on the free plan, and needs no file:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler d1 time-travel info acme-prod-db
+npx wrangler d1 time-travel restore acme-prod-db --timestamp=2026-12-30T09:00:00Z</code></pre></figure>
+                    <p>Use the exported SQL file when you want to look at the old data, load it into a new database, or keep a copy outside Cloudflare.</p>
+                </section>
+
+                <section id="limits">
+                    <h2>Limits</h2>
+                    <ul class="ck-list">
+                        <li>Databases are migrated one after another, not in parallel.</li>
+                        <li>It needs Node.js and a shell, because it runs Wrangler. It cannot run inside a Worker.</li>
+                        <li>It has no lock of its own. Make sure only one run is active.</li>
+                        <li>An export blocks other queries on that database while it runs, so choose a quiet time for large ones.</li>
+                    </ul>
+                    <p>If your app creates databases at signup, let each one migrate itself from the Worker with <a href="https://www.npmjs.com/package/@rivi-software/d1-migrations" rel="noopener">@rivi-software/d1-migrations</a>. The two work together, because both use Wrangler's migration table.</p>
+                </section>
+
+                <section id="questions">
+                    <h2>Questions</h2>
+                    <details class="ck-faq"><summary>How many D1 databases can one account have?</summary><p>On the Workers Paid plan, up to 1,000,000, with the first 100,000 included and $0.10 a month for each one above that. The free plan allows 10.</p></details>
+<details class="ck-faq"><summary>Why not keep all tenants in one database?</summary><p>One database is simpler, and it is the right start for many apps. D1 databases stop at 10 GB and run one query at a time, so a single shared database limits both size and speed. Separate databases also make it easier to export or delete one customer.</p></details>
+<details class="ck-faq"><summary>Does it work with databases that Wrangler already migrates?</summary><p>Yes. Clodo runs Wrangler, and Wrangler keeps its history in a table inside each database. A migration that has already run is not run again.</p></details>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!--#include file="../../templates/footer.html" -->
+
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
+</body>
+</html>

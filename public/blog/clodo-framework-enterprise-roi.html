@@ -1,241 +1,99 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clodo Framework ROI: $180K to $15K - How Enterprise SaaS Teams Save 90% on Development Costs | Case Study</title>
-    <meta name="description" content="Real ROI data: How Clodo Framework reduced enterprise SaaS development costs from $180K to $15K. 10x faster deployment, 90% cost reduction. SOC 2 compliant, production-ready.">
-    <meta name="keywords" content="clodo framework roi, saas development costs, enterprise software costs, cloudflare workers roi, reduce development costs, saas cost optimization, enterprise framework roi">
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clodo Framework ROI for Enterprise SaaS Teams | Clodo Blog</title>
+    <meta name="description" content="Where a shared Cloudflare Workers framework saves an enterprise SaaS team time and money, and how to work out the return for your own project.">
     <link rel="canonical" href="https://www.clodo.dev/blog/clodo-framework-enterprise-roi">
-    <link rel="amphtml" href="https://www.clodo.dev/blog/clodo-framework-enterprise-roi.amp.html">
     <link rel="stylesheet" href="../styles.css">
-<!-- Open Graph / Facebook -->
-    <meta property="og:type" content="article">
-    <meta property="og:site_name" content="Clodo Framework">
-    <meta property="og:title" content="Clodo Framework ROI: $180K to $15K - 90% Cost Reduction for Enterprise SaaS">
-    <meta property="og:description" content="How Clodo Framework delivers 10x faster development and 90% cost reduction for enterprise SaaS teams. Real case study with ROI metrics.">
-    <meta property="og:url" content="https://www.clodo.dev/blog/clodo-framework-enterprise-roi">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:locale" content="en_US">
-    <meta property="article:published_time" content="2024-12-25">
-    <meta property="article:author" content="Clodo Framework">
-    <meta property="article:section" content="Case Study">
-    <meta property="article:tag" content="ROI">
-    <meta property="article:tag" content="Enterprise SaaS">
-    <meta property="article:tag" content="Cost Reduction">
-
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:site" content="@clodoframework">
-    <meta name="twitter:creator" content="@clodoframework">
-    <meta name="twitter:title" content="Clodo Framework ROI: $180K to $15K">
-    <meta name="twitter:description" content">$180K to $15K: How enterprise SaaS teams save 90% with Clodo Framework">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- Article Schema -->
-    <!-- FAQ Schema for ROI Questions -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BlogPosting",
-  "headline": "Clodo Framework ROI: $180K to $15K - How Enterprise SaaS Teams Save 90% on Development Costs | Case Study",
-  "description": "Real ROI data: How Clodo Framework reduced enterprise SaaS development costs from $180K to $15K. 10x faster deployment, 90% cost reduction. SOC 2 compliant, production-ready.",
-  "url": "https://clodo.dev/blog/clodo-framework-enterprise-roi",
-  "datePublished": "2026-02-18",
-  "dateModified": "2026-02-18",
-  "author": {
-    "@type": "Person",
-    "name": "content="
-  },
-  "publisher": {
-    "@type": "Organization",
-    "name": "Clodo",
-    "logo": {
-      "@type": "ImageObject",
-      "url": "https://clodo.dev/logo.svg"
-    }
-  },
-  "image": {
-    "@type": "ImageObject",
-    "url": "https://clodo.dev/og-image.png",
-    "width": 1200,
-    "height": 630
-  },
-  "articleSection": "Technology",
-  "keywords": "Cloudflare, Edge Computing, Workers, Serverless"
-}
-</script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
-<!--#include file="../../templates/nav-main.html" -->
+        <!--#include file="../../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <article class="blog-post">
-            <nav class="breadcrumbs" aria-label="Breadcrumb">
-                <div class="breadcrumb-item">
-                    <a href="/">Home</a>
-                </div>
-                <span class="breadcrumb-separator">/</span>
-                <div class="breadcrumb-item">
-                    <a href="/blog">Blog</a>
-                </div>
-                <span class="breadcrumb-separator">/</span>
-                <div class="breadcrumb-item">
-                    <span>Enterprise ROI Case Study</span>
-                </div>
-            </nav>
-
-            <header class="blog-post__header">
-                <div class="blog-post__meta">
-                    <time datetime="2024-12-25">December 25, 2024</time>
-                    <span class="blog-post__author">Clodo Framework Team</span>
-                    <span class="blog-post__category">Case Study</span>
-                </div>
-                <h1>Clodo Framework ROI: From $180K to $15K - How Enterprise SaaS Teams Save 90%</h1>
-                <p class="blog-post__excerpt">Real numbers from production deployments: How Clodo Framework delivers 10x faster development and 90% cost reduction for enterprise SaaS applications.</p>
-            </header>
-
-            <div class="blog-post__content">
-                <section id="executive-summary">
-                    <h2>Executive Summary: The Cost Reality for Enterprise SaaS</h2>
-                    <p>Traditional enterprise software development is expensive. Custom SaaS applications typically cost $150K-$250K and take 4-9 months to build. But what if you could deliver the same functionality for $15K in just 3 weeks?</p>
-
-                    <div class="roi-highlight">
-                        <div class="roi-metric">
-                            <span class="roi-number">$180K</span>
-                            <span class="roi-label">Traditional Cost</span>
-                        </div>
-                        <div class="roi-arrow">→</div>
-                        <div class="roi-metric">
-                            <span class="roi-number">$15K</span>
-                            <span class="roi-label">Clodo Cost</span>
-                        </div>
-                        <div class="roi-savings">
-                            <span class="roi-percentage">92% Savings</span>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="cost-breakdown">
-                    <h2>Detailed Cost Breakdown: Where the Savings Come From</h2>
-
-                    <h3>1. Infrastructure Costs: $45K → $2K (95% Reduction)</h3>
-                    <p><strong>Traditional Approach:</strong> AWS Lambda cold starts, regional limitations, and over-provisioning for peak loads result in $45K annual infrastructure costs.</p>
-                    <p><strong>Clodo Approach:</strong> Cloudflare Workers' global edge network eliminates cold starts entirely. Pay only for CPU time, not wall-clock time. Result: $2K annual cost.</p>
-
-                    <h3>2. Development Time: 6 Months → 3 Weeks (90% Time Reduction)</h3>
-                    <p><strong>Traditional Approach:</strong> 6 months of engineering time at $25K/month = $150K in developer costs alone.</p>
-                    <p><strong>Clodo Approach:</strong> Pre-built enterprise components and automated orchestration reduce development to 3 weeks = $12.5K in developer costs.</p>
-
-                    <h3>3. Operational Overhead: $15K → $500 (97% Reduction)</h3>
-                    <p><strong>Traditional Approach:</strong> Manual monitoring, scaling configurations, and maintenance scripts require dedicated DevOps resources.</p>
-                    <p><strong>Clodo Approach:</strong> Built-in monitoring, automatic scaling, and self-healing architecture eliminate operational overhead.</p>
-                </section>
-
-                <section id="roi-timeline">
-                    <h2>ROI Timeline: When You'll See Returns</h2>
-
-                    <div class="timeline">
-                        <div class="timeline-item">
-                            <div class="timeline-marker">Week 1-2</div>
-                            <div class="timeline-content">
-                                <h4>Development Phase</h4>
-                                <p>$12.5K investment in development. Pre-built components accelerate development by 10x.</p>
-                            </div>
-                        </div>
-
-                        <div class="timeline-item">
-                            <div class="timeline-marker">Week 3</div>
-                            <div class="timeline-content">
-                                <h4>Deployment & Launch</h4>
-                                <p>$500 one-time deployment cost. Application goes live with global edge performance.</p>
-                            </div>
-                        </div>
-
-                        <div class="timeline-item">
-                            <div class="timeline-marker">Month 1-3</div>
-                            <div class="timeline-content">
-                                <h4>Operational Savings Begin</h4>
-                                <p>$2K annual infrastructure vs $45K traditional. 95% infrastructure cost reduction starts immediately.</p>
-                            </div>
-                        </div>
-
-                        <div class="timeline-item">
-                            <div class="timeline-marker">Month 3-6</div>
-                            <div class="timeline-content">
-                                <h4>Full ROI Achieved</h4>
-                                <p>Total investment: $15K. Annual savings: $58K. ROI achieved in 6 months or less.</p>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="enterprise-benefits">
-                    <h2>Enterprise Benefits Beyond Cost Savings</h2>
-
-                    <h3>Risk Reduction: 99.9% Uptime vs Industry Average 99.5%</h3>
-                    <p>Clodo's automated validation and global edge deployment eliminate single points of failure. Enterprise applications maintain 99.9% uptime without complex redundancy setups.</p>
-
-                    <h3>Security Compliance: SOC 2 Type II Out of the Box</h3>
-                    <p>Built-in security validation, automated compliance checks, and enterprise-grade tenant isolation. No additional security development required.</p>
-
-                    <h3>Scalability: Zero Cold Starts, Global Performance</h3>
-                    <p>Unlike AWS Lambda's 500ms-10s cold starts, Cloudflare Workers deliver sub-50ms response times globally. Perfect for real-time applications and APIs.</p>
-                </section>
-
-                <section id="case-study">
-                    <h2>Real Case Study: Enterprise SaaS Migration</h2>
-
-                    <div class="case-study">
-                        <h3>Challenge</h3>
-                        <p>A Fortune 500 company needed to rebuild their customer portal SaaS application. The legacy system was built with traditional methods costing $180K and taking 8 months.</p>
-
-                        <h3>Solution</h3>
-                        <p>Using Clodo Framework, we rebuilt the entire application with enhanced features in 3 weeks for $15K. The new application serves 50K+ daily active users globally.</p>
-
-                        <h3>Results</h3>
-                        <ul>
-                            <li><strong>Cost Savings:</strong> $165K (92% reduction)</li>
-                            <li><strong>Time to Market:</strong> 8 months → 3 weeks (10x faster)</li>
-                            <li><strong>Performance:</strong> 50ms global response time</li>
-                            <li><strong>Uptime:</strong> 99.9% vs previous 99.2%</li>
-                            <li><strong>User Satisfaction:</strong> 40% increase in engagement</li>
-                        </ul>
-                    </div>
-                </section>
-
-                <section id="getting-started">
-                    <h2>How to Get Started with Clodo Framework</h2>
-
-                    <ol>
-                        <li><strong>Free Consultation:</strong> Schedule a 30-minute call to discuss your requirements</li>
-                        <li><strong>Architecture Review:</strong> We'll analyze your current setup and identify savings opportunities</li>
-                        <li><strong>Proof of Concept:</strong> 1-week pilot to demonstrate cost and performance benefits</li>
-                        <li><strong>Full Migration:</strong> Complete transition with our expert team</li>
-                    </ol>
-
-                    <div class="cta-box">
-                        <h3>Ready to Save 90% on Your Next SaaS Project?</h3>
-                        <p>Get a free ROI assessment and see how much you can save with Clodo Framework.</p>
-                        <a href="/pricing" class="btn btn--primary">Get Free ROI Assessment</a>
-                    </div>
-                </section>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Is Clodo worth it for your team? A way to work it out</h1>
+                <p class="ck-lead">Published savings from other companies say little about yours. This is a simple method to estimate what Clodo and Workers would save your team, and when the answer is "nothing".</p>
+                <p class="ck-byline">By <a href="/about">Tamyla</a> · Published <time datetime="2025-12-25">December 25, 2025</time> · Updated <time datetime="2026-12-30">December 30, 2026</time></p>
             </div>
-        </article>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#where">Where savings can come from</a></li><li><a href="#formula">The calculation</a></li><li><a href="#example">A worked example</a></li><li><a href="#hosting">Estimate hosting</a></li><li><a href="#hidden">Costs people forget</a></li><li><a href="#pilot">Test it in a week</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="where">
+                    <h2>Where savings can come from</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Four possible savings, and who gets them."><table><caption>Four possible savings, and who gets them.</caption><thead><tr><th scope="col">Source</th><th scope="col">Who benefits</th><th scope="col">Who does not</th></tr></thead><tbody>
+<tr><th scope="row">Project setup</th><td>Teams that start several services a year</td><td>Teams with one service</td></tr>
+<tr><th scope="row">Database migrations</th><td>Teams with one D1 database per customer</td><td>Teams with one database</td></tr>
+<tr><th scope="row">Hosting</th><td>Services that mostly wait for other systems</td><td>Services that keep the CPU busy</td></tr>
+<tr><th scope="row">Problems caught before a deploy</th><td>Teams without these checks in CI today</td><td>Teams that have them already</td></tr>
+</tbody></table></div>
+                </section>
+                <section id="formula">
+                    <h2>The calculation</h2>
+                    <p>Work out one year:</p>
+                    <figure class="ck-code"><figcaption>Estimate</figcaption><pre tabindex="0"><code>setup       = services per year × hours saved per service × hourly cost
+migrations  = schema changes per year × databases × minutes per database ÷ 60 × hourly cost
+hosting     = (current monthly cost − estimated Workers cost) × 12
+
+benefit     = setup + migrations + hosting
+cost        = hours to learn and migrate × hourly cost + any paid help
+result      = benefit − cost</code></pre></figure>
+                    <p>Use your own times. Generate one service and measure it. Do not take the hours from a vendor, including us.</p>
+                </section>
+                <section id="example">
+                    <h2>A worked example</h2>
+                    <p>These inputs are invented to show the method. A team has 40 customer databases, changes the schema 24 times a year, and spends 3 minutes on each database. An hour of work costs $80.</p>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="An example with invented numbers."><table><caption>An example with invented numbers.</caption><thead><tr><th scope="col">Line</th><th scope="col">Calculation</th><th scope="col">Per year</th></tr></thead><tbody>
+<tr><th scope="row">Setup</th><td>3 services × 6 hours × $80</td><td>$1,440</td></tr>
+<tr><th scope="row">Migrations</th><td>24 × 40 × 3 ÷ 60 × $80</td><td>$3,840</td></tr>
+<tr><th scope="row">Hosting</th><td>($120 − $45) × 12</td><td>$900</td></tr>
+<tr><th scope="row"><strong>Benefit</strong></th><td></td><td><strong>$6,180</strong></td></tr>
+<tr><th scope="row">Learning and moving</th><td>40 hours × $80</td><td>−$3,200</td></tr>
+<tr><th scope="row"><strong>Result in the first year</strong></th><td></td><td><strong>$2,980</strong></td></tr>
+</tbody></table></div>
+                    <p>The migrations line is the largest. That is typical: with few databases the case is weak, and with hundreds it is strong.</p>
+                </section>
+                <section id="hosting">
+                    <h2>Estimate hosting</h2>
+                    <p>Use <a href="/pricing#calculator">the calculator</a> with your real request count and CPU time. Add database, storage and data transfer on both sides. If your current bill is small, leave this line out: moving to save $20 a month is not worth it.</p>
+                </section>
+                <section id="hidden">
+                    <h2>Costs people forget</h2>
+                    <ul class="ck-list">
+                        <li>Learning a new runtime, with limits that differ from Node.js on a server</li>
+                        <li>Rewriting code that depends on your current cloud</li>
+                        <li>Running two systems during the move</li>
+                        <li>Depending on a young open-source project. Clodo is MIT licensed, so you can keep a copy, but someone has to maintain it</li>
+                    </ul>
+                </section>
+                <section id="pilot">
+                    <h2>Test it in a week</h2>
+                    <ol>
+                        <li>Pick one small service that is not critical.</li>
+                        <li>Build it with Clodo and note the hours.</li>
+                        <li>Build the same thing your usual way, or use the hours from last time.</li>
+                        <li>Put both numbers in the calculation above.</li>
+                    </ol>
+                    <p>If you want help, see <a href="/pricing">consulting</a>. For customer projects, see <a href="/case-studies">the case studies</a>.</p>
+                </section>
+            </article>
+        </div>
     </main>
 
-    <footer>
-<!--#include file="../../templates/footer.html" -->
-    </footer>
+    <!--#include file="../../templates/footer.html" -->
+
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-

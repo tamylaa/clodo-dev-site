@@ -1,155 +1,160 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clodo Examples - Cloudflare Workers Code Samples & Demos</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers Code Examples and Templates | Clodo</title>
+    <meta name="description" content="Eight starter templates and short, working examples for Cloudflare Workers: REST API, cron, queues, edge proxy, AI, static site, middleware and KV caching.">
     <link rel="canonical" href="https://www.clodo.dev/examples">
-    <meta name="description" content="Real-world examples of SaaS applications built with Clodo Framework. See how startups and enterprises transform their development workflow.">
-    <!-- Open Graph -->
-    <meta property="og:title" content="Clodo Examples - Cloudflare Workers Code Samples & Demos">
-    <meta property="og:description" content="Real-world examples of SaaS applications built with Clodo Framework. See how startups and enterprises transform their development workflow.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:url" content="https://www.clodo.dev/examples">
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Clodo Examples - Cloudflare Workers Code Samples & Demos">
-    <meta name="twitter:description" content="Real-world examples of SaaS applications built with Clodo Framework. See how startups and enterprises transform their development workflow.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- BreadcrumbList Schema -->
-    <!-- Examples Collection Schema -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Examples",
-      "item": "https://clodo.dev/examples"
-    }
-  ]
-}
-</script>
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main id="main-content">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <ol itemscope itemtype="https://schema.org/BreadcrumbList">
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <a href="/" itemprop="item"><span itemprop="name">Home</span></a>
-                    <meta itemprop="position" content="1">
-                </li>
-                <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                    <span itemprop="name">Examples</span>
-                    <meta itemprop="position" content="2">
-                </li>
-            </ol>
-        </nav>
-
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1>From Concept to Production in Weeks</h1>
-                    <p>See how real businesses transformed their development workflow with Clodo Framework. What once took months and six-figure budgets now ships in weeks.</p>
-                </div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Examples and templates</h1>
+                <p class="ck-lead">Copy a template to start a project, or take one of the short examples below. Each example is a complete Worker or a complete command.</p>
             </div>
-        </section>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#templates">Templates</a></li><li><a href="#code-examples">REST API</a></li><li><a href="#auth">Bearer auth</a></li><li><a href="#cache">Cache in KV</a></li><li><a href="#rate-limit">Rate limit</a></li><li><a href="#ci">Checks in CI</a></li><li><a href="#projects">Projects</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <section id="templates">
+                    <h2>Templates</h2>
+                    <p>The templates are in the <code>templates/</code> folder of the framework repository. This copies the smallest one and runs it on your machine:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx degit tamylaa/clodo-framework/templates/minimal my-worker
+cd my-worker
+npm install</code></pre></figure>
+                    <p>Add a Wrangler config, because the copied folder does not include one:</p>
+                    <figure class="ck-code"><figcaption>wrangler.jsonc</figcaption><pre tabindex="0"><code>{
+  "name": "my-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01"
+}</code></pre></figure>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler dev
+curl http://localhost:8787/health</code></pre></figure>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Replace {{SERVICE_NAME}} in the copied files with your own name, and add the bindings that a template uses, such as KV or a queue, to its Wrangler config."><table><caption>Replace <code>{{SERVICE_NAME}}</code> in the copied files with your own name, and add the bindings that a template uses, such as KV or a queue, to its Wrangler config.</caption><thead><tr><th scope="col">Template</th><th scope="col">What it shows</th></tr></thead><tbody>
+<tr><th scope="row"><code>minimal</code></th><td>One fetch handler with CORS and a health check</td></tr>
+<tr><th scope="row"><code>rest-api</code></th><td>Create, read, update and delete routes, backed by KV</td></tr>
+<tr><th scope="row"><code>cron-worker</code></th><td>Scheduled jobs that remember their last run</td></tr>
+<tr><th scope="row"><code>queue-processor</code></th><td>A queue producer and consumer with retries and a dead letter queue</td></tr>
+<tr><th scope="row"><code>edge-proxy</code></th><td>A proxy in front of another service</td></tr>
+<tr><th scope="row"><code>ai-worker</code></th><td>Calls to Workers AI models</td></tr>
+<tr><th scope="row"><code>static-site</code></th><td>Static files served by a Worker</td></tr>
+<tr><th scope="row"><code>generic</code></th><td>The layout that <code>clodo-service create</code> starts from</td></tr>
+</tbody></table></div>
+                    <p>To answer questions and get a finished project instead, run <code>npx -p @tamyla/clodo-framework clodo-service create</code>. See <a href="/docs#create">creating a service</a>.</p>
+                </section>
 
-        <section id="code-examples">
-            <div class="container">
-                <h2>⚡ Production-Ready Applications in Minutes</h2>
+                <section id="code-examples">
+                    <h2>REST API with CORS and error handling</h2>
+                    <p>Unknown paths get a JSON 404. An exception in a handler becomes a JSON 500 without a stack trace.</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import {
+  createEnhancedRouter, composeMiddleware,
+  createCorsMiddleware, createErrorHandler
+} from '@tamyla/clodo-framework/runtime';
 
-                <div class="code-examples-grid">
-                    <div class="code-example">
-                        <h3>🗄️ Data Service</h3>
-                        <p>Create a complete database service with CRUD operations</p>
-                        <pre><code>npx create-clodo-service user-service --type data-service</code></pre>
-                        <p><em>Generates: D1 database integration, schema management, API endpoints, validation</em></p>
-                    </div>
+const router = createEnhancedRouter(null, { autoRegisterGenericRoutes: false });
 
-                    <div class="code-example">
-                        <h3>🔐 Authentication Service</h3>
-                        <p>Full user authentication with JWT tokens and session management</p>
-                        <pre><code>npx create-clodo-service auth --type auth-service</code></pre>
-                        <p><em>Generates: Login/logout endpoints, JWT validation, user management, security middleware</em></p>
-                    </div>
+router.get('/health', (c) =&gt; c.json({ status: 'ok' }));
+router.get('/notes/:id', (c) =&gt; c.json({ id: c.req.param('id') }));
+router.post('/notes', async (c) =&gt; c.json(await c.req.json(), 201));
 
-                    <div class="code-example">
-                        <h3>🌍 API Gateway</h3>
-                        <p>Intelligent routing and API orchestration layer</p>
-                        <pre><code>npx create-clodo-service api-gateway --type api-gateway</code></pre>
-                        <p><em>Generates: Request routing, rate limiting, cross-service communication, API documentation</em></p>
-                    </div>
+const middleware = composeMiddleware(
+  createCorsMiddleware({ origins: ['https://app.example.com'] }),
+  createErrorHandler()
+);
 
-                    <div class="code-example">
-                        <h3>📝 Content Management</h3>
-                        <p>CMS functionality with dynamic content delivery</p>
-                        <pre><code>npx create-clodo-service blog --type content-service</code></pre>
-                        <p><em>Generates: Content CRUD, rich text editing, publishing workflow, SEO optimization</em></p>
-                    </div>
+export default {
+  fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    return middleware.execute(request, () =&gt;
+      router.handleRequest(request.method, pathname, request, env, ctx));
+  }
+};</code></pre></figure>
+                </section>
 
-                    <div class="code-example">
-                        <h3>⚙ï¸ Custom Service</h3>
-                        <p>Start with a flexible template for specialized requirements</p>
-                        <pre><code>npx create-clodo-service my-custom-service --type generic</code></pre>
-                        <p><em>Generates: Basic service structure, configuration management, deployment scripts, testing setup</em></p>
-                    </div>
-                </div>
+                <section id="auth">
+                    <h2>Require a bearer token</h2>
+                    <p>A request without a token gets 401. A wrong token gets 403. Store the token with <code>npx wrangler secret put API_TOKEN</code>.</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import { composeMiddleware, createBearerAuth } from '@tamyla/clodo-framework/runtime';
+
+export default {
+  fetch(request, env) {
+    const protect = composeMiddleware(createBearerAuth({ token: env.API_TOKEN }));
+    return protect.execute(request, async () =&gt; Response.json({ secret: 42 }));
+  }
+};</code></pre></figure>
+                </section>
+
+                <section id="cache">
+                    <h2>Cache a slow result in KV</h2>
+                    <p>The function runs only when the key is missing. The result is kept for five minutes.</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import { KVCache } from '@tamyla/clodo-framework/runtime';
+
+export default {
+  async fetch(request, env) {
+    const cache = new KVCache(env.CACHE);
+    const report = await cache.getOrSet('report:today', async () =&gt; {
+      const { results } = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all();
+      return results;
+    }, { ttl: 300 });
+    return Response.json(report);
+  }
+};</code></pre></figure>
+                </section>
+
+                <section id="rate-limit">
+                    <h2>Limit requests per visitor</h2>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import { composeMiddleware, createRateLimitGuard } from '@tamyla/clodo-framework/runtime';
+
+const limit = composeMiddleware(createRateLimitGuard({ maxRequests: 100, windowMs: 60_000 }));
+
+export default {
+  fetch(request) {
+    return limit.execute(request, async () =&gt; new Response('ok'));
+  }
+};</code></pre></figure>
+                    <p>This counter lives in the memory of one isolate, so it slows down a burst but does not enforce an exact limit across all locations. For a strict limit, use Cloudflare's rate limiting rules or a Durable Object.</p>
+                </section>
+
+                <section id="ci">
+                    <h2>Check a service in GitHub Actions</h2>
+                    <figure class="ck-code"><figcaption>.github/workflows/check.yml</figcaption><pre tabindex="0"><code>name: Check
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx clodo-service validate .
+      - run: npx clodo-service secrets validate</code></pre></figure>
+                </section>
+
+                <section id="projects">
+                    <h2>Projects</h2>
+                    <p>The <a href="https://github.com/tamylaa/clodo-starter-template" rel="noopener">starter template</a> is the project behind our browser demo. It simulates a service, so use a template above for real work. Built something with Clodo? <a href="https://github.com/tamylaa/clodo-framework/issues" rel="noopener">Tell us in an issue</a> and we will link to it here.</p>
+                </section>
             </div>
-        </section>
+        </div>
+    </main>
 
-        <section id="projects">
-            <div class="container">
-                <h2>Real-World Projects</h2>
-                <p>Coming soon: Showcase of projects built with Clodo Framework.</p>
-                <ul>
-                    <li><strong>clodo.dev</strong> - This marketing site (self-reference)</li>
-                    <li>Example e-commerce site</li>
-                    <li>Example SaaS backend</li>
-                </ul>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
+    <!--#include file="../templates/footer.html" -->
 
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

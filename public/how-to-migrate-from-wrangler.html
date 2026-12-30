@@ -1,209 +1,114 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Migrate from Wrangler to Clodo — 5‘Step Automated Migration (Safe & Reversible) | Clodo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Add Clodo to an Existing Wrangler Project, Step by Step</title>
+    <meta name="description" content="Keep wrangler.toml, your Worker and your deploy command. Install Clodo as a dev dependency, run its checks, then adopt migrations and runtime modules.">
     <link rel="canonical" href="https://www.clodo.dev/how-to-migrate-from-wrangler">
-    <meta name="description" content="Migrate your Cloudflare Workers from Wrangler to Clodo in 5 safe steps — automated analyzer, reversible plan, and deployment checklist.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <meta property="og:title" content="Migrate from Wrangler to Clodo — 5-Step Automated Migration">
-    <meta property="og:description" content="Migrate your Cloudflare Workers from Wrangler to Clodo in 5 safe steps — automated analyzer and reversible plan.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/how-to-migrate-from-wrangler">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Migrate from Wrangler to Clodo — 5-Step Automated Migration">
-    <meta name="twitter:description" content="Migrate your Cloudflare Workers from Wrangler to Clodo in 5 safe steps — automated analyzer and reversible plan.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "How To Migrate From Wrangler",
-      "item": "https://clodo.dev/how-to-migrate-from-wrangler"
-    }
-  ]
-}
-</script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Add Clodo to an existing Wrangler project</h1>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>How to Migrate from Wrangler to Clodo</span>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#keep">What stays the same</a></li><li><a href="#install">1. Install</a></li><li><a href="#check">2. Run the checks</a></li><li><a href="#secrets">3. Scan for secrets</a></li><li><a href="#migrations">4. Hand over migrations</a></li><li><a href="#runtime">5. Use runtime modules</a></li><li><a href="#undo">How to undo it</a></li><li><a href="#questions">Questions</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <div class="ck-answer"><p><strong>Short answer:</strong> there is nothing to convert. Clodo runs on top of Wrangler and reads your existing <code>wrangler.toml</code>. Install it as a dev dependency and adopt one part at a time. You can stop after any step.</p></div>
+
+                <section id="keep">
+                    <h2>What stays the same</h2>
+                    <ul class="ck-list">
+                        <li>Your Worker code and your <code>wrangler.toml</code></li>
+                        <li>Your bindings, secrets and environments</li>
+                        <li>Your <code>migrations/</code> folder and its history</li>
+                        <li><code>wrangler dev</code>, <code>wrangler deploy</code> and <code>wrangler tail</code></li>
+                    </ul>
+                </section>
+
+                <section id="install">
+                    <h2>1. Install</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm install --save-dev @tamyla/clodo-framework
+npx clodo-service --version</code></pre></figure>
+                </section>
+
+                <section id="check">
+                    <h2>2. Run the checks</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service doctor
+npx clodo-service diagnose . --fix-suggestions</code></pre></figure>
+                    <p><code>doctor</code> expects the layout that Clodo generates, with files such as <code>src/config/domains.js</code>. In an older project it will list those as missing. That does not affect your Worker. Read the Wrangler, token and secret results, and decide later whether you want the layout.</p>
+                </section>
+
+                <section id="secrets">
+                    <h2>3. Scan for secrets</h2>
+                    <p>Scan once, review what it finds, and save the reviewed list as a baseline. From then on, CI fails only when a new one appears.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service secrets scan
+npx clodo-service secrets baseline update
+npx clodo-service secrets validate    <span class="c"># add this one to CI</span></code></pre></figure>
+                    <p>If it finds a real key, revoke the key first. Removing it from the code does not remove it from git history.</p>
+                </section>
+
+                <section id="migrations">
+                    <h2>4. Hand over migrations</h2>
+                    <p>This is the step worth taking if you have several databases. Replace your loop or your list of <code>wrangler d1 migrations apply</code> commands with one fleet file:</p>
+                    <figure class="ck-code"><figcaption>Before</figcaption><pre tabindex="0"><code>npx wrangler d1 migrations apply acme-prod-db --remote
+npx wrangler d1 migrations apply globex-prod-db --remote
+npx wrangler d1 migrations apply initech-prod-db --remote</code></pre></figure>
+                    <figure class="ck-code"><figcaption>After</figcaption><pre tabindex="0"><code>npx clodo-service db migrate --config fleet.json --env production</code></pre></figure>
+                    <p>Both use the same history table, so databases that are already up to date are left alone. See <a href="/docs/d1-fleet-migrations">how to migrate many D1 databases</a> for the file format.</p>
+                </section>
+
+                <section id="runtime">
+                    <h2>5. Use runtime modules where they help</h2>
+                    <p>You can use one helper without changing your router. For example, this adds CORS and JSON errors around a handler you already have:</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import { composeMiddleware, createCorsMiddleware, createErrorHandler } from '@tamyla/clodo-runtime';
+import { handleRequest } from './handler.js';   <span class="c">// your existing code</span>
+
+const middleware = composeMiddleware(
+  createCorsMiddleware({ origins: ['https://app.example.com'] }),
+  createErrorHandler()
+);
+
+export default {
+  fetch: (request, env, ctx) =&gt;
+    middleware.execute(request, () =&gt; handleRequest(request, env, ctx))
+};</code></pre></figure>
+                    <p>Install <code>@tamyla/clodo-runtime</code> as a normal dependency for this. It has no dependencies of its own.</p>
+                </section>
+
+                <section id="undo">
+                    <h2>How to undo it</h2>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm uninstall @tamyla/clodo-framework @tamyla/clodo-runtime</code></pre></figure>
+                    <p>Then remove the imports from step 5 and go back to your Wrangler commands. Your databases need no change, because the migration history was Wrangler's all along.</p>
+                </section>
+
+                <section id="questions">
+                    <h2>Questions</h2>
+                    <details class="ck-faq"><summary>Will my users notice anything?</summary><p>No. Steps 1 to 4 do not touch your deployed Worker. Step 5 is a normal code change that you deploy like any other.</p></details>
+<details class="ck-faq"><summary>Does it support wrangler.jsonc?</summary><p>Wrangler does, and Clodo calls Wrangler for deploys and migrations. The <code>doctor</code> check looks for <code>wrangler.toml</code> and will report it as missing if you use the JSON format.</p></details>
+<details class="ck-faq"><summary>Is there an automatic converter?</summary><p>No, and you do not need one. Clodo does not have a project format of its own to convert to.</p></details>
+                </section>
             </div>
-        </nav>
+        </div>
+    </main>
 
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1>How to Migrate from Wrangler to Clodo</h1>
-                    <p>Automated migration tools and step-by-step guide to transition from Cloudflare Wrangler CLI to Clodo Framework seamlessly.</p>
-                    <div class="quick-answers">
-                        <h2>Quick Overview</h2>
-                        <p><strong>TL;DR:</strong> Migrate from Wrangler to Clodo in ~30 minutes using our automated analyzer — safe, reversible, and tested.</p>
-                        <ul>
-                            <li><strong>Time:</strong> ~30 minutes</li>
-                            <li><strong>Tools:</strong> Clodo CLI, Node.js</li>
-                            <li><strong>Rollback:</strong> Supported</li>
-                        </ul>
-                    </div>
-                    <div class="hero-actions">
-                        <a href="/migrate" class="btn btn--primary">Start Migration</a>
-                        <a href="/docs" class="btn btn--secondary">View Migration Docs</a>
-                    </div>
-                </div>
-            </div>
-        </section>
+    <!--#include file="../templates/footer.html" -->
 
-        <section class="content-section">
-            <div class="container">
-                <div class="content-grid">
-                    <article class="main-content">
-                        <h2>Automated Migration Process</h2>
-                        <p>Clodo Framework provides automated migration tools that analyze your existing Wrangler project and generate a complete migration plan. The process is designed to be safe, reversible, and comprehensive.</p>
-
-                        <h3>Step 1: Install Clodo Framework</h3>
-                        <div class="code-example">
-                            <pre><code>npm install -g @clodo/framework</code></pre>
-                        </div>
-
-                        <h3>Step 2: Analyze Your Project</h3>
-                        <p>Navigate to your Wrangler project directory and run the analysis:</p>
-                        <div class="code-example">
-                            <pre><code>cd your-wrangler-project
-clodo migrate analyze --source wrangler</code></pre>
-                        </div>
-
-                        <h3>Step 3: Review Migration Plan</h3>
-                        <p>Clodo will generate a detailed migration plan showing:</p>
-                        <ul>
-                            <li>Configuration changes needed</li>
-                            <li>Code modifications required</li>
-                            <li>Dependencies to update</li>
-                            <li>Potential compatibility issues</li>
-                        </ul>
-
-                        <h3>Step 4: Execute Migration</h3>
-                        <div class="code-example">
-                            <pre><code>clodo migrate execute --plan migration-plan.json</code></pre>
-                        </div>
-
-                        <h3>Step 5: Test and Deploy</h3>
-                        <p>After migration, thoroughly test your application:</p>
-                        <ul>
-                            <li>Run your existing test suite</li>
-                            <li>Test all API endpoints</li>
-                            <li>Verify data integrity</li>
-                            <li>Deploy to staging environment</li>
-                        </ul>
-
-                        <h2>Key Differences: Wrangler vs Clodo</h2>
-                        <div class="comparison-table">
-                            <div class="comparison-item">
-                                <h4>Configuration</h4>
-                                <p><strong>Wrangler:</strong> wrangler.toml</p>
-                                <p><strong>Clodo:</strong> clodo.config.js (more flexible)</p>
-                            </div>
-                            <div class="comparison-item">
-                                <h4>Routing</h4>
-                                <p><strong>Wrangler:</strong> Manual route configuration</p>
-                                <p><strong>Clodo:</strong> Automatic routing with middleware</p>
-                            </div>
-                            <div class="comparison-item">
-                                <h4>Development</h4>
-                                <p><strong>Wrangler:</strong> Basic tooling</p>
-                                <p><strong>Clodo:</strong> Hot reload, debugging, testing</p>
-                            </div>
-                        </div>
-
-                        <h2>Common Migration Challenges</h2>
-                        <div class="challenges-list">
-                            <div class="challenge">
-                                <h4>Environment Variables</h4>
-                                <p>Clodo uses a different naming convention for environment variables. The migration tool automatically handles this conversion.</p>
-                            </div>
-                            <div class="challenge">
-                                <h4>Bindings</h4>
-                                <p>KV, D1, and R2 bindings are configured differently. Clodo provides helper functions to simplify binding usage.</p>
-                            </div>
-                            <div class="challenge">
-                                <h4>Middleware</h4>
-                                <p>If you're using custom middleware, it may need to be adapted to Clodo's middleware system.</p>
-                            </div>
-                        </div>
-
-                        <div class="cta-section">
-                            <h3>Ready to Migrate?</h3>
-                            <p>Get started with our automated migration tools today.</p>
-                            <a href="/migrate" class="btn btn--primary">Begin Migration</a>
-                        </div>
-                    </article>
-
-                    <aside class="sidebar">
-                        <div class="sidebar-section">
-                            <h3>Migration Resources</h3>
-                            <ul>
-                                <li><a href="/migrate">Full Migration Guide</a></li>
-                                <li><a href="/docs#migration">Migration Documentation</a></li>
-                                <li><a href="/examples">Migration Examples</a></li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Need Help?</h3>
-                            <p>Our migration support team can help with complex projects.</p>
-                            <a href="mailto:product@clodo.dev" class="btn btn--secondary">Contact Support</a>
-                        </div>
-                    </aside>
-                </div>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
-
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

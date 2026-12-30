@@ -72,24 +72,39 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 /cloud-o / 301
 
 # SEO-friendly redirects for enterprise keywords
-/enterprise-orchestration / 301
-/cost-reduction-framework / 301
-/pre-flight-validation / 301
-/multi-tenant-framework / 301
-/cloudflare-orchestration / 301
+/enterprise-orchestration /product 301
+/cost-reduction-framework /product 301
+/pre-flight-validation /docs 301
+/multi-tenant-framework /multi-tenant-saas 301
+/cloudflare-orchestration /product 301
 
 # Developer-focused redirects
-/cloudflare-workers-framework / 301
-/edge-computing-framework / 301
-/serverless-orchestration / 301
+/cloudflare-workers-framework /cloudflare-framework 301
+/edge-computing-framework /edge-computing-guide 301
+/serverless-orchestration /product 301
 
 # SEO URL updates (keyword optimization)
 /d1-errors /cloudflare-d1-errors 301
 /workers-auth /cloudflare-workers-auth 301
 /cloudflare-top-10-saas-edge-computing-workers-case-study-docs /saas-product-startups-cloudflare-case-studies 301
 
+# Older pages that repeated a guide, with less in them
+/framework-comparison /cloudflare-framework 301
+/serverless-framework-comparison /workers-vs-lambda 301
+/worker-scaffolding-tools /workers-boilerplate 301
+/wrangler-to-clodo-migration /how-to-migrate-from-wrangler 301
+/advanced-cloudflare-workers-tutorial /cloudflare-workers-guide 301
+/serverless-architecture-best-practices /development-deployment-guide 301
+/resources/case-studies /case-studies 301
+/services/consulting /pricing 301
+/amp/en/cloudflare-stream-complete-guide.amp /cloudflare-stream-complete-guide 301
+/blog/enterprise-software-guide /cloudflare-workers-enterprise-features 301
+/clodo-cloud-service /product 301
+
 # API documentation redirects
 /api-docs /docs 301
+/cli /docs/cli-commands 301
+/rss /feed.xml 301
 /api-reference /docs 301
 /developer-docs /docs 301
 
@@ -145,7 +160,7 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 /discord https://discord.gg/clodo 301
 
 # Newsletter and contact
-/contact /#newsletter 301
+/contact /about 301
 /newsletter /subscribe 301
 
 # Product pages
@@ -168,8 +183,8 @@ http://www.clodo.dev/* https://www.clodo.dev/:splat 301
 /code-examples /examples 301
 
 # Support and help
-/support /docs 301
-/help /docs 301
+/support /community/welcome 301
+/help /faq 301
 /troubleshooting /docs 301
 
 # Legal and compliance

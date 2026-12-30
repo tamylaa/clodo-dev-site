@@ -1,353 +1,89 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Workers Enterprise Features: Advanced Capabilities & Security</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers for Enterprise: Security and Compliance</title>
+    <meta name="description" content="What Cloudflare offers larger teams on Workers: access control, audit logs, isolation, certifications and support, and what remains your responsibility.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-workers-enterprise-features">
-    <meta name="description" content="Discover Cloudflare Workers enterprise features: advanced security, compliance, multi-tenant architecture, enterprise integrations, and production-ready capabilities for large-scale deployments.">
-    <meta name="keywords" content="Cloudflare Workers enterprise, enterprise features, multi-tenant, compliance, security, enterprise integrations, production deployment, Clodo Framework">
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    <meta name="language" content="English">
-    <meta name="revisit-after" content="7 days">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <meta property="og:title" content="Cloudflare Workers Enterprise Features: Advanced Capabilities & Security">
-    <meta property="og:description" content="Discover Cloudflare Workers enterprise features: advanced security, compliance, multi-tenant architecture, enterprise integrations, and production-ready capabilities for large-scale deployments.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-workers-enterprise-features">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Cloudflare Workers Enterprise Features: Advanced Capabilities & Security">
-    <meta name="twitter:description" content="Discover Cloudflare Workers enterprise features: advanced security, compliance, multi-tenant architecture, enterprise integrations, and production-ready capabilities for large-scale deployments.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare Workers Enterprise Features",
-      "item": "https://clodo.dev/cloudflare-workers-enterprise-features"
-    }
-  ]
-}
-</script>
 </head>
 <body>
-    <!--#include virtual="/includes/header.html" -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
 
-    <main class="main-content">
-        <article class="content-wrapper">
-            <header class="hero-section">
-                <div class="hero-content">
-                    <div class="hero-meta">
-                        <span class="hero-category">Enterprise Guide</span>
-                        <time class="hero-date" datetime="2025-11-01">November 1, 2025</time>
-                    </div>
-                    <h1>Cloudflare Workers Enterprise Features</h1>
-                    <p class="hero-description">
-                        Advanced security, compliance, multi-tenant architecture, and enterprise-grade capabilities
-                        for production deployments at scale. Everything you need for enterprise applications.
-                    </p>
-                    <div class="hero-actions">
-                        <a href="#security-compliance" class="btn btn--primary">Security & Compliance</a>
-                        <a href="#multi-tenant" class="btn btn--secondary">Multi-Tenant Architecture</a>
-                    </div>
-                </div>
-            </header>
-
-            <section class="content-section">
-                <div class="content-grid">
-                    <div class="content-main">
-                        <div class="intro-section">
-                            <p>
-                                Cloudflare Workers enterprise features provide the security, compliance, and scalability
-                                required for mission-critical applications. Whether you're building SaaS platforms,
-                                financial services, or healthcare applications, these enterprise capabilities ensure
-                                your applications meet the highest standards of security and reliability.
-                            </p>
-                        </div>
-
-                        <section id="security-compliance" class="feature-section">
-                            <h2>🔒 Security & Compliance</h2>
-                            <p>
-                                Enterprise-grade security features that meet the strictest compliance requirements
-                                for regulated industries and large organizations.
-                            </p>
-
-                            <div class="feature-grid">
-                                <div class="feature-card">
-                                    <h3>SOC 2 Type II Compliance</h3>
-                                    <p>
-                                        Full SOC 2 Type II compliance with automated security controls, audit trails,
-                                        and compliance reporting. Perfect for SaaS companies and financial institutions.
-                                    </p>
-                                    <ul>
-                                        <li>Automated security monitoring</li>
-                                        <li>Compliance audit trails</li>
-                                        <li>Security incident response</li>
-                                        <li>Third-party audit support</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Advanced Encryption</h3>
-                                    <p>
-                                        End-to-end encryption for data at rest and in transit, with support for
-                                        customer-managed encryption keys and FIPS 140-2 compliance.
-                                    </p>
-                                    <ul>
-                                        <li>AES-256 encryption at rest</li>
-                                        <li>TLS 1.3 for data in transit</li>
-                                        <li>Customer-managed encryption keys</li>
-                                        <li>FIPS 140-2 compliance</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Zero Trust Architecture</h3>
-                                    <p>
-                                        Built-in zero trust security model with identity verification, device
-                                        attestation, and continuous authorization checks.
-                                    </p>
-                                    <ul>
-                                        <li>Identity-based access control</li>
-                                        <li>Device trust verification</li>
-                                        <li>Continuous authorization</li>
-                                        <li>Automated policy enforcement</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="multi-tenant" class="feature-section">
-                            <h2>🏢 Multi-Tenant Architecture</h2>
-                            <p>
-                                Purpose-built multi-tenant capabilities for SaaS applications with complete tenant
-                                isolation, automated scaling, and enterprise-grade resource management.
-                            </p>
-
-                            <div class="feature-grid">
-                                <div class="feature-card">
-                                    <h3>Tenant Isolation</h3>
-                                    <p>
-                                        Complete isolation between tenants with dedicated resources, secure data
-                                        separation, and performance guarantees for each tenant.
-                                    </p>
-                                    <ul>
-                                        <li>Dedicated execution environments</li>
-                                        <li>Secure data isolation</li>
-                                        <li>Resource quota enforcement</li>
-                                        <li>Performance SLAs per tenant</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Automated Scaling</h3>
-                                    <p>
-                                        Intelligent auto-scaling based on tenant usage patterns with predictive
-                                        scaling and cost optimization across all tenants.
-                                    </p>
-                                    <ul>
-                                        <li>Predictive scaling algorithms</li>
-                                        <li>Tenant-aware load balancing</li>
-                                        <li>Cost optimization per tenant</li>
-                                        <li>Global distribution optimization</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Tenant Management</h3>
-                                    <p>
-                                        Comprehensive tenant lifecycle management with self-service provisioning,
-                                        automated billing, and enterprise integration APIs.
-                                    </p>
-                                    <ul>
-                                        <li>Self-service tenant provisioning</li>
-                                        <li>Automated billing integration</li>
-                                        <li>Enterprise SSO support</li>
-                                        <li>Multi-tenant analytics</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="enterprise-integrations" class="feature-section">
-                            <h2>🔗 Enterprise Integrations</h2>
-                            <p>
-                                Deep integrations with enterprise systems, identity providers, and development
-                                tools for seamless enterprise workflows.
-                            </p>
-
-                            <div class="feature-grid">
-                                <div class="feature-card">
-                                    <h3>Identity & Access Management</h3>
-                                    <p>
-                                        Integration with enterprise identity providers including SAML, OAuth,
-                                        LDAP, and Active Directory for seamless authentication.
-                                    </p>
-                                    <ul>
-                                        <li>SAML 2.0 support</li>
-                                        <li>OAuth 2.0 / OpenID Connect</li>
-                                        <li>LDAP / Active Directory</li>
-                                        <li>SCIM provisioning</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>DevOps & CI/CD</h3>
-                                    <p>
-                                        Native integrations with enterprise DevOps tools for automated deployment,
-                                        testing, and monitoring pipelines.
-                                    </p>
-                                    <ul>
-                                        <li>GitHub Enterprise integration</li>
-                                        <li>Jenkins / GitLab CI support</li>
-                                        <li>Terraform providers</li>
-                                        <li>Automated testing frameworks</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Monitoring & Observability</h3>
-                                    <p>
-                                        Enterprise-grade monitoring with integration to existing observability
-                                        stacks and compliance reporting tools.
-                                    </p>
-                                    <ul>
-                                        <li>Datadog integration</li>
-                                        <li>Splunk Enterprise support</li>
-                                        <li>ELK stack compatibility</li>
-                                        <li>Custom metrics & alerts</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="production-capabilities" class="feature-section">
-                            <h2>⚡ Production Capabilities</h2>
-                            <p>
-                                Advanced features for production deployments including performance optimization,
-                                disaster recovery, and enterprise support.
-                            </p>
-
-                            <div class="feature-grid">
-                                <div class="feature-card">
-                                    <h3>Performance Optimization</h3>
-                                    <p>
-                                        Advanced performance features including edge caching, connection pooling,
-                                        and intelligent routing for optimal application performance.
-                                    </p>
-                                    <ul>
-                                        <li>Global edge caching</li>
-                                        <li>Connection pooling</li>
-                                        <li>Intelligent load balancing</li>
-                                        <li>Performance monitoring</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Disaster Recovery</h3>
-                                    <p>
-                                        Comprehensive disaster recovery with automated failover, data backup,
-                                        and business continuity planning support.
-                                    </p>
-                                    <ul>
-                                        <li>Automated failover</li>
-                                        <li>Cross-region replication</li>
-                                        <li>Point-in-time recovery</li>
-                                        <li>Business continuity testing</li>
-                                    </ul>
-                                </div>
-
-                                <div class="feature-card">
-                                    <h3>Enterprise Support</h3>
-                                    <p>
-                                        24/7 enterprise support with dedicated technical account managers,
-                                        priority incident response, and custom SLAs.
-                                    </p>
-                                    <ul>
-                                        <li>24/7 technical support</li>
-                                        <li>Dedicated account management</li>
-                                        <li>Priority incident response</li>
-                                        <li>Custom SLA agreements</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section class="cta-section">
-                            <h2>Ready for Enterprise Deployment?</h2>
-                            <p>
-                                Clodo Framework provides all these enterprise features out of the box,
-                                making it the perfect choice for production applications that require
-                                enterprise-grade security, compliance, and scalability.
-                            </p>
-                            <div class="cta-actions">
-                                <a href="/quick-start" class="btn btn--primary">Start Building</a>
-                                <a href="/pricing" class="btn btn--secondary">View Pricing</a>
-                            </div>
-                        </section>
-                    </div>
-
-                    <aside class="content-sidebar">
-                        <div class="sidebar-section">
-                            <h3>Enterprise Resources</h3>
-                            <ul class="sidebar-links">
-                                <li><a href="/multi-tenant-saas">Multi-Tenant SaaS Guide</a></li>
-                                <li><a href="/pricing">Enterprise Pricing</a></li>
-                                <li><a href="/framework-comparison">Framework Comparison</a></li>
-                                <li><a href="/cloudflare-workers-cold-start-optimization">Performance Optimization</a></li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Compliance Standards</h3>
-                            <ul class="sidebar-list">
-                                <li>SOC 2 Type II</li>
-                                <li>GDPR Compliant</li>
-                                <li>HIPAA Ready</li>
-                                <li>PCI DSS Compatible</li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Key Benefits</h3>
-                            <ul class="sidebar-list">
-                                <li>Zero cold starts</li>
-                                <li>Global performance</li>
-                                <li>Enterprise security</li>
-                                <li>Multi-tenant ready</li>
-                            </ul>
-                        </div>
-                    </aside>
-                </div>
-            </section>
-        </article>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Cloudflare Workers for enterprise teams</h1>
+                <p class="ck-lead">What a security review will ask about Workers, who is responsible for what, and which Cloudflare features answer each question.</p>
+            </div>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#responsibility">Who is responsible for what</a></li><li><a href="#compliance">Compliance</a></li><li><a href="#access">Control who can do what</a></li><li><a href="#tenants">Keep customers apart</a></li><li><a href="#recovery">Recover from mistakes</a></li><li><a href="#observability">Monitoring</a></li><li><a href="#support">Support</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="responsibility">
+                    <h2>Who is responsible for what</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Shared responsibility for an application on Workers."><table><caption>Shared responsibility for an application on Workers.</caption><thead><tr><th scope="col">Area</th><th scope="col">Cloudflare</th><th scope="col">You</th><th scope="col">Where Clodo helps</th></tr></thead><tbody>
+<tr><th scope="row">Data centers and runtime</th><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><th scope="row">Certifications of the platform</th><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><th scope="row">Certification of your application</th><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Access to your account</th><td>Tools: SSO, roles, audit logs</td><td>Set them up and review them</td><td>No</td></tr>
+<tr><th scope="row">Secrets</th><td>Encrypted storage</td><td>Rotate them and keep them out of code</td><td><code>secrets scan</code> finds them in source</td></tr>
+<tr><th scope="row">Customer separation</th><td>Separate databases and objects</td><td>Design it and test it</td><td>Migrates many databases in one run</td></tr>
+<tr><th scope="row">Releases</th><td>Versions, gradual rollout, rollback</td><td>Review, approve and test</td><td><code>doctor</code> and <code>validate</code> run before a deploy</td></tr>
+</tbody></table></div>
+                </section>
+                <section id="compliance">
+                    <h2>Compliance</h2>
+                    <p>Cloudflare publishes its reports and certificates, including SOC 2 Type II, ISO 27001 and PCI DSS, on its <a href="https://www.cloudflare.com/trust-hub/" rel="noopener">Trust Hub</a>. They cover Cloudflare's own controls.</p>
+                    <p>They do not make your application compliant. Your auditors will still look at your code, your access rules and your processes. Clodo is an open-source library and holds no certifications.</p>
+                    <p>If data must stay in one region, ask Cloudflare about the Data Localization Suite. It is an add-on for Enterprise customers.</p>
+                </section>
+                <section id="access">
+                    <h2>Control who can do what</h2>
+                    <ul class="ck-list">
+                        <li>Turn on single sign-on for the Cloudflare dashboard, and give people roles instead of full access.</li>
+                        <li>Create one API token per pipeline. Limit it to one account and to the permissions the job uses.</li>
+                        <li>Put internal tools behind <a href="/cloudflare-workers-auth#access">Cloudflare Access</a>.</li>
+                        <li>Send audit logs to the system where your security team already looks.</li>
+                    </ul>
+                </section>
+                <section id="tenants">
+                    <h2>Keep customers apart</h2>
+                    <p>With one database per customer, a query that forgets a <code>WHERE</code> clause cannot show someone else's data. It also lets you export, restore or delete one customer alone. The cost is that each schema change must reach every database, which is what <a href="/docs/d1-fleet-migrations">fleet migrations</a> are for. The <a href="/multi-tenant-saas">multi-tenant guide</a> compares the designs.</p>
+                </section>
+                <section id="recovery">
+                    <h2>Recover from mistakes</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Recovery options and their limits."><table><caption>Recovery options and their limits.</caption><thead><tr><th scope="col">What went wrong</th><th scope="col">What to do</th><th scope="col">Limit</th></tr></thead><tbody>
+<tr><th scope="row">A bad release</th><td><code>npx wrangler rollback</code></td><td>Restores code, not data. The last 100 versions</td></tr>
+<tr><th scope="row">A bad database change</th><td>D1 Time Travel</td><td>Any minute in the last 30 days on the paid plan</td></tr>
+<tr><th scope="row">A deleted database</th><td>Import an exported SQL file</td><td>Only as recent as your last export</td></tr>
+<tr><th scope="row">A leaked key</th><td>Replace it at its source, then <code>wrangler secret put</code></td><td>Removing it from git is not enough</td></tr>
+</tbody></table></div><p>Try each one before you need it, and write down how long it took.</p>
+                </section>
+                <section id="observability">
+                    <h2>Monitoring</h2>
+                    <p>Workers Logs keeps logs for up to 7 days. For longer retention, export them with OpenTelemetry or Logpush to your own system, such as Datadog, Splunk or an R2 bucket.</p>
+                </section>
+                <section id="support">
+                    <h2>Support</h2>
+                    <p>For the platform, talk to Cloudflare: response times depend on your plan. For work on Clodo itself, or help building on it, see <a href="/pricing">consulting and enterprise support</a>.</p>
+                </section>
+            </article>
+        </div>
     </main>
 
-    <!--#include virtual="/includes/footer.html" -->
+    <!--#include file="../templates/footer.html" -->
 
-    <script nonce="N0Nc3Cl0d0" src="script.js"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-

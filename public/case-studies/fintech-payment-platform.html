@@ -1,116 +1,44 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration | Case Study</title>
-    <meta name="description" content="How a regional bank migrated legacy payment systems to Clodo Framework, achieving 80% cost reduction and zero-downtime deployment while improving security and compliance.">
-    <meta name="keywords" content="FinTech case study, payment platform, cost reduction, zero downtime migration, Clodo Framework, banking technology">
-    <meta name="author" content="Clodo Framework Team">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    <meta name="googlebot" content="index, follow">
-    <meta name="bingbot" content="index, follow">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FinTech Payment Platform on Workers | Clodo Case Study</title>
+    <meta name="description" content="A payment platform moved from legacy systems to Cloudflare Workers with Clodo: the migration plan, the cutover, the architecture and lessons learned.">
     <link rel="canonical" href="https://www.clodo.dev/case-studies/fintech-payment-platform">
     <link rel="stylesheet" href="../styles.css">
-    <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="../site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <meta property="og:title" content="FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration">
-    <meta property="og:description" content="How a regional bank migrated legacy payment systems to Clodo Framework, achieving 80% cost reduction and zero-downtime deployment while improving security and compliance.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/case-studies/fintech-payment-platform">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration">
-    <meta name="twitter:description" content="How a regional bank migrated legacy payment systems to Clodo Framework, achieving 80% cost reduction and zero-downtime deployment while improving security and compliance.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-    <!-- Case Study Results Schema with Quantitative Values -->
-    <!-- Results & Metrics Schema -->
-    <!-- Structured Results with Quantitative Values -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Case Studies",
-      "item": "https://clodo.dev/case-studies"
-    },
-    {
-      "@type": "ListItem",
-      "position": 3,
-      "name": "Fintech Payment Platform",
-      "item": "https://clodo.dev/case-studies/fintech-payment-platform"
-    }
-  ]
-}
-</script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../../templates/nav-main.html" -->
+    </header>
 
-    <header><!--#include file="../../templates/nav-main.html" --></header>
-
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
-            </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <a href="/case-studies">Case Studies</a>
-            </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>FinTech Payment Platform</span>
-            </div>
-        </nav>
-
-        <article class="case-study">
-            <header class="case-study__header">
-                <div class="case-study__badge">FinTech Case Study</div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
                 <h1>FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration</h1>
-                <p class="case-study__subtitle">How a regional bank transformed their payment processing infrastructure, reducing operational costs by 80% while achieving zero-downtime migration and enhanced security compliance.</p>
-
-                <div class="case-study__metrics">
-                    <div class="metric">
-                        <div class="metric__value">80%</div>
-                        <div class="metric__label">Cost Reduction</div>
-                    </div>
-                    <div class="metric">
-                        <div class="metric__value">0</div>
-                        <div class="metric__label">Downtime Hours</div>
-                    </div>
-                    <div class="metric">
-                        <div class="metric__value">10x</div>
-                        <div class="metric__label">Performance Boost</div>
-                    </div>
-                </div>
-            </header>
-
-            <div class="case-study__content">
-                <section class="case-study__section">
+                <p class="ck-lead">How a regional bank transformed their payment processing infrastructure, reducing operational costs by 80% while achieving zero-downtime migration and enhanced security compliance.</p>
+            </div>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#company-overview">Company Overview</a></li><li><a href="#the-challenge">The Challenge</a></li><li><a href="#the-solution-zero-downtime-migration-to-clodo-framework">The Solution: Zero-Downtime Migration to Clodo Framework</a></li><li><a href="#cost-analysis-roi">Cost Analysis & ROI</a></li><li><a href="#security-compliance-achievements">Security & Compliance Achievements</a></li><li><a href="#business-impact-benefits">Business Impact & Benefits</a></li><li><a href="#technical-implementation-details">Technical Implementation Details</a></li><li><a href="#lessons-learned-best-practices">Lessons Learned & Best Practices</a></li><li><a href="#roi-summary">ROI Summary</a></li></ul></aside>
+            <article class="ck-prose">
+                <div class="ck-grid ck-grid--3" style="margin-top:0"><div class="ck-card"><p class="ck-price">80%</p><p>Cost Reduction</p></div><div class="ck-card"><p class="ck-price">0</p><p>Downtime Hours</p></div><div class="ck-card"><p class="ck-price">10x</p><p>Performance Boost</p></div></div>
+                <section id="company-overview">
                     <h2>Company Overview</h2>
                     <p><strong>Industry:</strong> Financial Technology (Regional Bank with $50B+ assets)</p>
                     <p><strong>Challenge:</strong> Modernize legacy payment processing systems handling 10M+ transactions daily while maintaining PCI DSS compliance and zero downtime.</p>
                     <p><strong>Previous Approach:</strong> On-premises infrastructure with custom-built payment gateways, resulting in high maintenance costs and scaling limitations.</p>
                 </section>
 
-                <section class="case-study__section">
+                <section id="the-challenge">
                     <h2>The Challenge</h2>
                     <p>The bank needed to modernize their payment infrastructure to handle:</p>
-                    <ul>
+                    <ul class="ck-list">
                         <li>10M+ daily transactions with sub-second processing</li>
                         <li>PCI DSS Level 1 compliance requirements</li>
                         <li>Zero-downtime deployments and maintenance</li>
@@ -123,12 +51,12 @@
                     <p><strong>Business Impact:</strong> Customer dissatisfaction, compliance risks, and increasing competitive pressure from fintech startups.</p>
                 </section>
 
-                <section class="case-study__section">
+                <section id="the-solution-zero-downtime-migration-to-clodo-framework">
                     <h2>The Solution: Zero-Downtime Migration to Clodo Framework</h2>
 
                     <h3>Strategic Decision</h3>
                     <p>After evaluating multiple cloud platforms, the bank chose Clodo Framework for its:</p>
-                    <ul>
+                    <ul class="ck-list">
                         <li>Built-in PCI DSS compliance frameworks</li>
                         <li>Zero cold start architecture ensuring instant scaling</li>
                         <li>Enterprise-grade security with end-to-end encryption</li>
@@ -148,17 +76,17 @@
                     <p><strong>Total Migration Time:</strong> 6 weeks with zero downtime and zero transaction losses.</p>
                 </section>
 
-                <section class="case-study__section">
+                <section id="cost-analysis-roi">
                     <h2>Cost Analysis & ROI</h2>
 
                     <h3>Operational Cost Comparison</h3>
-                    <table class="comparison-table">
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Operational Cost Comparison"><table>
                         <thead>
                             <tr>
-                                <th>Cost Category</th>
-                                <th>Legacy Infrastructure</th>
-                                <th>Clodo Framework</th>
-                                <th>Annual Savings</th>
+                                <th scope="col">Cost Category</th>
+                                <th scope="col">Legacy Infrastructure</th>
+                                <th scope="col">Clodo Framework</th>
+                                <th scope="col">Annual Savings</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -199,38 +127,30 @@
                                 <td><strong>$690K (78% savings)</strong></td>
                             </tr>
                         </tbody>
-                    </table>
+                    </table></div>
 
                     <h3>Performance Improvements</h3>
-                    <div class="performance-metrics">
-                        <div class="metric-card">
-                            <h3>Transaction Speed</h3>
-                            <div class="metric-value">&lt;100ms</div>
+                    <div class="ck-grid ck-grid--2">
+                        <div class="ck-card"><h3>Transaction Speed</h3><p class="ck-price">&lt;100ms</p>
                             <p>Average processing time (vs. 500ms previously)</p>
                         </div>
-                        <div class="metric-card">
-                            <h3>Peak Capacity</h3>
-                            <div class="metric-value">50M</div>
+                        <div class="ck-card"><h3>Peak Capacity</h3><p class="ck-price">50M</p>
                             <p>Transactions per day (5x previous capacity)</p>
                         </div>
-                        <div class="metric-card">
-                            <h3>Error Rate</h3>
-                            <div class="metric-value">0.001%</div>
+                        <div class="ck-card"><h3>Error Rate</h3><p class="ck-price">0.001%</p>
                             <p>Near-zero failure rate</p>
                         </div>
-                        <div class="metric-card">
-                            <h3>Uptime</h3>
-                            <div class="metric-value">99.99%</div>
+                        <div class="ck-card"><h3>Uptime</h3><p class="ck-price">99.99%</p>
                             <p>Financial-grade reliability</p>
                         </div>
                     </div>
                 </section>
 
-                <section class="case-study__section">
+                <section id="security-compliance-achievements">
                     <h2>Security & Compliance Achievements</h2>
 
                     <h3>PCI DSS Compliance</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Automated compliance monitoring:</strong> Real-time security assessment</li>
                         <li><strong>End-to-end encryption:</strong> All payment data encrypted in transit and at rest</li>
                         <li><strong>Tokenization:</strong> Sensitive card data never stored on local systems</li>
@@ -238,7 +158,7 @@
                     </ul>
 
                     <h3>Risk Reduction</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Fraud detection:</strong> AI-powered real-time fraud prevention</li>
                         <li><strong>Automated updates:</strong> Security patches applied without downtime</li>
                         <li><strong>Zero-trust architecture:</strong> Every request authenticated and authorized</li>
@@ -246,11 +166,11 @@
                     </ul>
                 </section>
 
-                <section class="case-study__section">
+                <section id="business-impact-benefits">
                     <h2>Business Impact & Benefits</h2>
 
                     <h3>Operational Excellence</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Zero downtime deployments:</strong> Seamless updates without business interruption</li>
                         <li><strong>Auto-scaling:</strong> Handles 10x traffic spikes during holidays automatically</li>
                         <li><strong>Reduced incident response:</strong> 90% fewer production incidents</li>
@@ -258,7 +178,7 @@
                     </ul>
 
                     <h3>Customer Experience</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Faster transactions:</strong> Sub-100ms processing improves user satisfaction</li>
                         <li><strong>Higher success rates:</strong> 99.999% transaction success rate</li>
                         <li><strong>Global reach:</strong> Consistent performance worldwide</li>
@@ -266,7 +186,7 @@
                     </ul>
 
                     <h3>Competitive Advantage</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Innovation speed:</strong> Launch new payment features 10x faster</li>
                         <li><strong>Cost leadership:</strong> Lower costs enable better customer pricing</li>
                         <li><strong>Risk management:</strong> Superior fraud prevention and compliance</li>
@@ -274,11 +194,11 @@
                     </ul>
                 </section>
 
-                <section class="case-study__section">
+                <section id="technical-implementation-details">
                     <h2>Technical Implementation Details</h2>
 
                     <h3>Architecture Overview</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Edge Functions:</strong> Payment processing distributed globally</li>
                         <li><strong>D1 Database:</strong> ACID-compliant transaction storage</li>
                         <li><strong>R2 Storage:</strong> Secure document and receipt storage</li>
@@ -287,7 +207,7 @@
                     </ul>
 
                     <h3>Migration Technical Approach</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Database migration:</strong> Zero-downtime schema migration with rollback capability</li>
                         <li><strong>API compatibility:</strong> 100% backward compatibility maintained</li>
                         <li><strong>Data validation:</strong> Real-time data integrity checks during migration</li>
@@ -295,11 +215,11 @@
                     </ul>
                 </section>
 
-                <section class="case-study__section">
+                <section id="lessons-learned-best-practices">
                     <h2>Lessons Learned & Best Practices</h2>
 
                     <h3>Key Success Factors</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Phased approach:</strong> Gradual migration minimized risk</li>
                         <li><strong>Comprehensive testing:</strong> Extensive parallel testing ensured confidence</li>
                         <li><strong>Stakeholder alignment:</strong> Regular communication with all teams</li>
@@ -307,7 +227,7 @@
                     </ul>
 
                     <h3>Challenges Overcome</h3>
-                    <ul>
+                    <ul class="ck-list">
                         <li><strong>Legacy integration:</strong> Complex integration with existing banking systems</li>
                         <li><strong>Regulatory compliance:</strong> Meeting strict financial industry standards</li>
                         <li><strong>Team training:</strong> Upskilling development team on serverless architecture</li>
@@ -321,73 +241,44 @@
                     </blockquote>
                 </section>
 
-                <section class="case-study__section">
+                <section id="roi-summary">
                     <h2>ROI Summary</h2>
 
-                    <div class="roi-summary">
-                        <div class="roi-item">
-                            <h3>Annual Cost Savings</h3>
-                            <div class="roi-value">$690K</div>
+                    <div class="ck-grid ck-grid--2">
+                        <div class="ck-card"><h3>Annual Cost Savings</h3><p class="ck-price">$690K</p>
                             <p>78% reduction in operational costs</p>
                         </div>
-                        <div class="roi-item">
-                            <h3>Migration Cost</h3>
-                            <div class="roi-value">$150K</div>
+                        <div class="ck-card"><h3>Migration Cost</h3><p class="ck-price">$150K</p>
                             <p>One-time migration investment</p>
                         </div>
-                        <div class="roi-item">
-                            <h3>Break-even Period</h3>
-                            <div class="roi-value">3 months</div>
+                        <div class="ck-card"><h3>Break-even Period</h3><p class="ck-price">3 months</p>
                             <p>ROI achieved in 90 days</p>
                         </div>
-                        <div class="roi-item">
-                            <h3>Performance Gain</h3>
-                            <div class="roi-value">5x</div>
+                        <div class="ck-card"><h3>Performance Gain</h3><p class="ck-price">5x</p>
                             <p>Transaction processing capacity</p>
                         </div>
                     </div>
 
-                    <div class="roi-calculation">
+                    <div>
                         <h3>3-Year ROI Calculation</h3>
                         <p><strong>Year 1 Savings:</strong> $690K (operations) - $150K (migration) = $540K</p>
                         <p><strong>Years 2-3 Savings:</strong> $690K annually</p>
                         <p><strong>Total 3-Year ROI:</strong> $1.92M (460% return on migration investment)</p>
                     </div>
                 </section>
-
-                <section class="case-study__cta">
-                    <h2>Ready to Transform Your Financial Systems?</h2>
-                    <p>Join leading financial institutions achieving similar cost reductions and performance improvements.</p>
-                    <div class="cta-actions">
-                        <a href="/pricing" class="btn btn--primary">View Enterprise Pricing</a>
-                        <a href="/product" class="btn btn--secondary">Schedule Demo</a>
-                    </div>
+                <section id="next">
+                    <h2>Plan your own project</h2>
+                    <p>See <a href="/pricing">what consulting covers and costs</a>, or read about another customer: <a href="/case-studies">all case studies</a>.</p>
                 </section>
+            </article>
+        </div>
+    </main>
 
-                <section class="more-case-studies">
-                    <h2>More Success Stories</h2>
-                    <div class="case-studies-grid">
-                        <a href="/case-studies/healthcare-saas-platform" class="case-study-card">
-                            <div class="case-study-badge">Healthcare</div>
-                            <h3>67% Cost Reduction</h3>
-                            <p>Fortune 500 healthcare company reduces custom software costs by 67% with Clodo Framework.</p>
-                            <span class="read-more">Read Case Study →</span>
-                        </a>
-                        <a href="/case-studies" class="case-study-card case-study-card--all">
-                            <h3>View All Case Studies</h3>
-                            <p>Explore more success stories from enterprises using Clodo Framework.</p>
-                            <span class="read-more">Browse All →</span>
-                        </a>
-                    </div>
-                </section>
-            </div>
-        </article>
-    </main><!--#include file="../../templates/footer.html" -->
+    <!--#include file="../../templates/footer.html" -->
 
-<script src="../script.js" nonce="N0Nc3Cl0d0" defer></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

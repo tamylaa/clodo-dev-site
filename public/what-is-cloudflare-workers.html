@@ -1,186 +1,123 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>What is Cloudflare Workers? - Serverless Functions Guide</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>What Is Cloudflare Workers? How It Works and What It Costs</title>
+    <meta name="description" content="Cloudflare Workers runs your code in V8 isolates on Cloudflare's network. See how it works, its limits, what it costs and when to choose something else.">
     <link rel="canonical" href="https://www.clodo.dev/what-is-cloudflare-workers">
-    <meta name="description" content="Learn what Cloudflare Workers are, how they work, and why they're revolutionizing serverless computing. Complete guide for developers.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <meta property="og:title" content="What is Cloudflare Workers? - Complete Guide">
-    <meta property="og:description" content="Learn what Cloudflare Workers are, how they work, and why they're revolutionizing serverless computing.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/what-is-cloudflare-workers">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="What is Cloudflare Workers? - Complete Guide">
-    <meta name="twitter:description" content="Learn what Cloudflare Workers are, how they work, and why they're revolutionizing serverless computing.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-    <!-- Course Schema for Cloudflare Workers Introduction -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "What Is Cloudflare Workers",
-      "item": "https://clodo.dev/what-is-cloudflare-workers"
-    }
-  ]
-}
-</script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>What is Cloudflare Workers?</h1>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>What is Cloudflare Workers?</span>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#how">How it works</a></li><li><a href="#example">A complete Worker</a></li><li><a href="#uses">What it is good for</a></li><li><a href="#not">What it is not good for</a></li><li><a href="#storage">Storage</a></li><li><a href="#limits">Limits</a></li><li><a href="#price">Price</a></li><li><a href="#start">Start</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <div class="ck-answer"><p><strong>Short answer:</strong> Cloudflare Workers is a serverless platform that runs your code on Cloudflare's network, in a location close to the visitor. You write a function that receives an HTTP request and returns a response. There are no servers to manage, and you pay for requests and CPU time.</p></div>
+
+                <section id="how">
+                    <h2>How it works</h2>
+                    <ol class="ck-steps">
+                        <li><h3>You deploy</h3><p>Your code goes to Cloudflare's whole network, which covers more than 330 cities. You do not choose a region.</p></li>
+                        <li><h3>A request arrives</h3><p>It reaches a Cloudflare location near the visitor.</p></li>
+                        <li><h3>An isolate runs your code</h3><p>An isolate is a small, separate space inside the V8 JavaScript engine, the same engine as in Chrome. One process holds many isolates, so a new one starts in milliseconds and not in the time a container needs.</p></li>
+                        <li><h3>The isolate stays for a while</h3><p>It can answer more requests, then it is removed. So keep nothing important in memory. Use a storage product.</p></li>
+                    </ol>
+                    <p>The <a href="/blog/v8-isolates-comprehensive-guide">guide to V8 isolates</a> explains this in more detail.</p>
+                </section>
+
+                <section id="example">
+                    <h2>A complete Worker</h2>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>export default {
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/') return new Response('Hello from ' + request.cf.city);
+    return new Response('Not found', { status: 404 });
+  }
+};</code></pre></figure>
+                    <p><code>Request</code>, <code>Response</code> and <code>URL</code> are the standard web objects that browsers use. <code>request.cf</code> is added by Cloudflare and includes the visitor's approximate location.</p>
+                </section>
+
+                <section id="uses">
+                    <h2>What it is good for</h2>
+                    <ul class="ck-list">
+                        <li><strong>APIs</strong>, above all when callers are spread over the world</li>
+                        <li><strong>Websites</strong>, both static files and pages rendered on request</li>
+                        <li><strong>Work in front of another server</strong>, such as redirects, login checks, A/B tests and caching</li>
+                        <li><strong>Background work</strong>, with Queues, Workflows and scheduled runs</li>
+                        <li><strong>AI features</strong>, with models on Cloudflare or calls to another provider</li>
+                    </ul>
+                </section>
+
+                <section id="not">
+                    <h2>What it is not good for</h2>
+                    <ul class="ck-list">
+                        <li>Jobs that need more than 128 MB of memory at once</li>
+                        <li>Long, heavy computation such as video encoding</li>
+                        <li>Software that expects a full operating system. Cloudflare Containers is meant for that</li>
+                        <li>Code that makes many calls to a database in one distant region. It is faster to run next to the data</li>
+                    </ul>
+                </section>
+
+                <section id="storage">
+                    <h2>Storage</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="You connect each of these to a Worker as a binding."><table><caption>You connect each of these to a Worker as a binding.</caption><thead><tr><th scope="col">Product</th><th scope="col">What it is</th><th scope="col">Use it for</th></tr></thead><tbody>
+<tr><th scope="row">KV</th><td>Key-value store with fast reads. A change can take 60 seconds or more to be visible everywhere</td><td>Settings, cached results</td></tr>
+<tr><th scope="row">D1</th><td>SQL database based on SQLite, up to 10 GB each</td><td>Application data</td></tr>
+<tr><th scope="row">R2</th><td>File storage with an S3-compatible API and no egress fee</td><td>Uploads, images, backups</td></tr>
+<tr><th scope="row">Durable Objects</th><td>A single instance with its own storage and strong consistency</td><td>Chat rooms, counters, locks</td></tr>
+<tr><th scope="row">Hyperdrive</th><td>A pool of connections to your own Postgres or MySQL</td><td>A database you already have</td></tr>
+<tr><th scope="row">Queues</th><td>Messages for work that can happen later</td><td>Emails, imports, webhooks</td></tr>
+</tbody></table></div>
+                </section>
+
+                <section id="limits">
+                    <h2>Limits</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Published by Cloudflare, December 2026. Time spent waiting for a database or an API does not count as CPU time."><table><caption>Published by Cloudflare, December 2026. Time spent waiting for a database or an API does not count as CPU time.</caption><thead><tr><th scope="col">Limit</th><th scope="col">Free</th><th scope="col">Paid</th></tr></thead><tbody>
+<tr><th scope="row">Requests</th><td>100,000 a day</td><td>No limit. 10 million a month are included</td></tr>
+<tr><th scope="row">CPU time per request</th><td>10 ms</td><td>30 seconds by default, up to 5 minutes</td></tr>
+<tr><th scope="row">Memory per isolate</th><td>128 MB</td><td>128 MB</td></tr>
+<tr><th scope="row">Startup time</th><td>1 second</td><td>1 second</td></tr>
+</tbody></table></div>
+                </section>
+
+                <section id="price">
+                    <h2>Price</h2>
+                    <p>The free plan needs no payment card. The paid plan starts at $5 a month. That includes 10 million requests and 30 million milliseconds of CPU time. Above that, you pay $0.30 for each million requests and $0.02 for each million CPU milliseconds. There is no charge for data transfer.</p>
+                    <p>For example, 15 million requests at 7 ms each cost $8.00 a month, and 100 million cost $45.40.</p>
+                </section>
+
+                <section id="start">
+                    <h2>Start</h2>
+                    <p>You need Node.js 22.19 or later for Cloudflare's current command line tool:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx cf init my-worker
+cd my-worker
+npx cf dev
+npx cf deploy</code></pre></figure>
+                    <p>For a slower introduction with explanations, follow the <a href="/blog/cloudflare-workers-tutorial-beginners">beginner's tutorial</a>. For a real project, go on to the <a href="/cloudflare-workers-guide">Workers guide</a>.</p>
+                </section>
             </div>
-        </nav>
+        </div>
+    </main>
 
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1>What is Cloudflare Workers?</h1>
-                    <p>Serverless functions that run on the global edge network, bringing computation closer to your users for lightning-fast performance.</p>
-                    <div class="hero-actions">
-                        <a href="/product" class="btn btn--primary">Get Started with Clodo</a>
-                        <a href="/docs" class="btn btn--secondary">View Documentation</a>
-                    </div>
-                </div>
-            </div>
-        </section>
+    <!--#include file="../templates/footer.html" -->
 
-        <section class="content-section">
-            <div class="container">
-                <div class="content-grid">
-                    <article class="main-content">
-                        <h2>Cloudflare Workers Explained</h2>
-                        <p>Cloudflare Workers are serverless functions that execute on Cloudflare's global edge network. Unlike traditional serverless functions that run in centralized data centers, Workers run at the network edge - the physical location closest to your users.</p>
-
-                        <p>If you're new to serverless computing, you might want to <a href="/workers-vs-lambda">compare Cloudflare Workers vs AWS Lambda</a> to understand the key differences. For a comprehensive guide on building with Workers, check out our <a href="/cloudflare-workers-guide">complete Cloudflare Workers guide</a>.</p>
-
-                        <h3>How Cloudflare Workers Work</h3>
-                        <p>When a user makes a request to your application:</p>
-                        <ol>
-                            <li>The request is routed to the nearest Cloudflare edge server</li>
-                            <li>Your Worker code executes instantly on the V8 JavaScript engine</li>
-                            <li>The response is generated and sent back to the user</li>
-                            <li>The entire process happens in milliseconds, often under 50ms</li>
-                        </ol>
-
-                        <h3>Key Benefits</h3>
-                        <ul>
-                            <li><strong>Global Performance</strong>: Code runs at 200+ edge locations worldwide</li>
-                            <li><strong>Zero Cold Starts</strong>: Functions are always ready to execute</li>
-                            <li><strong>Cost Effective</strong>: Pay only for execution time, not idle resources</li>
-                            <li><strong>Developer Friendly</strong>: Write in JavaScript/TypeScript you already know</li>
-                        </ul>
-
-                        <p>These benefits become even more apparent when you <a href="/workers-vs-lambda">compare Workers to traditional serverless platforms</a> like AWS Lambda, where cold starts can add significant latency.</p>
-
-                        <h3>Use Cases</h3>
-                        <div class="use-cases-grid">
-                            <div class="use-case">
-                                <h4>API Development</h4>
-                                <p>Build REST APIs that respond instantly from the edge</p>
-                            </div>
-                            <div class="use-case">
-                                <h4>Content Personalization</h4>
-                                <p>Customize content based on user location, device, or preferences</p>
-                            </div>
-                            <div class="use-case">
-                                <h4>A/B Testing</h4>
-                                <p>Run experiments at the edge without affecting origin servers</p>
-                            </div>
-                            <div class="use-case">
-                                <h4>Security & Authentication</h4>
-                                <p>Implement JWT validation and rate limiting at the edge</p>
-                            </div>
-                        </div>
-
-                        <h3>Getting Started</h3>
-                        <p>Ready to build with Cloudflare Workers? Clodo Framework makes it easy to get started:</p>
-                        <div class="code-example">
-                            <pre><code>// Simple Cloudflare Worker with Clodo
-export async function handleRequest(request) {
-  return new Response('Hello from the edge!', {
-    headers: { 'content-type': 'text/plain' }
-  });
-}</code></pre>
-                        </div>
-
-                        <div class="cta-section">
-                            <h3>Build Your First Worker</h3>
-                            <p>Join thousands of developers building on the edge with Clodo Framework.</p>
-                            <a href="/product" class="btn btn--primary">Start Building</a>
-                        </div>
-                    </article><!--#include file="../templates/related-content-workers.html" -->
-
-                    <aside class="sidebar">
-                        <div class="sidebar-section">
-                            <h3>Related Questions</h3>
-                            <ul>
-                                <li><a href="/what-is-edge-computing">What is Edge Computing?</a></li>
-                                <li><a href="/how-to-migrate-from-wrangler">How to Migrate from Wrangler?</a></li>
-                                <li><a href="/workers-vs-lambda">Workers vs Lambda</a></li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Resources</h3>
-                            <ul>
-                                <li><a href="/docs">Clodo Documentation</a></li>
-                                <li><a href="/examples">Code Examples</a></li>
-                                <li><a href="https://developers.cloudflare.com/workers/" target="_blank">Cloudflare Docs</a></li>
-                            </ul>
-                        </div>
-                    </aside>
-                </div>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
-
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

@@ -1,622 +1,128 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clodo Framework — Product & Cloudflare Wrangler Automation</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clodo Framework: CLI, Runtime Modules and D1 Tooling</title>
+    <meta name="description" content="What Clodo gives a Cloudflare Workers team: a service generator, preflight checks, fleet-wide D1 migrations with backups, and Worker-safe runtime modules.">
     <link rel="canonical" href="https://www.clodo.dev/product">
-    <meta name="description" content="Automate Cloudflare Wrangler and D1 workflows — validated, repeatable deployments with Clodo Framework. Install, run migrations, and deploy confidently across environments.">
-    <meta name="keywords" content="cloudflare,wrangler,wrangler automation,cloudflare wrangler automation,clodo framework,d1,d1 database,wrangler deployer,wrangler config">
-
-    <!-- Open Graph / Twitter -->
-    <meta property="og:title" content="Clodo Framework — Cloudflare Wrangler Automation">
-    <meta property="og:description" content="Automate Wrangler deployments and D1 database management with Clodo Framework — repeatable, validated edge deployments.">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://www.clodo.dev/product">
-    <meta property="og:image" content="/images/og-product.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Clodo Framework — Cloudflare Wrangler Automation">
-    <meta name="twitter:description" content="Automate Wrangler deployments and D1 database management with Clodo Framework — repeatable, validated edge deployments.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="css/pages/product.css" media="print" onload="this.media='all'">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <!-- Schemas are injected at build time from data/schemas/product-*.json -->
-    <!-- INJECT_SCHEMAS: product -->
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": [
-    "Product",
-    "SoftwareApplication"
-  ],
-  "name": "Clodo Framework — Product & Cloudflare Wrangler Automation",
-  "description": "Automate Cloudflare Wrangler and D1 workflows — validated, repeatable deployments with Clodo Framework. Install, run migrations, and deploy confidently across environments.",
-  "url": "https://clodo.dev/product",
-  "applicationCategory": "DeveloperApplication",
-  "softwareVersion": "1.0",
-  "operatingSystem": "Any",
-  "offers": {
-    "@type": "Offer",
-    "priceCurrency": "USD",
-    "price": "0",
-    "pricingType": "Free"
-  }
-}
-</script>
 </head>
 <body>
-    <!--#include file="../templates/nav-main.html" -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <!-- Reading Progress Bar -->
-    <div class="reading-progress">
-        <div class="progress-bar" id="progress-bar"></div>
-    </div>
-
-    <main id="main-content" class="product-article">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item"><a href="/">Home</a></div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item"><span>Product</span></div>
-        </nav>
-
-
-
-        <section class="hero-section animate-fade-in">
-            <div class="container">
-                <div class="hero-content">
-                    <div class="hero-badges" style="margin-bottom: var(--spacing-lg);">
-                        <span class="badge badge--primary">⚡ Enterprise-Grade</span>
-                        <span class="badge badge--secondary">🔒 Production-Ready</span>
-                        <span class="badge badge--success">✓ Zero-Downtime Deploys</span>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <section class="ck-hero" aria-labelledby="page-title">
+            <div class="ck-wrap ck-hero__grid">
+                <div>
+                    <h1 id="page-title">A toolkit for running Cloudflare Workers and D1</h1>
+                    <p class="ck-lead">Clodo adds what Wrangler leaves to you: migrating many D1 databases safely, generating a consistent service layout, and checking a service before it ships.</p>
+                    <div class="ck-actions">
+                        <a class="ck-btn" href="/docs">Get started</a>
+                        <a class="ck-btn ck-btn--quiet" href="https://github.com/tamylaa/clodo-framework" rel="noopener">View on GitHub</a>
                     </div>
-                    <h1>Automate Cloudflare Wrangler & D1 — repeatable, validated deployments</h1>
-                    <p class="hero-lead">Reduce deployment risk and operational toil with automated Wrangler deployments, integrated D1 migrations, and CI-first validation pipelines.</p>
+                </div>
+                <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm install --save-dev @tamyla/clodo-framework
 
-                    <div class="hero-metrics" style="margin: var(--spacing-xl) 0;">
-                        <div class="metric-item">
-                            <div class="metric-number" data-end-value="67" data-suffix="%">40%</div>
-                            <div class="metric-label">Average Cost Reduction</div>
-                        </div>
-                        <div class="metric-item">
-                            <div class="metric-number" data-end-value="15" data-suffix="s">30s</div>
-                            <div class="metric-label">Deploy Time</div>
-                        </div>
-                        <div class="metric-item">
-                            <div class="metric-number" data-end-value="99.9" data-suffix="%" data-decimals="1">100%</div>
-                            <div class="metric-label">Uptime SLA</div>
-                        </div>
+<span class="c"># Generate a service</span>
+npx clodo-service create
+
+<span class="c"># Check it before you deploy</span>
+npx clodo-service doctor
+
+<span class="c"># Migrate every tenant database</span>
+npx clodo-service db migrate \
+  --config fleet.json --env production</code></pre></figure>
+            </div>
+        </section>
+
+        <section class="ck-section ck-section--soft" id="what-you-get" aria-labelledby="get-title">
+            <div class="ck-wrap">
+                <h2 id="get-title">What you get</h2>
+                <div class="ck-table" tabindex="0" role="region" aria-label="The five parts of Clodo. You can use any one of them without the others."><table><caption>The five parts of Clodo. You can use any one of them without the others.</caption><thead><tr><th scope="col">Part</th><th scope="col">What it does</th><th scope="col">Where it runs</th></tr></thead><tbody>
+<tr><th scope="row"><a href="/docs/d1-fleet-migrations">Fleet migrations</a></th><td>Applies one D1 migration to every database in a list. Exports each production database first and reports success or failure per database.</td><td>Terminal or CI</td></tr>
+<tr><th scope="row"><a href="/docs#create">Service generator</a></th><td>Writes a Worker project with routes, a schema, config for three environments, tests, GitHub Actions workflows and docs.</td><td>Terminal</td></tr>
+<tr><th scope="row"><a href="/docs#check">Preflight checks</a></th><td><code>doctor</code>, <code>validate</code> and <code>diagnose</code> find missing files, invalid config, missing tokens and schema errors.</td><td>Terminal or CI</td></tr>
+<tr><th scope="row"><a href="/docs/cli-commands#secrets">Secret scanning</a></th><td>Finds likely keys and tokens in your source, with a baseline so that CI fails only on new ones.</td><td>Terminal or CI</td></tr>
+<tr><th scope="row"><a href="/docs#runtime">Runtime modules</a></th><td>A router, middleware for CORS, auth, rate limits and errors, and helpers for KV, R2, Queues, D1 and Workers AI.</td><td>Your Worker</td></tr>
+</tbody></table></div>
+            </div>
+        </section>
+
+        <section class="ck-section" id="two-packages" aria-labelledby="two-title">
+            <div class="ck-wrap">
+                <h2 id="two-title">Two npm packages: one for your Worker, one for your terminal</h2>
+                <p>Code that runs inside a Worker cannot use Node.js features such as child processes. The command line tool needs them. They are published separately so you never bundle one into the other by mistake.</p>
+                <div class="ck-grid ck-grid--2">
+                    <div class="ck-card">
+                        <h3>@tamyla/clodo-runtime</h3>
+                        <p>For your Worker. No dependencies and no Node.js imports, checked on every build.</p>
+                        <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm install @tamyla/clodo-runtime</code></pre></figure>
                     </div>
-
-                    <div class="hero-cta">
-                      <a href="#get-clodo" class="btn btn--primary" data-analytics-event="hero-cta-click" data-event-category="engagement" data-event-label="Install & Quickstart">Install & Quickstart</a>
-                      <a href="#wrangler-automation" class="btn btn--secondary btn--margin-left" data-analytics-event="hero-cta-click" data-event-category="engagement" data-event-label="View Wrangler Examples">View Wrangler Examples</a>
-                    </div>
-
-                    <div class="hero-trust" style="margin: var(--spacing-lg) 0; text-align: center;">
-                        <small class="muted">Trusted by Fortune 500 companies and regional banks</small>
-                    </div>
-
-                    <div class="hero-quickstart" aria-hidden="false">
-                      <label class="sr-only" for="install-snippet">Install</label>
-                      <div class="code-snippet" id="install-snippet">
-                        <code>npm install @tamyla/clodo-framework@4.0.13</code>
-                        <button class="copy-btn" data-copy-target="#install-snippet" aria-label="Copy install snippet">Copy</button>
-                      </div>
-                      <div class="mini-example">
-                        <pre><code>// Deploy and run D1 migrations
-import { WranglerDeployer } from '@tamyla/clodo-framework/deploy';
-await new WranglerDeployer().deploy('production');
-await new WranglerDeployer().runD1Migrations('production');</code></pre>
-                      </div>
+                    <div class="ck-card">
+                        <h3>@tamyla/clodo-framework</h3>
+                        <p>For your terminal and CI. Includes the CLI, and the runtime modules under <code>/runtime</code>.</p>
+                        <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm install --save-dev @tamyla/clodo-framework</code></pre></figure>
                     </div>
                 </div>
             </div>
         </section>
 
-        <section id="get-clodo" class="animate-fade-in delay-1">
-            <div class="container">
-                <h2>Get Clodo</h2>
-                <p>Install via npm and start building in minutes. Latest release: <strong>v4.0.13</strong>. <a class="link-pad" href="https://github.com/tamylaa/clodo-framework/releases" target="_blank" rel="noopener">View release notes</a> · <a class="link-pad" href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener">View commit insights</a> <span class="badge"><img src="https://img.shields.io/npm/v/@tamyla/clodo-framework/latest.svg" alt="npm version"></span> <span class="badge"><img src="https://img.shields.io/github/actions/workflow/status/tamylaa/clodo-framework/ci.yml?branch=main" alt="CI status"></span> · <small class="muted">Last updated: Jan 11, 2026 • <span class="reading-time" aria-hidden="true"></span></small></p>
-                <pre><code>npm install @tamyla/clodo-framework@4.0.13
-npx create-clodo-service my-app --type data-service</code></pre>
-                <p>Also available: <a href="#wrangler-automation" class="link-pad">Cloudflare Wrangler automation</a> — automates validated deployments, D1 migrations and rollbacks; see the demo and examples below.</p>
-                <p>
-                    Prefer browsing the code or releases?
-                    <a href="https://github.com/tamylaa/clodo-framework" target="_blank" rel="noopener">View on GitHub</a>
-                </p>
-            </div>
-        </section>
-
-        <section id="wrangler-automation" class="animate-fade-in delay-2">
-            <div class="container">
-                <h2>Cloudflare Wrangler Automation</h2>
-                <p><strong>Automate Wrangler deployments, D1 database management, and configuration</strong> — Clodo Framework integrates deeply with the Wrangler CLI to provide validated, repeatable deployments across environments. Core components include <code>WranglerDeployer</code>, <code>WranglerD1Manager</code>, and <code>WranglerConfigManager</code>.</p>
-
-                <div class="install-cta code-snippet" id="wrangler-install-cta" aria-label="Wrangler install and demo snippet">
-                  <code>npm install @tamyla/clodo-framework@4.0.13
-npx clodo deploy --env=staging --dry-run</code>
-                  <button class="copy-btn" data-copy-target="#wrangler-install-cta" aria-label="Copy Wrangler install and demo commands">Copy</button>
-                </div>
-
-                <h3>Minimal programmatic example</h3>
-                <pre><code>// Wrangler deploy + D1 migrations
-import { WranglerDeployer } from '@tamyla/clodo-framework/deploy';
-const d = new WranglerDeployer();
-await d.deploy('production');
-await d.runD1Migrations('production');</code></pre>
-
-                <h3>Key capabilities</h3>
-                <ul>
-                    <li>Automated discovery and validation of <code>wrangler.toml</code> across multiple environments</li>
-                    <li>Safe Wrangler command orchestration (retries, timeouts, parsed output and structured logging)</li>
-                    <li>D1 database lifecycle management (create, migrate, list, validate, and rollback helpers)</li>
-                    <li>Interactive and programmatic deployments with an orchestration layer for multi-stage rollouts</li>
+        <section class="ck-section ck-section--soft" id="limits" aria-labelledby="limits-title">
+            <div class="ck-wrap">
+                <h2 id="limits-title">What Clodo does not do</h2>
+                <ul class="ck-list">
+                    <li><strong>It does not roll back a deployment.</strong> Use <code>npx wrangler rollback</code> for code, and a backup or D1 Time Travel for data.</li>
+                    <li><strong>It only creates D1 databases for you.</strong> For KV, R2 and Queues it prints the Wrangler command to run.</li>
+                    <li><strong>It migrates one database at a time.</strong> A large fleet takes a while, so plan the window.</li>
+                    <li><strong>It does not lock the fleet.</strong> Do not start two migration runs against the same databases.</li>
+                    <li><strong>Its API can still change between releases.</strong> Pin the version you test with.</li>
                 </ul>
-
-                <h3>Architecture (at a glance)</h3>
-                <div class="architecture" role="img" aria-labelledby="arch-title">
-                  <h4 id="arch-title" class="sr-only">Wrangler automation architecture</h4>
-                  <svg width="100%" height="160" viewBox="0 0 800 160" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="false">
-                    <defs>
-                      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
-                        <path d="M0,0 L10,5 L0,10 z" fill="#111827" />
-                      </marker>
-                    </defs>
-                    <rect x="20" y="16" width="140" height="48" rx="6" fill="#f3f4f6" stroke="#e5e7eb" />
-                    <text x="90" y="44" font-size="12" text-anchor="middle" fill="#0b1220">Developer (Local)</text>
-
-                    <rect x="200" y="16" width="160" height="48" rx="6" fill="#eef2ff" stroke="#c7d2fe" />
-                    <text x="280" y="34" font-size="12" text-anchor="middle" fill="#0b1220">CI & Validation</text>
-                    <text x="280" y="48" font-size="11" text-anchor="middle" fill="#374151">tests, lint, schema checks</text>
-
-                    <rect x="400" y="16" width="160" height="48" rx="6" fill="#ecfdf5" stroke="#bbf7d0" />
-                    <text x="480" y="34" font-size="12" text-anchor="middle" fill="#0b1220">Orchestrator</text>
-                    <text x="480" y="48" font-size="11" text-anchor="middle" fill="#374151">WranglerDeployer + D1 Manager</text>
-
-                    <rect x="620" y="16" width="160" height="48" rx="6" fill="#fff7ed" stroke="#ffedd5" />
-                    <text x="700" y="34" font-size="12" text-anchor="middle" fill="#0b1220">Cloudflare (Workers + D1)</text>
-
-                    <line x1="160" y1="40" x2="200" y2="40" stroke="#111827" stroke-width="2" marker-end="url(#arrow)" />
-                    <line x1="360" y1="40" x2="400" y2="40" stroke="#111827" stroke-width="2" marker-end="url(#arrow)" />
-                    <line x1="560" y1="40" x2="620" y2="40" stroke="#111827" stroke-width="2" marker-end="url(#arrow)" />
-                  </svg>
-                  <p class="muted">Flow: Developer -> CI & Validation -> Orchestrator (WranglerDeployer + D1 Manager) -> Cloudflare (Workers + D1)</p>
-                </div>
-
-                <h3>Expanded examples — programmatic & CLI</h3>
-
-                <h4>Programmatic: resilient deployment + migration</h4>
-                <pre><code>// Programmatic deployment example (with basic checks & error handling)
-import { WranglerDeployer } from '@tamyla/clodo-framework/deploy';
-
-const d = new WranglerDeployer({ env: 'production' });
-try {
-  const status = await d.validateEnvironment();
-  if(!status.ok) throw new Error('Environment validation failed');
-  await d.deploy();
-  const migrateResult = await d.runD1Migrations();
-  console.log('Migrations:', migrateResult);
-  await d.verifyDeployment();
-  console.log('Deployment complete');
-} catch (err) {
-  console.error('Deployment failed:', err);
-  // Optionally: d.rollback();
-}
-</code></pre>
-
-                <h4>CLI: quick tasks</h4>
-                <pre><code># Verify auth and Wrangler setup
-npx wrangler whoami --format=json
-
-# Dry-run deploy via clodo helper
-npx clodo deploy --env=staging --dry-run
-
-# Run D1 migrations
-npx clodo d1:migrate --env=production
-</code></pre>
-
-                <h3>Troubleshooting & best practices</h3>
-                <ul>
-                    <li>Verify authentication: <code>npx wrangler whoami</code>; Clodo runs the same check via <code>validateWranglerSetup()</code>.</li>
-                    <li>Validate <code>wrangler.toml</code> with <code>WranglerConfigManager</code> (checks <code>name</code>, <code>main</code>, <code>compatibility_date</code>, and D1 bindings).</li>
-                    <li>Inspect D1 migrations: <code>wrangler d1 migrations list</code> and apply with <code>wrangler d1 migrations apply &lt;database&gt;</code>. Always test migrations in staging first.</li>
-                    <li>Use dry-run deployments in CI to catch errors early: <code>npx clodo deploy --env=staging --dry-run</code>.</li>
-                </ul>
-
-                <p>Related links: <a href="https://github.com/tamylaa/clodo-framework" target="_blank" rel="noopener">GitHub repo</a> · <a href="https://www.npmjs.com/package/@tamyla/clodo-framework" target="_blank" rel="noopener">npm • @tamyla/clodo-framework v4.0.13</a></p>
-
-                <div class="release-panel callout" aria-labelledby="release-title">
-                  <div class="container">
-                    <h3 id="release-title">Release & Trust</h3>
-                    <div class="release-meta">
-                      <span class="version">v4.0.13</span>
-                      <small class="muted">Released Jan 11, 2026</small>
-                      <span class="badge"><img src="https://img.shields.io/npm/v/@tamyla/clodo-framework/latest.svg" alt="npm version"></span>
-                      <span class="badge"><img src="https://img.shields.io/github/actions/workflow/status/tamylaa/clodo-framework/ci.yml?branch=main" alt="CI status"></span>
-                    </div>
-                    <div class="release-bullets">
-                      <ul>
-                        <li>Automation-first releases & deterministic publish pipeline (semantic-release).</li>
-                        <li>D1 migrations & Wrangler integration improved — safer production deploys.</li>
-                        <li>Stronger CI & testing (lint, type-check, Playwright/Lighthouse verifications).</li>
-                      </ul>
-                    </div>
-                    <p class="release-links"><a class="link-pad" href="https://github.com/tamylaa/clodo-framework/releases/tag/v4.0.13" target="_blank" rel="noopener">View release on GitHub</a> · <a class="link-pad" href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/releases/v4.0.13.md" target="_blank" rel="noopener">Read release notes (draft)</a> · <a class="link-pad" href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener">Commit insights</a></p>
-                  </div>
-                </div>
-
-                <div id="product-demo" class="demo-section callout animate-on-scroll" aria-labelledby="demo-title">
-                  <div class="container">
-                    <h3 id="demo-title">Demo: Deploy → Migrate → Verify (15s)</h3>
-                    <div class="demo-grid">
-                      <figure class="demo-visual" aria-hidden="false">
-                        <video controls src="/images/product-demo.mp4" poster="/images/product-demo-poster.svg" autoplay muted loop playsinline width="560" height="315" aria-describedby="demo-desc" aria-label="Demo: validate, deploy, migrate, verify">
-                          <track kind="captions" src="/images/product-demo-captions.vtt" srclang="en" label="English captions">
-                          <!-- Fallback for browsers that don't support video -->
-                          <img src="/images/product-demo.svg" alt="Demo diagram: Validate, Deploy, Migrate, Verify">
-                        </video>
-                        <figcaption id="demo-desc" class="muted demo-caption">Short demo (15s): validate → deploy → run D1 migrations → verify. <a href="/downloads/product-demo-15s.gif">Download GIF</a> · <a href="/downloads/product-demo-15s.mp4">Download MP4</a></figcaption>
-                      </figure>
-
-                      <div class="demo-actions">
-                        <p class="muted">Quick command to try locally or in CI (use <code>--dry-run</code> for safe validation):</p>
-                        <div class="code-snippet" id="demo-cli-snippet">
-                          <code>npx clodo deploy --env=staging --dry-run</code>
-                          <button class="copy-btn" data-copy-target="#demo-cli-snippet" aria-label="Copy demo CLI snippet">Copy</button>
-                        </div>
-                        <p class="muted mt-small">Tip: Run this in CI as a dry-run to validate preflight checks and migrations before promoting to production.</p>
-                        <p class="release-links mt-medium"><a href="/how-to-migrate-from-wrangler" rel="noopener">Migration guide</a> · <a href="/development-deployment-guide" rel="noopener">Deployment patterns</a></p>
-                      </div>
-                    </div>
-
-                    <div class="demo-transcript" aria-hidden="false">
-                      <strong>Transcript:</strong>
-                      <p>0–3s: Validate environment and Wrangler auth. 4–8s: Deploy to staging via Clodo. 9–12s: Run D1 migrations. 13–15s: Verify deployment and health checks.</p>
-                    </div>
-
-                    <details class="rollback-walkthrough">
-                      <summary>Rollback micro-walkthrough</summary>
-                      <div class="walkthrough-body">
-                        <p>If a deployment introduces an issue, use the rollback helpers to restore a previous release safely. Example:</p>
-                        <pre><code>// Programmatic rollback example
-import { WranglerDeployer } from '@tamyla/clodo-framework/deploy';
-const d = new WranglerDeployer({env:'production'});
-await d.rollback({ toRelease: 'v4.0.12' });</code></pre>
-                        <p>Or via CLI:</p>
-                        <pre><code># Roll back to previous stable tag
-npx clodo rollback --to=v4.0.12 --env=production</code></pre>
-                        <p>See the <a href="/cloudflare-workers-development-guide">deployment rollbacks docs</a> for detailed steps and safety checks.</p>
-                      </div>
-                    </details>
-                  </div>
-                </div>
             </div>
         </section>
 
-        <section id="product-faq" aria-labelledby="faq-title" class="animate-fade-in delay-3">
-            <div class="container">
-                <h2 id="faq-title">Frequently asked questions</h2>
-                <div class="faq-accordion">
-                    <details class="faq-item" open>
-                        <summary class="faq-question">Does Clodo replace Wrangler?</summary>
-                        <div class="faq-answer">
-                            <p>Clodo complements Wrangler by providing orchestration, deployments, and D1 lifecycle tools on top of Wrangler's CLI. We rely on Wrangler for lower-level commands and add automation and validation around it.</p>
-                        </div>
-                    </details>
-
-                    <details class="faq-item">
-                        <summary class="faq-question">Can I run D1 migrations safely in production?</summary>
-                        <div class="faq-answer">
-                            <p>Yes — Clodo provides migration helpers and recommends staging dry-runs and verification steps before applying production migrations. Use <code>npx clodo d1:migrate --env=staging</code> first.</p>
-                        </div>
-                    </details>
-
-                    <details class="faq-item">
-                        <summary class="faq-question">How do I roll back a problematic deployment?</summary>
-                        <div class="faq-answer">
-                            <p>Clodo provides rollback helpers (where applicable) and supports atomic deploy strategies. See <a href="/cloudflare-workers-development-guide">docs: deployment rollbacks</a> for the recommended process.</p>
-                        </div>
-                    </details>
-
-                    <details class="faq-item">
-                        <summary class="faq-question">What versions of Wrangler are supported?</summary>
-                        <div class="faq-answer">
-                            <p>Clodo is built to work with current Wrangler releases; check the compatibility notes in the project releases (linked above) and the <code>wrangler.toml</code> validation output.</p>
-                        </div>
-                    </details>
-                </div>
+        <section class="ck-section" id="expert-assessment" aria-labelledby="expert-title">
+            <div class="ck-wrap">
+                <h2 id="expert-title">Help from the maintainers</h2>
+                <p>If you are planning a split into per-tenant databases or a large migration, you can pay for an architecture review or hands-on work. <a href="/pricing">See what is offered and what it costs</a>.</p>
             </div>
         </section>
 
-        <section id="competitive-comparison" class="animate-fade-in delay-1">
-            <div class="container">
-                <h2>Competitive Comparison</h2>
-                <div class="table-responsive">
-                    <table class="comparison-table" role="table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Feature</th>
-                                <th scope="col">Clodo Framework</th>
-                                <th scope="col">Wrangler CLI</th>
-                                <th scope="col">SST</th>
-                                <th scope="col">Serverless Framework</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <th scope="row">Service Scaffolding</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span> <span class="sr-only">(67+ files)</span></td>
-                                <td><span class="rating-stars" aria-label="2 out of 5">⭐⭐</span> <span class="text-muted">basic</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">Multi-Domain Deploy</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="1 out of 5">⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">State Management</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="1 out of 5">⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">Security Validation</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="2 out of 5">⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">Documentation</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">Test Coverage</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="4 out of 5">⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="3 out of 5">⭐⭐⭐</span></td>
-                            </tr>
-                            <tr>
-                                <th scope="row">Production Ready</th>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                                <td><span class="rating-stars" aria-label="5 out of 5">⭐⭐⭐⭐⭐</span></td>
-                            </tr>
-                        </tbody>
-                    </table>
+        <section class="ck-section ck-section--soft" id="social-proof" aria-labelledby="proof-title">
+            <div class="ck-wrap">
+                <h2 id="proof-title">Who uses it</h2>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card">
+                        <h3><a class="ck-card__link" href="/case-studies/healthcare-saas-platform">Healthcare: 67% Development Cost Savings</a></h3>
+                        <p>Fortune 500 healthcare company cut custom software development costs from $180K to $60K while maintaining 99.9% uptime.</p>
+                    </article>
+                    <article class="ck-card">
+                        <h3><a class="ck-card__link" href="/case-studies/fintech-payment-platform">FinTech: payment platform migration</a></h3>
+                        <p>Regional bank migrated legacy payment systems to Clodo Framework.</p>
+                    </article>
+                    <figure class="ck-card" style="margin:0">
+                        <blockquote style="margin:0;padding:0;border:0;background:none"><p>"Migrated our auth service from Lambda in a weekend. Cold starts went from 800ms to literally zero. Our users in Australia finally stopped complaining."</p></blockquote>
+                        <figcaption class="ck-note">Senior Engineer, Series B SaaS Startup. Verified User.</figcaption>
+                    </figure>
                 </div>
-
-                <div class="callout">
-                    <h3>Independent verdict</h3>
-                    <p>Based on feature coverage and documented case studies, Clodo Framework extends Wrangler’s capabilities with deployment orchestration, D1 lifecycle tooling, and CI-first validation.</p>
-                    <ul>
-                        <li>Deployment orchestration and multi-environment support</li>
-                        <li>Programmatic D1 lifecycle and migration tooling</li>
-                        <li>Scaffolding and automation to accelerate service bootstrapping</li>
-                        <li>Comprehensive test and release automation</li>
-                    </ul>
-                    <p>See <a href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener">commit insights</a> and linked case studies for methodology and evidence.</p>
-                </div>
+                <p class="ck-note" style="margin-top:1.5rem">500+ companies. Join thousands of developers in our community.</p>
             </div>
         </section>
+    </main>
 
-        <section id="expert-assessment" class="animate-fade-in delay-2" style="background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%); padding: var(--spacing-3xl) 0;">
-            <div class="container" style="text-align: center; max-width: 1000px;">
-                <h2 style="margin-bottom: var(--spacing-lg);">Independent Assessment</h2>
-                <p style="color: var(--text-secondary); margin-bottom: var(--spacing-2xl); max-width: 700px; margin-left: auto; margin-right: auto;">
-                    Independent analysis of the repository (see <a href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener">commit insights</a> and case studies) indicates the project has a strong modular architecture, thorough CI and testing, and purpose-built Wrangler & D1 automation. The report also highlights areas to improve (build system hardening and documentation alignment) to reach broader enterprise adoption.
-                </p>
+    <!--#include file="../templates/footer.html" -->
 
-                <div style="background: var(--bg-primary); padding: var(--spacing-2xl); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); border: 1px solid var(--border-color); margin-bottom: var(--spacing-2xl);">
-                    <h3 style="margin-bottom: var(--spacing-xl); color: var(--primary-color);">Key Strengths (Evidence-Backed)</h3>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--spacing-xl); text-align: left;">
-                        <div>
-                            <div style="display: flex; align-items: center; gap: var(--spacing-sm); margin-bottom: var(--spacing-md);">
-                                <span style="color: var(--success-color); font-size: 1.2rem;">✓</span>
-                                <strong>Modular Design</strong>
-                            </div>
-                            <p style="color: var(--text-secondary); margin: 0;">Reusable components and clear separation of concerns (see code scaffolds and core modules).</p>
-                        </div>
-
-                        <div>
-                            <div style="display: flex; align-items: center; gap: var(--spacing-sm); margin-bottom: var(--spacing-md);">
-                                <span style="color: var(--success-color); font-size: 1.2rem;">✓</span>
-                                <strong>Wrangler & D1 Integration</strong>
-                            </div>
-                            <p style="color: var(--text-secondary); margin: 0;">Programmatic deployers and D1 lifecycle utilities are present and tested.</p>
-                        </div>
-
-                        <div>
-                            <div style="display: flex; align-items: center; gap: var(--spacing-sm); margin-bottom: var(--spacing-md);">
-                                <span style="color: var(--success-color); font-size: 1.2rem;">✓</span>
-                                <strong>Testing & CI</strong>
-                            </div>
-                            <p style="color: var(--text-secondary); margin: 0;">Unit, e2e, visual regression, and CI pipelines described in repo and build workflows.</p>
-                        </div>
-
-                        <div>
-                            <div style="display: flex; align-items: center; gap: var(--spacing-sm); margin-bottom: var(--spacing-md);">
-                                <span style="color: var(--success-color); font-size: 1.2rem;">✓</span>
-                                <strong>Automation-First</strong>
-                            </div>
-                            <p style="color: var(--text-secondary); margin: 0;">Semantic-release and release automation reduce manual release overhead.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div style="text-align: center;">
-                    <p style="color: var(--text-secondary); font-style: italic; margin-bottom: var(--spacing-lg);">
-                        For full details and the underlying data, see the <a href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener">commit insights</a> and linked case studies.
-                    </p>
-                    <a href="https://github.com/tamylaa/clodo-framework/blob/main/content/release-notes/tamylaa/clodo-framework/commit-insights-summary.md" target="_blank" rel="noopener" class="btn btn--secondary">View Full Assessment</a>
-                </div>
-            </div>
-        </section>
-
-        <section id="testimonials" class="testimonials-section animate-fade-in delay-1" style="background: var(--bg-secondary); padding: var(--spacing-3xl) 0;">
-            <div class="container" style="text-align: center; max-width: 1200px;">
-                <h2 class="testimonials-title" style="margin-bottom: var(--spacing-xl);">Real Results from Real Companies</h2>
-
-                <div class="testimonials-grid">
-                    <a href="/case-studies/healthcare-saas-platform" class="case-study-card case-study-card--healthcare animate-on-scroll">
-                        <div class="case-study-badge">Healthcare</div>
-                        <h3 class="case-study-title">67% Development Cost Savings</h3>
-                        <p class="case-study-description">Fortune 500 healthcare company cut custom software development costs from $180K to $60K while maintaining 99.9% uptime.</p>
-                        <span class="case-study-link">Read Case Study →</span>
-                    </a>
-
-                    <a href="/case-studies/fintech-payment-platform" class="case-study-card case-study-card--fintech animate-on-scroll">
-                        <div class="case-study-badge">FinTech</div>
-                        <h3 class="case-study-title">Zero-Downtime Migration</h3>
-                        <p class="case-study-description">Regional bank completed seamless migration with 10x performance improvement and 80% reduction in operational costs.</p>
-                        <span class="case-study-link">Read Case Study →</span>
-                    </a>
-
-                    <div class="testimonial-card testimonial-card--featured animate-on-scroll">
-                        <div class="testimonial-quote">
-                            <p>"Migrated our auth service from Lambda in a weekend. Cold starts went from 800ms to literally zero. Our users in Australia finally stopped complaining."</p>
-                        </div>
-                        <div class="testimonial-author">
-                            <div class="testimonial-avatar">SE</div>
-                            <div class="testimonial-info">
-                                <div class="testimonial-name">Senior Engineer</div>
-                                <div class="testimonial-company">Series B SaaS Startup</div>
-                                <div class="testimonial-meta">
-                                    <span class="expertise-label">Verified User</span>
-                                    <span class="publish-date" data-date="2024-11-15">Nov 15, 2024</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="testimonials-stats">
-                    <div class="stat-item">
-                        <span class="stat-badge">●</span>
-                        <span class="stat-text">500+ companies</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="support" class="animate-fade-in delay-1" style="background: var(--bg-primary); padding: var(--spacing-3xl) 0; border-top: 1px solid var(--border-color);">
-            <div class="container" style="text-align: center; max-width: 1000px;">
-                <h2 style="margin-bottom: var(--spacing-lg);">Get Help When You Need It</h2>
-                <p style="color: var(--text-secondary); margin-bottom: var(--spacing-2xl);">
-                    Join thousands of developers in our community. Get answers fast with comprehensive documentation and active support.
-                </p>
-
-                <div class="grid-250" style="margin-bottom: var(--spacing-2xl);">
-                    <div class="feature-card support-card" style="text-align: center;" data-analytics-event="support-card-view" data-event-category="resources">
-                        <div class="support-icon">📚</div>
-                        <h3 style="margin-bottom: var(--spacing-sm);">Documentation</h3>
-                        <p style="color: var(--text-secondary); margin-bottom: var(--spacing-md);">Comprehensive guides, API references, and tutorials</p>
-                        <a href="/docs" class="btn btn--secondary" data-analytics-event="support-card-click" data-event-category="resources" data-event-label="Documentation">Read Docs</a>
-                    </div>
-
-                    <div class="feature-card support-card" style="text-align: center;" data-analytics-event="support-card-view" data-event-category="resources">
-                        <div class="support-icon">💬</div>
-                        <h3 style="margin-bottom: var(--spacing-sm);">Community</h3>
-                        <p style="color: var(--text-secondary); margin-bottom: var(--spacing-md);">Active Discord community with 2,000+ members</p>
-                        <a href="https://discord.gg/clodo" class="btn btn--secondary" target="_blank" rel="noopener" data-analytics-event="support-card-click" data-event-category="resources" data-event-label="Discord">Join Discord</a>
-                    </div>
-
-                    <div class="feature-card support-card" style="text-align: center;" data-analytics-event="support-card-view" data-event-category="resources">
-                        <div class="support-icon">🎯</div>
-                        <h3 style="margin-bottom: var(--spacing-sm);">Enterprise Support</h3>
-                        <p style="color: var(--text-secondary); margin-bottom: var(--spacing-md);">Dedicated support with SLA guarantees</p>
-                        <a href="/pricing#contact" class="btn btn--secondary" data-analytics-event="support-card-click" data-event-category="resources" data-event-label="Enterprise">Contact Sales</a>
-                    </div>
-
-                    <div class="feature-card support-card" style="text-align: center;" data-analytics-event="support-card-view" data-event-category="resources">
-                        <div class="support-icon">🐛</div>
-                        <h3 style="margin-bottom: var(--spacing-sm);">Bug Reports</h3>
-                        <p style="color: var(--text-secondary); margin-bottom: var(--spacing-md);">Report issues and request features on GitHub</p>
-                        <a href="https://github.com/tamylaa/clodo-framework/issues" class="btn btn--secondary" target="_blank" rel="noopener" data-analytics-event="support-card-click" data-event-category="resources" data-event-label="GitHub">Report Issue</a>
-                    </div>
-                </div>
-
-                <div style="background: var(--bg-secondary); padding: var(--spacing-xl); border-radius: var(--radius-lg);">
-                    <h4 style="margin-bottom: var(--spacing-md);">Quick Start Resources</h4>
-                    <div style="display: flex; justify-content: center; gap: var(--spacing-lg); flex-wrap: wrap;">
-                        <a href="/quick-start" style="color: var(--primary-color); text-decoration: none; font-weight: 500;">🚀 Quick Start Guide</a>
-                        <a href="/examples" style="color: var(--primary-color); text-decoration: none; font-weight: 500;">💡 Code Examples</a>
-                        <a href="/how-to-migrate-from-wrangler" style="color: var(--primary-color); text-decoration: none; font-weight: 500;">🔄 Migration Guide</a>
-                        <a href="/docs" style="color: var(--primary-color); text-decoration: none; font-weight: 500;">🔧 Documentation</a>
-                    </div>
-                </div>
-            </div>
-        <section id="cta" class="cta-section animate-fade-in delay-1">
-            <div class="cta-wrapper">
-                <div class="container">
-                    <div class="cta-content">
-                        <h2>Ready to Ship Faster?</h2>
-                        <p class="cta-subtitle">
-                            Join 500+ companies already using Clodo Framework to automate their Cloudflare deployments.
-                            Start free today and see results in minutes.
-                        </p>
-
-                        <div class="cta-urgency">
-                            <p class="cta-urgency-text">⚡ Limited Time: Free Pro Trial for the next 30 days</p>
-                            <p class="cta-urgency-note">Get all Pro features free while we finalize enterprise features</p>
-                        </div>
-
-                        <div class="cta-actions">
-                            <a href="#get-clodo" class="btn btn--primary cta-primary-btn" data-analytics-event="main-cta-click" data-event-category="conversion" data-event-label="Start Free Trial">
-                                🚀 Start Free Trial
-                            </a>
-                            <a href="/docs" class="btn btn--secondary cta-secondary-btn" data-analytics-event="main-cta-click" data-event-category="engagement" data-event-label="View Documentation">
-                                📖 View Documentation
-                            </a>
-                        </div>
-
-                        <div class="cta-footer">
-                            <p>No credit card required • Free forever plan available • Enterprise support included</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
-
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-
-
