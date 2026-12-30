@@ -1,355 +1,183 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Developer Documentation - Clodo Framework Guide for Workers</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clodo Documentation: Install, Create, Migrate, Deploy</title>
+    <meta name="description" content="Install Clodo, generate a Cloudflare Worker service, check it, run D1 migrations and deploy it. Includes runtime modules, configuration and troubleshooting.">
     <link rel="canonical" href="https://www.clodo.dev/docs">
-    <meta name="description" content="Complete Cloudflare developer documentation. Learn Cloudflare Workers, edge computing, and serverless development with Clodo Framework. Comprehensive guides, tutorials, and API references.">
-    <meta name="keywords" content="cloudflare developer docs, cloudflare documentation, cloudflare workers guide, edge computing documentation, serverless framework docs, clodo framework documentation, cloudflare api documentation">
-    <meta name="author" content="Clodo Framework Team">
-    <meta name="article:author" content="Clodo Framework">
-    <meta name="article:published_time" content="2024-09-01T00:00:00Z">
-    <meta name="article:modified_time" content="2024-11-25T00:00:00Z">
-    <meta name="article:section" content="Documentation">
-    <meta name="article:tag" content="Cloudflare Workers">
-    <meta name="article:tag" content="Serverless">
-    <meta name="article:tag" content="Edge Computing">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="dns-prefetch" href="//github.com">
-    <link rel="dns-prefetch" href="//api.github.com">
-    
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    
-    <!-- Geo-targeting for International SEO -->
-    <meta name="geo.region" content="US">
-    <meta name="geo.country" content="United States">
-    <meta name="geo.region" content="DE">
-    <meta name="geo.country" content="Germany">
-    <meta name="geo.region" content="IT">
-    <meta name="geo.country" content="Italy">
-    <meta name="geo.region" content="BR">
-    <meta name="geo.country" content="Brazil">
-    <meta name="geo.region" content="BE">
-    <meta name="geo.country" content="Belgium">
-    <meta name="geo.region" content="IN">
-    <meta name="geo.country" content="India">
-    <meta name="geo.region" content="PY">
-    <meta name="geo.country" content="Paraguay">
-    
-    <!-- International Content Distribution -->
-    <meta name="distribution" content="global">
-    <meta name="target" content="all">
-    <meta name="language" content="en">
-    
-    <!-- Additional Link Relations for SEO -->
-    <link rel="author" href="https://github.com/tamylaa/clodo-framework">
-    <link rel="help" href="/docs">
-    <link rel="next" href="/cloudflare-workers-guide">
-    
-    <!-- Schema.org Documentation -->
-    <!-- Learning Resource Schema -->
-    <!-- BreadcrumbList Schema -->
-    "datePublished": "2024-09-01",
-        "dateModified": "2024-11-25",
-        "author": {
-            "@type": "Organization",
-            "name": "Clodo Framework",
-            "url": "https://clodo.dev"
-        },
-        "publisher": {
-            "@type": "Organization",
-            "name": "Clodo Framework",
-            "url": "https://clodo.dev",
-            "logo": {
-                "@type": "ImageObject",
-                "url": "https://clodo.dev/icons/icon-512.png"
-            }
-        },
-        "mainEntityOfPage": {
-            "@type": "WebPage",
-            "@id": "https://clodo.dev/docs.html"
-        },
-        "about": {
-            "@type": "SoftwareApplication",
-            "name": "Clodo Framework",
-            "applicationCategory": "DeveloperApplication",
-            "operatingSystem": "Cross-platform"
-        },
-        "proficiencyLevel": "Beginner to Advanced",
-        "dependencies": "Node.js 18+, npm, Cloudflare Account"
-    }
-    </script>
-
-    <!-- SoftwareApplication Schema for Clodo Framework -->
-    <!-- BreadcrumbList Schema -->
-    <!-- FAQ Schema for Rich Snippets -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Docs",
-      "item": "https://clodo.dev/docs"
-    }
-  ]
-}
-</script>
 </head>
 <body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main id="main-content">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Clodo documentation</h1>
+                <p class="ck-lead">Install the package, generate a Worker service, check it and deploy it. Already have a Worker? Go to <a href="/how-to-migrate-from-wrangler">adding Clodo to an existing project</a>.</p>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>Documentation</span>
-            </div>
-        </nav>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#getting-started">Install</a></li><li><a href="#create">Create a service</a></li><li><a href="#check">Check it</a></li><li><a href="#deployment">Deploy</a></li><li><a href="#database">Migrate databases</a></li><li><a href="#runtime">Runtime modules</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#security">Security</a></li><li><a href="#troubleshooting">Troubleshooting</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <section id="getting-started">
+                    <h2>Install</h2>
+                    <p>You need Node.js 22.19 or later, npm, and a Cloudflare account. Install Clodo as a dev dependency, so everyone on the project gets the same version:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npm install --save-dev @tamyla/clodo-framework wrangler
+npx clodo-service --version</code></pre></figure>
+                    <p>You can also run it once without installing it:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx -p @tamyla/clodo-framework clodo-service --help</code></pre></figure>
+                    <div class="ck-callout"><p><strong>Use the full package name.</strong> The packages are <code>@tamyla/clodo-framework</code> and <code>@tamyla/clodo-runtime</code>. Packages with similar names, such as <code>create-clodo-service</code>, are not ours.</p></div>
+                </section>
 
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1>Cloudflare Developer Documentation</h1>
-                    <p>Complete guide to Cloudflare Workers development with Clodo Framework. Learn edge computing, serverless APIs, database integration, and production deployment. From beginner tutorials to enterprise patterns.</p>
-                    <div class="doc-meta">
-                        <time datetime="2024-11-25" class="last-updated">Last updated: November 25, 2024</time>
-                    </div>
-                    <div class="hero-actions">
-                        <a href="#getting-started" class="btn btn--primary">Get Started</a>
-                        <a href="/cloudflare-workers-guide" class="btn btn--secondary">Workers Guide</a>
-                    </div>
-                </div>
-            </div>
-        </section>
+                <section id="create">
+                    <h2>Create a service</h2>
+                    <p>Run <code>create</code> and answer the questions. It asks for a service name, a type, your domain and your Cloudflare IDs.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service create
+cd my-service
+npm install</code></pre></figure>
+                    <p>In a script or CI, pass everything as flags:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service create --non-interactive \
+  --service-name notes-api \
+  --service-type data-service \
+  --domain-name example.com \
+  --environment development \
+  --cloudflare-token "$CLOUDFLARE_API_TOKEN" \
+  --cloudflare-account-id "$CLOUDFLARE_ACCOUNT_ID" \
+  --cloudflare-zone-id "$CLOUDFLARE_ZONE_ID"</code></pre></figure>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Service types. Run npx clodo-service list-types to see the features each one turns on."><table><caption>Service types. Run <code>npx clodo-service list-types</code> to see the features each one turns on.</caption><thead><tr><th scope="col">Type</th><th scope="col">Start here for</th></tr></thead><tbody>
+<tr><th scope="row"><code>data-service</code></th><td>An API over a D1 database</td></tr>
+<tr><th scope="row"><code>auth-service</code></th><td>Login, users and permissions</td></tr>
+<tr><th scope="row"><code>content-service</code></th><td>Files, search and cached content</td></tr>
+<tr><th scope="row"><code>api-gateway</code></th><td>Routing, rate limits and auth in front of other services</td></tr>
+<tr><th scope="row"><code>generic</code></th><td>Anything else. This is the default</td></tr>
+</tbody></table></div>
+                    <p>The generator writes 27 files. These are the ones you will edit first:</p>
+                    <figure class="ck-code"><figcaption>notes-api/</figcaption><pre tabindex="0"><code>src/worker/index.js             <span class="c"># routes and the fetch handler</span>
+src/schemas/service-schema.js   <span class="c"># input validation</span>
+src/config/domains.js           <span class="c"># domains and Cloudflare IDs</span>
+wrangler.toml                   <span class="c"># bindings and environments</span>
+.github/workflows/              <span class="c"># CI and deploy workflows</span>
+test/                           <span class="c"># unit and integration tests</span></code></pre></figure>
+                </section>
 
-        <section id="getting-started">
-            <div class="container">
-                <h2>🚀 Getting Started in 5 Minutes</h2>
+                <section id="check">
+                    <h2>Check it before you deploy</h2>
+                    <p><code>doctor</code> checks that Wrangler is installed, the expected files exist, the config is valid, a Cloudflare token is set and no secrets are in the source. It exits with an error if something is wrong, so it works as a CI step.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service doctor            <span class="c"># run every check</span>
+npx clodo-service doctor --fix      <span class="c"># try to repair what it finds</span>
+npx clodo-service doctor --strict   <span class="c"># treat warnings as errors</span></code></pre></figure>
+                    <p>To run the Worker on your own machine, use Wrangler as usual:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler dev</code></pre></figure>
+                </section>
 
-                <h3>Installation</h3>
-                <pre><code>npm install @tamyla/clodo-framework</code></pre>
+                <section id="deployment">
+                    <h2>Deploy</h2>
+                    <p>Set your credentials in the environment, look at a dry run, then deploy. The default environment is production, so name the one you want.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+export CLOUDFLARE_ZONE_ID=...
 
-                <h3>Create Your First Service</h3>
-                <pre><code>npx create-clodo-service my-new-service --type data-service</code></pre>
+npx clodo-service deploy --environment staging --dry-run
+npx clodo-service deploy --environment staging</code></pre></figure>
+                    <p>In CI, add <code>--yes</code> to skip the confirmation prompt. If you would rather keep your current process, <code>npx wrangler deploy</code> works on a generated service too.</p>
+                    <div class="ck-callout"><p><strong>There is no automatic rollback.</strong> To return to an earlier version of the code, run <code>npx wrangler rollback</code>. It does not undo database changes.</p></div>
+                </section>
 
-                <h3>Development Setup</h3>
-                <pre><code>cd my-new-service
-npm install
-npm run dev</code></pre>
+                <section id="database">
+                    <h2>Migrate databases</h2>
+                    <p>For one database, use Wrangler. For many, list them in a file and let Clodo go through them:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service db migrate --config fleet.json --env production --dry-run
+npx clodo-service db migrate --config fleet.json --env production</code></pre></figure>
+                    <p>Production databases are backed up before the migration starts. The full steps, the file format and a CI example are in <a href="/docs/d1-fleet-migrations">how to migrate many D1 databases</a>.</p>
+                </section>
 
-                <h3>Deploy to Production</h3>
-                <pre><code>npm run deploy</code></pre>
+                <section id="runtime">
+                    <h2 id="api">Runtime modules</h2>
+                    <p>Import these inside your Worker from <code>@tamyla/clodo-framework/runtime</code>. This is a complete API with routes, CORS and error handling:</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>import {
+  createEnhancedRouter, composeMiddleware,
+  createCorsMiddleware, createErrorHandler
+} from '@tamyla/clodo-framework/runtime';
 
-                <p><strong>That's it!</strong> Your service is now running on Cloudflare Workers with enterprise-grade security, database integration, and automated deployment.</p>
+const router = createEnhancedRouter(null, { autoRegisterGenericRoutes: false });
 
-                <div class="learn-more-section">
-                    <h3>📚 Learn More</h3>
-                    <p>Deep dive into Cloudflare Workers development:</p>
-                    <ul>
-                        <li><a href="/cloudflare-workers-development-guide">Complete Cloudflare Workers Development Guide 2025</a> - Master edge computing, D1 database, KV storage, and deployment best practices</li>
-                        <li><a href="/what-is-cloudflare-workers">What is Cloudflare Workers?</a> - Understanding the platform fundamentals</li>
-                        <li><a href="/examples">Code Examples</a> - Real-world implementation patterns</li>
-                    </ul>
-                </div>
-            </div>
-        </section>
+router.get('/health', (c) =&gt; c.json({ status: 'ok' }));
+router.get('/notes/:id', (c) =&gt; c.json({ id: c.req.param('id') }));
+router.post('/notes', async (c) =&gt; c.json(await c.req.json(), 201));
 
-        <section id="concepts">
-            <div class="container">
-                <h2>Core Concepts</h2>
-
-                <h3>Service Types</h3>
-                <div class="service-types-grid">
-                    <div class="service-type">
-                        <h4>🗄️ Data Service</h4>
-                        <p>Database CRUD operations with Cloudflare D1 integration, schema management, and query optimization.</p>
-                    </div>
-                    <div class="service-type">
-                        <h4>🔐 Authentication Service</h4>
-                        <p>User authentication, authorization, JWT token management, and session handling.</p>
-                    </div>
-                    <div class="service-type">
-                        <h4>🌍 API Gateway</h4>
-                        <p>Request routing, rate limiting, API orchestration, and cross-service communication.</p>
-                    </div>
-                    <div class="service-type">
-                        <h4>📝 Content Service</h4>
-                        <p>Content management, CMS functionality, and dynamic content delivery.</p>
-                    </div>
-                </div>
-
-                <h3>🔒 Security-by-Default Architecture</h3>
-                <p>Clodo Framework implements comprehensive security validation:</p>
-                <ul>
-                    <li><strong>API Token Security</strong>: AES-256-CBC encrypted storage with automatic prompting</li>
-                    <li><strong>Dummy Key Prevention</strong>: Blocks deployment of development/test keys to production</li>
-                    <li><strong>Weak Secret Detection</strong>: Validates password strength and entropy</li>
-                    <li><strong>URL Security</strong>: Enforces HTTPS in production, blocks localhost in live environments</li>
-                    <li><strong>JWT Validation</strong>: Ensures proper JWT secret strength and configuration</li>
-                </ul>
-
-                <h3>🗓ï¸ Domain Configuration Management</h3>
-                <p>Centralized configuration system with runtime discovery:</p>
-                <ul>
-                    <li><strong>JSON-based Configuration</strong>: Environment-specific settings with validation</li>
-                    <li><strong>Runtime Discovery</strong>: Services automatically discover and configure themselves</li>
-                    <li><strong>Feature Flags</strong>: Declarative feature management with domain-specific overrides</li>
-                    <li><strong>Multi-tenant Support</strong>: Customer isolation and configuration management</li>
-                </ul>
-
-                <h3>⚡ Performance & Caching</h3>
-                <p>Optimized for Cloudflare's edge network:</p>
-                <ul>
-                    <li><strong>Schema Caching</strong>: Database schema caching for improved performance</li>
-                    <li><strong>SQL Query Caching</strong>: Intelligent query result caching</li>
-                    <li><strong>Validation Caching</strong>: Security validation result caching</li>
-                    <li><strong>Global Replication</strong>: Edge-optimized data distribution</li>
-                </ul>
-            </div>
-        </section>
-
-        <section id="cloudflare-docs" class="cloudflare-docs-section">
-            <div class="container">
-                <h2>📚 Cloudflare Developer Resources</h2>
-                <p>Essential documentation for Cloudflare Workers development, from basics to advanced patterns.</p>
-
-                <div class="docs-grid">
-                    <div class="doc-card">
-                        <h3><a href="/what-is-cloudflare-workers">What are Cloudflare Workers?</a></h3>
-                        <p>Learn the fundamentals of serverless functions at the edge. Understand how Workers differ from traditional serverless platforms.</p>
-                    </div>
-
-                    <div class="doc-card">
-                        <h3><a href="/cloudflare-workers-guide">Complete Workers Guide</a></h3>
-                        <p>Comprehensive tutorial covering installation, deployment, databases, and production best practices.</p>
-                    </div>
-
-                    <div class="doc-card">
-                        <h3><a href="/workers-vs-lambda">Workers vs AWS Lambda</a></h3>
-                        <p>Detailed comparison of performance, cost, and developer experience between Cloudflare Workers and AWS Lambda.</p>
-                    </div>
-
-                    <div class="doc-card">
-                        <h3><a href="/framework-comparison">Framework Comparison</a></h3>
-                        <p>Compare Clodo Framework with Hono, Worktop, and other Cloudflare Workers frameworks.</p>
-                    </div>
-
-                    <div class="doc-card">
-                        <h3><a href="/worker-scaffolding-tools">Scaffolding Tools</a></h3>
-                        <p>Automated code generation for enterprise patterns, authentication, databases, and API endpoints.</p>
-                    </div>
-
-                    <div class="doc-card">
-                        <h3><a href="https://developers.cloudflare.com/workers/" target="_blank">Official Cloudflare Docs →</a></h3>
-                        <p>Official Cloudflare Workers documentation for core platform features and APIs.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="api">
-            <div class="container">
-                <h2>API Reference</h2>
-
-                <h3>🔧 CLI Commands</h3>
-                <div class="api-commands">
-                    <div class="command-group">
-                        <h4>Service Management</h4>
-                        <pre><code>npx create-clodo-service <name> --type <type>  # Create new service
-npx @tamyla/clodo-framework --help              # Show all commands</code></pre>
-                    </div>
-
-                    <div class="command-group">
-                        <h4>Available Service Types</h4>
-                        <pre><code>--type data-service      # Database operations
---type auth-service      # Authentication & authorization
---type api-gateway       # API routing & orchestration
---type content-service   # Content management & CMS</code></pre>
-                    </div>
-                </div>
-
-                <h3>📚 Core Classes & Functions</h3>
-                <div class="api-reference">
-                    <div class="api-item">
-                        <h4>FeatureFlagManager</h4>
-                        <pre><code>import { FeatureFlagManager } from '@tamyla/clodo-framework';
-
-const featureManager = new FeatureFlagManager();
-await featureManager.setDomain(domainConfig);
-const isEnabled = featureManager.isEnabled('featureName');</code></pre>
-                    </div>
-
-                    <div class="api-item">
-                        <h4>Domain Configuration</h4>
-                        <pre><code>import { initializeService } from '@tamyla/clodo-framework';
+const middleware = composeMiddleware(
+  createCorsMiddleware({ origins: ['https://app.example.com'] }),
+  createErrorHandler()
+);
 
 export default {
-  async fetch(request, env, ctx) {
-    const service = initializeService(env);
-    // Service automatically discovers domain configuration
+  fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    return middleware.execute(request, () =&gt;
+      router.handleRequest(request.method, pathname, request, env, ctx));
   }
-};</code></pre>
-                    </div>
+};</code></pre></figure>
+                    <div class="ck-callout"><p><strong>Do not import from the package root in a Worker.</strong> <code>@tamyla/clodo-framework</code> includes the CLI, which needs Node.js and cannot be bundled for Workers.</p></div>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Entry points under @tamyla/clodo-framework that you can import in a Worker."><table><caption>Entry points under <code>@tamyla/clodo-framework</code> that you can import in a Worker.</caption><thead><tr><th scope="col">Import from</th><th scope="col">What is in it</th></tr></thead><tbody>
+<tr><th scope="row"><code>/runtime</code></th><td>Everything that is safe in a Worker, in one entry point</td></tr>
+<tr><th scope="row"><code>/routing</code></th><td><code>createEnhancedRouter</code>, <code>createRequestContext</code></td></tr>
+<tr><th scope="row"><code>/middleware</code></th><td><code>composeMiddleware</code>, <code>createCorsMiddleware</code>, <code>createBearerAuth</code>, <code>createApiKeyAuth</code>, <code>createRateLimitGuard</code>, <code>createErrorHandler</code>, <code>createLogger</code></td></tr>
+<tr><th scope="row"><code>/utilities/kv</code></th><td><code>KVStorage</code>, <code>KVCache</code>, <code>KVWithMetadata</code></td></tr>
+<tr><th scope="row"><code>/utilities/storage</code></th><td><code>R2Storage</code> and upload helpers</td></tr>
+<tr><th scope="row"><code>/utilities/queues</code></th><td><code>QueueProducer</code>, <code>QueueConsumer</code>, <code>MessageBuilder</code></td></tr>
+<tr><th scope="row"><code>/utilities/ai</code></th><td><code>AIClient</code>, <code>streamAIResponse</code></td></tr>
+<tr><th scope="row"><code>/services</code></th><td><code>GenericDataService</code> and <code>createDataService</code> for D1</td></tr>
+</tbody></table></div>
+                    <p>See each of them in use on the <a href="/examples">examples page</a>.</p>
+                </section>
 
-                    <div class="api-item">
-                        <h4>Security Validation</h4>
-                        <pre><code>import { createFeatureGuard } from '@tamyla/clodo-framework';
+                <section id="configuration">
+                    <h2>Configuration</h2>
+                    <p>Most commands accept <code>--config-file</code> with defaults in JSON, so you do not repeat flags. To see the fields a file may contain, and to check one:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx clodo-service config-schema show deploy
+npx clodo-service config-schema validate clodo-deploy.json</code></pre></figure>
+                    <p>Bindings, routes and environments stay in <code>wrangler.toml</code>. Clodo does not add a second place for them.</p>
+                </section>
 
-const guardedHandler = createFeatureGuard('premiumFeature')(
-  premiumHandler
-);</code></pre>
-                    </div>
-                </div>
+                <section id="security">
+                    <h2>Security</h2>
+                    <ul class="ck-list">
+                        <li>Keep API tokens in environment variables or your CI's secret store. Do not put them in <code>--token</code> on a shared machine, where they end up in shell history.</li>
+                        <li>Give the token only the permissions it needs. A migration job needs D1 edit access and nothing else.</li>
+                        <li>Store Worker secrets with <code>npx wrangler secret put NAME</code>.</li>
+                        <li>Run <code>npx clodo-service secrets scan</code> before the first commit, and <code>secrets validate</code> in CI.</li>
+                    </ul>
+                    <p>To report a vulnerability, email <a href="mailto:product@clodo.dev">product@clodo.dev</a> instead of opening a public issue.</p>
+                </section>
 
-                <h3>🔗 Additional Resources</h3>
-                <ul>
-                    <li><a href="https://github.com/tamylaa/clodo-framework" target="_blank">Complete Documentation on GitHub</a></li>
-                    <li><a href="https://github.com/tamylaa/clodo-framework/tree/main/docs/api" target="_blank">Full API Reference</a></li>
-                    <li><a href="https://github.com/tamylaa/clodo-framework/tree/main/i-docs" target="_blank">Internal Documentation</a></li>
-                </ul>
+                <section id="troubleshooting">
+                    <h2>Troubleshooting</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Common problems."><table><caption>Common problems.</caption><thead><tr><th scope="col">What you see</th><th scope="col">Why</th><th scope="col">What to do</th></tr></thead><tbody>
+<tr><th scope="row"><code>Wrangler CLI is not installed or not in PATH</code></th><td><code>doctor</code> could not run Wrangler</td><td>Run <code>npm install --save-dev wrangler</code>, then run <code>doctor</code> through <code>npx</code></td></tr>
+<tr><th scope="row"><code>No Cloudflare API token found</code></th><td><code>CLOUDFLARE_API_TOKEN</code> is not set in this shell</td><td>Create a token in the Cloudflare dashboard and export it</td></tr>
+<tr><th scope="row"><code>File not found: validation-config.json</code></th><td>You have no custom checks. The defaults are used</td><td>Nothing, or run <code>npx clodo-service init-config</code> to add your own</td></tr>
+<tr><th scope="row">A build error that names <code>child_process</code> or <code>fs</code></th><td>Your Worker imports the package root</td><td>Change the import to <code>@tamyla/clodo-framework/runtime</code></td></tr>
+<tr><th scope="row"><code>D1 DB is overloaded</code></th><td>Queries reach the database faster than it can run them</td><td>See the <a href="/cloudflare-d1-errors">D1 error guide</a></td></tr>
+</tbody></table></div>
+                    <p>Still stuck? <a href="https://github.com/tamylaa/clodo-framework/issues" rel="noopener">Open an issue</a> with the command, the full output, and the versions of Node.js, Wrangler and Clodo.</p>
+                </section>
             </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
+        </div>
+    </main>
 
-    
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
+    <!--#include file="../templates/footer.html" -->
 
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

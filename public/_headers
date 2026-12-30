@@ -112,26 +112,52 @@
   ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
-# AI Agent Resources - ALLOW INDEXING (Critical for AI Discovery)
-/structured-data.html
-  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
-  ! Cache-Control
-  Cache-Control: public, max-age=86400
-  
+# Tools and leftovers that work but should not be in search results
+/structured-data
+  X-Robots-Tag: noindex, follow
+
+/content-performance-monitoring
+  X-Robots-Tag: noindex, nofollow
+
+/test-has-selector
+  X-Robots-Tag: noindex, nofollow
+
+/google1234567890abcdef
+  X-Robots-Tag: noindex, nofollow
+
+/roi-calculator
+  X-Robots-Tag: noindex, follow
+
+/ruby-on-rails-cloudflare-integration
+  X-Robots-Tag: noindex, follow
+
+# Old page experiments. Each one repeats a page that is indexed
+/experiments/*
+  X-Robots-Tag: noindex, follow
+
+/assets/latency-calculator
+  X-Robots-Tag: noindex, follow
+
+# Machine-readable files
 /sitemap.xml
-  X-Robots-Tag: index, follow
   ! Cache-Control
   Cache-Control: public, max-age=3600
 
-/structured-data
-  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1
-  ! Cache-Control
-  Cache-Control: public, max-age=86400
-  
-/sitemap.xml
-  X-Robots-Tag: index, follow
+/feed.xml
   ! Cache-Control
   Cache-Control: public, max-age=3600
+  Content-Type: application/rss+xml; charset=utf-8
+
+/llms.txt
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+  Content-Type: text/plain; charset=utf-8
+
+/llms-full.txt
+  X-Robots-Tag: noindex
+  ! Cache-Control
+  Cache-Control: public, max-age=3600
+  Content-Type: text/plain; charset=utf-8
 
 # Main content pages - FULL INDEXING for SEO
 /*.html

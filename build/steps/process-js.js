@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 let terser = null;
 try { terser = require('terser'); } catch (e) { /* terser not installed — fallback used */ }
 import { minifyJs } from '../utils/minify.js';
+import { versionImports } from '../utils/js-version.js';
 
 export async function copyJs() {
     console.log('[JS] Copying and Minifying JavaScript...');
@@ -63,7 +64,7 @@ export async function copyJs() {
                 // eslint-disable-next-line no-await-in-loop
                 await hashRecursive(srcPath, destPath, relPath);
             } else if (item.endsWith('.js')) {
-                const content = readFileSync(srcPath, 'utf8');
+                const content = versionImports(readFileSync(srcPath, 'utf8'));
                 if (terser && typeof terser.minify === 'function') {
                     try {
                         const minRes = await terser.minify({ [item]: content }, { sourceMap: { filename: item, url: item + '.map' }, compress: { passes: 2 }, mangle: true });

@@ -1,395 +1,105 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Workers Cold Start Optimization: Eliminate Latency Spikes | Clodo Framework</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers Cold Starts: What They Are, How to Cut Them</title>
+    <meta name="description" content="Workers start in milliseconds, but a cold isolate still parses and runs your global scope. Measure it, shrink the bundle and move work out of startup.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-workers-cold-start-optimization">
-    <meta name="description" content="Eliminate Cloudflare Workers cold starts completely. Learn advanced optimization techniques, caching strategies, and Clodo Framework's zero-cold-start architecture for consistent sub-100ms responses.">
-    <meta name="keywords" content="cloudflare workers cold start, cold start optimization, edge computing performance, zero cold starts, latency optimization, serverless performance, clodo framework">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-    <meta property="og:title" content="Cloudflare Workers Cold Start Optimization: Zero Latency Spikes">
-    <meta property="og:description" content="Eliminate cold starts completely with Clodo Framework. Learn advanced caching, pre-warming, and optimization techniques for consistent performance.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-workers-cold-start-optimization">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Cloudflare Workers Cold Start Optimization">
-    <meta name="twitter:description" content="Eliminate cold starts with advanced optimization techniques and Clodo Framework's zero-cold-start architecture.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- Article Schema -->
-    <!-- HowTo Schema for Cold Start Optimization -->
-    <!-- FAQ Structured Data -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare Workers Cold Start Optimization",
-      "item": "https://clodo.dev/cloudflare-workers-cold-start-optimization"
-    }
-  ]
-}
-</script>
 </head>
 <body>
-    <!--#include virtual="/includes/header.html" -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
 
-    <main id="main-content">
-        <section class="hero">
-            <div class="container">
-                <h1>🚀 Eliminate Cold Starts: Zero-Latency Cloudflare Workers</h1>
-                <p class="hero-subtitle">Master advanced optimization techniques to achieve consistent sub-100ms response times and eliminate cold start latency spikes completely.</p>
-                <div class="hero-stats">
-                    <div class="stat">
-                        <div class="stat-number">0ms</div>
-                        <div class="stat-label">Cold Start Time</div>
-                    </div>
-                    <div class="stat">
-                        <div class="stat-number">&lt;100ms</div>
-                        <div class="stat-label">P95 Response Time</div>
-                    </div>
-                    <div class="stat">
-                        <div class="stat-number">99.9%</div>
-                        <div class="stat-label">Uptime SLA</div>
-                    </div>
-                </div>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Cloudflare Workers cold starts</h1>
+                <p class="ck-lead">Workers do have cold starts. They are short, and the part you control is your own startup code. Here is how to measure it and make it smaller.</p>
             </div>
-        </section>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#what">What a cold start is</a></li><li><a href="#measure">Measure yours</a></li><li><a href="#global">Do less in the global scope</a></li><li><a href="#bundle">Ship less code</a></li><li><a href="#myths">What does not help</a></li><li><a href="#other">If it is slow and not cold</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="what">
+                    <h2>What a cold start is</h2>
+                    <p>When no copy of your Worker is running on a machine, Cloudflare creates an isolate, loads your code and runs everything outside your handlers. Only then can it answer the request. After that, the same isolate serves many more requests without that step.</p>
+                    <p>There is no virtual machine or language runtime to boot, because the process is already running. Your global scope has at most 1 second to finish. A deploy that takes longer is rejected.</p>
+                </section>
+                <section id="measure">
+                    <h2>Measure yours</h2>
+                    <p>Wrangler prints the startup time when you deploy. To see what takes the time, record a profile and open it in the Performance tab of Chrome DevTools:</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler deploy          <span class="c"># look for "Worker Startup Time"</span>
+npx wrangler check startup   <span class="c"># writes a CPU profile</span></code></pre></figure>
+                    <p>Fix it if startup takes more than a few tens of milliseconds. Below that, a slow query costs you much more.</p>
+                </section>
+                <section id="global">
+                    <h2>Do less in the global scope</h2>
+                    <p>Code outside a handler runs on every cold start, even for requests that do not need it. Build expensive things on first use:</p>
+                    <figure class="ck-code"><figcaption>Slow: runs on every cold start</figcaption><pre tabindex="0"><code>import { buildSchema } from './schema.js';
 
-        <section class="content">
-            <div class="container">
-                <div class="content-grid">
-                    <aside class="toc">
-                        <h2 id="table-of-contents">Table of Contents</h2>
-                        <nav aria-label="Table of contents">
-                            <ul>
-                                <li><a href="#problem">The Cold Start Problem</a></li>
-                                <li><a href="#causes">Root Causes & Solutions</a></li>
-                                <li><a href="#caching">Global Caching Strategy</a></li>
-                                <li><a href="#bundle">Bundle Optimization</a></li>
-                                <li><a href="#connections">Connection Pooling</a></li>
-                                <li><a href="#clodo">Clodo Framework Solution</a></li>
-                                <li><a href="#monitoring">Performance Monitoring</a></li>
-                                <li><a href="#results">Real-World Results</a></li>
-                            </ul>
-                        </nav>
-                    </aside>
+const schema = buildSchema();
 
-                    <article class="main-content">
-                        <section id="problem">
-                            <h2>❄️ The Cold Start Problem</h2>
-                            <p>Cold starts occur when a serverless function hasn't been invoked recently and needs to be initialized from scratch. This initialization process can add 100ms to several seconds of latency, destroying user experience and application performance.</p>
+export default {
+  async fetch(request) {
+    return handle(request, schema);
+  },
+};</code></pre></figure>
+                    <figure class="ck-code"><figcaption>Better: runs once, when needed</figcaption><pre tabindex="0"><code>import { buildSchema } from './schema.js';
 
-                            <div class="problem-stats">
-                                <div class="problem-stat">
-                                    <h3>Typical Cold Start Impact</h3>
-                                    <ul>
-                                        <li><strong>100-5000ms</strong> added latency</li>
-                                        <li><strong>50-90%</strong> performance degradation</li>
-                                        <li><strong>10-50%</strong> user abandonment rate</li>
-                                        <li><strong>$100K+</strong> annual revenue impact</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
+let schema;
 
-                        <section id="causes">
-                            <h2>🔍 Root Causes & Solutions</h2>
-                            <div class="causes-grid">
-                                <div class="cause-card">
-                                    <h3>Bundle Size</h3>
-                                    <p>Large JavaScript bundles take longer to load and parse.</p>
-                                    <strong>Solution:</strong> Code splitting, tree shaking, minification
-                                </div>
-                                <div class="cause-card">
-                                    <h3>Runtime Initialization</h3>
-                                    <p>V8 engine needs to parse and compile JavaScript code.</p>
-                                    <strong>Solution:</strong> Pre-compilation, optimized imports
-                                </div>
-                                <div class="cause-card">
-                                    <h3>Connection Establishment</h3>
-                                    <p>TCP/TLS handshakes add significant overhead.</p>
-                                    <strong>Solution:</strong> Connection pooling, keep-alive
-                                </div>
-                                <div class="cause-card">
-                                    <h3>Data Fetching</h3>
-                                    <p>Database queries and API calls during initialization.</p>
-                                    <strong>Solution:</strong> Intelligent caching, pre-warming
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="caching">
-                            <h2>💾 Global Caching Strategy</h2>
-                            <p>Implement intelligent caching to keep frequently accessed data warm across all edge locations.</p>
-
-                            <div class="code-example">
-                                <h3>Cloudflare KV Caching Implementation</h3>
-                                <div class="code-block">
-                                    <button class="copy-button" aria-label="Copy code" data-clipboard-text="// Global caching with KV
-const CACHE_TTL = 300; // 5 minutes
-
-async function getCachedData(key) {
-  // Check KV cache first
-  let data = await CLOUDFLARE_KV.get(key);
-
-  if (!data) {
-    // Fetch from origin
-    data = await fetchFromOrigin(key);
-
-    // Cache for future requests
-    await CLOUDFLARE_KV.put(key, JSON.stringify(data), {
-      expirationTtl: CACHE_TTL
-    });
-  }
-
-  return JSON.parse(data);
-}">Copy</button>
-                                    <pre><code>// Global caching with KV
-const CACHE_TTL = 300; // 5 minutes
-
-async function getCachedData(key) {
-  // Check KV cache first
-  let data = await CLOUDFLARE_KV.get(key);
-
-  if (!data) {
-    // Fetch from origin
-    data = await fetchFromOrigin(key);
-
-    // Cache for future requests
-    await CLOUDFLARE_KV.put(key, JSON.stringify(data), {
-      expirationTtl: CACHE_TTL
-    });
-  }
-
-  return JSON.parse(data);
-}</code></pre>
-                                </div>
-                            </div>
-
-                            <div class="optimization-tips">
-                                <h3>Advanced Caching Techniques</h3>
-                                <ul>
-                                    <li><strong>Edge-Specific Caching:</strong> Cache different content per geographic region</li>
-                                    <li><strong>Predictive Warming:</strong> Pre-load data based on usage patterns</li>
-                                    <li><strong>Cache Invalidation:</strong> Smart invalidation strategies for dynamic content</li>
-                                    <li><strong>Compression:</strong> Use Brotli/Gzip for cached responses</li>
-                                </ul>
-                            </div>
-                        </section>
-
-                        <section id="bundle">
-                            <h2>📦 Bundle Optimization</h2>
-                            <p>Minimize JavaScript bundle size to reduce initialization time significantly.</p>
-
-                            <div class="optimization-metrics">
-                                <div class="metric">
-                                    <div class="metric-value">60%</div>
-                                    <div class="metric-label">Bundle Size Reduction</div>
-                                </div>
-                                <div class="metric">
-                                    <div class="metric-value">40%</div>
-                                    <div class="metric-label">Faster Cold Starts</div>
-                                </div>
-                                <div class="metric">
-                                    <div class="metric-value">25KB</div>
-                                    <div class="metric-label">Clodo Framework Size</div>
-                                </div>
-                            </div>
-
-                            <div class="code-example">
-                                <h3>Dynamic Imports for Code Splitting</h3>
-                                <div class="code-block">
-                                    <button class="copy-button" aria-label="Copy code" data-clipboard-text="// Code splitting with dynamic imports
-export async function handleRequest(request) {
-  const url = new URL(request.url);
-
-  if (url.pathname === '/api/users') {
-    // Load user module only when needed
-    const { handleUsers } = await import('./handlers/users.js');
-    return handleUsers(request);
-  }
-
-  if (url.pathname === '/api/products') {
-    // Load product module only when needed
-    const { handleProducts } = await import('./handlers/products.js');
-    return handleProducts(request);
-  }
-
-  return new Response('Not Found', { status: 404 });
-}">Copy</button>
-                                    <pre><code>// Code splitting with dynamic imports
-export async function handleRequest(request) {
-  const url = new URL(request.url);
-
-  if (url.pathname === '/api/users') {
-    // Load user module only when needed
-    const { handleUsers } = await import('./handlers/users.js');
-    return handleUsers(request);
-  }
-
-  if (url.pathname === '/api/products') {
-    // Load product module only when needed
-    const { handleProducts } = await import('./handlers/products.js');
-    return handleProducts(request);
-  }
-
-  return new Response('Not Found', { status: 404 });
-}</code></pre>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="connections">
-                            <h2>🔗 Connection Pooling</h2>
-                            <p>Maintain persistent connections to eliminate TCP/TLS handshake overhead.</p>
-
-                            <div class="code-example">
-                                <h3>Connection Pool Implementation</h3>
-                                <div class="code-block">
-                                    <button class="copy-button" aria-label="Copy code" data-clipboard-text="// Connection pooling for databases
-const connectionPool = new Map();
-
-async function getDatabaseConnection(dbUrl) {
-  if (connectionPool.has(dbUrl)) {
-    return connectionPool.get(dbUrl);
-  }
-
-  const connection = await createConnection(dbUrl);
-
-  // Keep connection alive
-  connectionPool.set(dbUrl, connection);
-
-  // Auto-cleanup after inactivity
-  setTimeout(() => {
-    connectionPool.delete(dbUrl);
-    connection.close();
-  }, 300000); // 5 minutes
-
-  return connection;
-}">Copy</button>
-                                    <pre><code>// Connection pooling for databases
-const connectionPool = new Map();
-
-async function getDatabaseConnection(dbUrl) {
-  if (connectionPool.has(dbUrl)) {
-    return connectionPool.get(dbUrl);
-  }
-
-  const connection = await createConnection(dbUrl);
-
-  // Keep connection alive
-  connectionPool.set(dbUrl, connection);
-
-  // Auto-cleanup after inactivity
-  setTimeout(() => {
-    connectionPool.delete(dbUrl);
-    connection.close();
-  }, 300000); // 5 minutes
-
-  return connection;
-}</code></pre>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="clodo">
-                            <h2>⚡ Clodo Framework: Zero Cold Starts</h2>
-                            <p>Clodo Framework's architecture eliminates cold starts through intelligent pre-warming and optimization.</p>
-
-                            <div class="clodo-features">
-                                <div class="feature">
-                                    <h3>🚀 Pre-Flight Validations</h3>
-                                    <p>Validate deployments before they go live, ensuring optimal performance.</p>
-                                </div>
-                                <div class="feature">
-                                    <h3>🔄 Intelligent Caching</h3>
-                                    <p>Built-in caching layer that keeps data warm across edge locations.</p>
-                                </div>
-                                <div class="feature">
-                                    <h3>⚡ Optimized Bundling</h3>
-                                    <p>Automatic code splitting and minification for minimal bundle sizes.</p>
-                                </div>
-                                <div class="feature">
-                                    <h3>🌐 Global Distribution</h3>
-                                    <p>Pre-warmed instances across 200+ Cloudflare data centers.</p>
-                                </div>
-                            </div>
-
-                            <div class="cta-box">
-                                <h3>Ready to Eliminate Cold Starts?</h3>
-                                <p>Join thousands of developers who have achieved zero-cold-start performance with Clodo Framework.</p>
-                                <div class="cta-buttons">
-                                    <a href="/quick-start" class="btn btn--primary">Get Started Free</a>
-                                    <a href="/docs" class="btn btn--secondary">View Documentation</a>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section id="monitoring">
-                            <h2>📊 Performance Monitoring</h2>
-                            <p>Monitor cold start performance and optimize continuously.</p>
-
-                            <div class="monitoring-tools">
-                                <h3>Key Metrics to Track</h3>
-                                <ul>
-                                    <li><strong>Cold Start Duration:</strong> Time to first response</li>
-                                    <li><strong>P95 Response Time:</strong> 95th percentile performance</li>
-                                    <li><strong>Cache Hit Rate:</strong> Percentage of cached requests</li>
-                                    <li><strong>Bundle Size:</strong> JavaScript payload size</li>
-                                    <li><strong>Error Rate:</strong> Failed request percentage</li>
-                                </ul>
-                            </div>
-                        </section>
-
-                        <section id="results">
-                            <h2>📈 Real-World Results</h2>
-                            <div class="results-grid">
-                                <div class="result-card">
-                                    <h3>E-commerce Platform</h3>
-                                    <div class="result-metric">85% faster</div>
-                                    <p>Reduced average response time from 450ms to 65ms</p>
-                                </div>
-                                <div class="result-card">
-                                    <h3>API Gateway</h3>
-                                    <div class="result-metric">0 cold starts</div>
-                                    <p>Achieved 100% cache hit rate with Clodo Framework</p>
-                                </div>
-                                <div class="result-card">
-                                    <h3>SaaS Dashboard</h3>
-                                    <div class="result-metric">99.9% uptime</div>
-                                    <p>Eliminated performance-related outages</p>
-                                </div>
-                            </div>
-                        </section>
-                    </article>
-                </div>
-            </div>
-        </section>
+export default {
+  async fetch(request) {
+    if (new URL(request.url).pathname === '/health') return new Response('ok');
+    schema ??= buildSchema();
+    return handle(request, schema);
+  },
+};</code></pre></figure>
+                </section>
+                <section id="bundle">
+                    <h2>Ship less code</h2>
+                    <ul class="ck-list">
+                        <li><strong>See what is in the bundle.</strong> <code>npx wrangler deploy --dry-run --outdir dist --metafile</code> writes the bundle and a report you can open in the <a href="https://esbuild.github.io/analyze/" rel="noopener">esbuild analyzer</a>.</li>
+                        <li><strong>Import what you use.</strong> <code>import { format } from 'date-fns'</code> can be trimmed. A default import of a whole library often cannot.</li>
+                        <li><strong>Use the platform.</strong> <code>fetch</code>, <code>crypto</code>, <code>URL</code> and <code>Intl</code> replace axios, uuid, query-string and most date formatting.</li>
+                        <li><strong>Load rare code late.</strong> With <code>await import('./report.js')</code> inside a handler, that module's setup runs only when it is needed.</li>
+                        <li><strong>Move data out.</strong> A large JSON file belongs in KV or R2, not in the bundle.</li>
+                    </ul>
+                </section>
+                <section id="myths">
+                    <h2>What does not help</h2>
+                    <ul class="ck-list">
+                        <li><strong>Pinging the Worker to keep it warm.</strong> Requests are spread over many machines in hundreds of cities. A ping warms one of them.</li>
+                        <li><strong>Pooling database connections in a global variable.</strong> Connections belong to the request that opened them and cannot be reused by another. Use Hyperdrive, which keeps the pool for you.</li>
+                        <li><strong>Caching in KV to avoid cold starts.</strong> It makes slow requests faster, which is useful, but it does not change startup.</li>
+                    </ul>
+                </section>
+                <section id="other">
+                    <h2>If it is slow and not cold</h2>
+                    <p>Most slow Workers are waiting for something. Check these in order:</p>
+                    <ol>
+                        <li>Queries that run one after another. Use <code>Promise.all()</code>, or <code>env.DB.batch()</code> for D1.</li>
+                        <li>A database far from the Worker. Try <a href="/edge-computing-guide#chatty">Smart Placement</a>.</li>
+                        <li>A missing index. Look at <code>meta.rows_read</code> in the D1 result: it should be close to the number of rows you return.</li>
+                        <li>Work the visitor does not need to wait for. Move it to <code>ctx.waitUntil()</code> or a queue.</li>
+                    </ol>
+                </section>
+            </article>
+        </div>
     </main>
 
-    <!--#include virtual="/includes/footer.html" -->
+    <!--#include file="../templates/footer.html" -->
+
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-

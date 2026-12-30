@@ -2,7 +2,7 @@
  * Brevo Chat Integration Module
  *
  * Integrates Brevo live chat widget as an engagement magnet
- * Loads asynchronously to avoid LCP impact
+ * Loads after the first tap, key press or scroll
  */
 
 class BrevoChatManager {
@@ -24,13 +24,14 @@ class BrevoChatManager {
 
     this.websiteId = config.websiteId || '68fe79edfbaca7d0230ae87d'; // Your actual Brevo website ID
 
-    // Defer loading until after page load to preserve LCP
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => this.loadChat());
-    } else {
-      // Page already loaded, load immediately but defer
-      setTimeout(() => this.loadChat(), 100);
-    }
+    // The widget is 400 KB and keeps a phone busy for a second, so it waits until
+    // the visitor does something. Nobody opens a chat before that
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    const start = () => {
+      events.forEach(name => window.removeEventListener(name, start));
+      (window.requestIdleCallback || setTimeout)(() => this.loadChat());
+    };
+    events.forEach(name => window.addEventListener(name, start, { passive: true }));
   }
 
   /**

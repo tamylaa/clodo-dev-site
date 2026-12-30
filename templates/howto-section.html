@@ -2,7 +2,7 @@
   <h3>How to deploy a Clodo service to the edge (quick start)</h3>
   <ol>
     <li><strong>Install Clodo Framework</strong>: Install the package and CLI helpers with <code>npm install @tamyla/clodo-framework</code>.</li>
-    <li><strong>Scaffold a service</strong>: Run <code>npx create-clodo-service my-edge-service --type data-service</code> to generate a Workers-ready starter project.</li>
+    <li><strong>Scaffold a service</strong>: Run <code>npx -p @tamyla/clodo-framework clodo-service create</code> to generate a Workers-ready starter project.</li>
     <li><strong>Configure bindings</strong>: Add D1 bindings, environment variables and <code>wrangler.toml</code> settings for routes, accounts and secrets.</li>
     <li><strong>Test &amp; benchmark</strong>: Run locally (<code>npm run dev</code> or <code>wrangler dev</code>) and measure latency improvements against a cloud-hosted variant.</li>
     <li><strong>Deploy &amp; monitor</strong>: Deploy to Cloudflare, run synthetic latency tests, and use monitoring/logs to verify performance and reliability.</li>

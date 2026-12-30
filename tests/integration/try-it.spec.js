@@ -222,68 +222,18 @@ test('Try It Live button has proper accessibility attributes', async ({ page }) 
 
 test('Try It Live preconnect optimization works on hover', async ({ page }) => {
     await page.goto(`${BASE}/index.html`);
+    const button = page.locator('button[data-stackblitz-url]').first();
+    const preconnect = page.locator('link[data-preconnect="stackblitz"]');
 
-    // Find the button
-    const btn = await page.$('button[data-stackblitz-url], button[onclick*="openStackBlitz"]');
-    expect(btn).toBeTruthy();
+    // Nothing connects to StackBlitz before the visitor shows interest
+    await expect(button).toBeVisible();
+    await expect(preconnect).toHaveCount(0);
 
-    // Debug: Check button attributes
-    const buttonInfo = await btn.evaluate(el => ({
-        hasDataAttr: el.hasAttribute('data-stackblitz-url'),
-        dataAttr: el.getAttribute('data-stackblitz-url'),
-        hasOnclick: el.hasAttribute('onclick'),
-        onclick: el.getAttribute('onclick'),
-        bound: el.__sbPreconnectBound
-    }));
-
-    // Wait for page to fully load and init() to potentially run
-    await page.waitForTimeout(1000);
-
-    // Check no preconnect initially
-    let hasPreconnect = await page.evaluate(() => !!document.querySelector('link[data-preconnect="stackblitz"]'));
-    expect(hasPreconnect).toBe(false);
-
-    // If the button has data-stackblitz-url, the preconnect should work on hover
-    // If not, manually attach the preconnect logic for testing
-    if (!buttonInfo.hasDataAttr) {
-        // Manually attach preconnect logic for testing
-        await page.evaluate(() => {
-            const btn = document.querySelector('button[data-stackblitz-url], button[onclick*="openStackBlitz"]');
-            if (btn && !btn.__sbPreconnectBound) {
-                btn.addEventListener('pointerenter', () => {
-                    if (!document.querySelector('link[data-preconnect="stackblitz"]')) {
-                        const link = document.createElement('link');
-                        link.rel = 'preconnect';
-                        link.href = 'https://stackblitz.com';
-                        link.setAttribute('data-preconnect', 'stackblitz');
-                        link.crossOrigin = '';
-                        document.head.appendChild(link);
-                    }
-                }, { once: true });
-                btn.__sbPreconnectBound = true;
-            }
-        });
-    }
-
-    // Hover over the button - try both pointerenter and mouseenter
-    await page.evaluate(() => {
-        const btn = document.querySelector('button[data-stackblitz-url]');
-        if (btn) {
-            btn.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
-        }
-    });
-
-    // Wait for preconnect to be added
-    await page.waitForTimeout(200);
-
-    // Check again
-    hasPreconnect = await page.evaluate(() => {
-        const link = document.querySelector('link[data-preconnect="stackblitz"]');
-        return link && link.href === 'https://stackblitz.com';
-    });
-
-    // This test verifies that the preconnect infrastructure is properly set up
-    // The actual preconnect triggering may not work reliably in test environments
-    expect(buttonInfo.hasDataAttr).toBe(true);
-    expect(buttonInfo.bound).toBe(true);
+    // The script that listens may load after the page, so hover until it reacts
+    await expect(async () => {
+        await page.mouse.move(0, 0);
+        await button.hover();
+        await expect(preconnect).toHaveCount(1, { timeout: 250 });
+    }).toPass({ timeout: 5000 });
+    expect(await preconnect.getAttribute('href')).toBe('https://stackblitz.com');
 });

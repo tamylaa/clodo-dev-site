@@ -1,250 +1,34 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Security Headers -->
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>D1 Fleet Migrations: One Schema Change, Every Tenant Database | Clodo Framework Blog</title>
-    <meta name="description" content="Cloudflare D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. wrangler d1 migrations apply takes one database name. Here are the three ways to fan that out, and the six things that go wrong.">
-    <meta name="keywords" content="d1 migrations, cloudflare d1 multi-tenant, database per tenant, wrangler d1 migrations apply, d1 10gb limit, d1 backup, sqlite">
-    <meta name="author" content="Tamyla">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>D1 Fleet Migrations: One Schema Change, Every Tenant</title>
+    <meta name="description" content="D1 databases stop at 10 GB, so multi-tenant apps end up with one per tenant. Three ways to migrate them all, and six failure modes that report success.">
     <link rel="canonical" href="https://www.clodo.dev/blog/d1-fleet-migrations">
-
-<!-- Open Graph / Facebook -->
-    <meta property="og:type" content="article">
-    <meta property="og:site_name" content="Clodo Framework">
-    <meta property="og:title" content="D1 Fleet Migrations: One Schema Change, Every Tenant Database">
-    <meta property="og:description" content="D1 caps one database at 10 GB, so multi-tenant services end up with a database per tenant. wrangler migrates one at a time. Here is how to fan it out safely.">
-    <meta property="og:url" content="https://www.clodo.dev/blog/d1-fleet-migrations">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:locale" content="en_US">
-    <meta property="article:published_time" content="2026-12-30">
-    <meta property="article:author" content="Tamyla">
-    <meta property="article:section" content="Technical Deep-Dive">
-
     <link rel="stylesheet" href="../styles.css">
-
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:site" content="@clodoframework">
-    <meta name="twitter:creator" content="@clodoframework">
-    <meta name="twitter:title" content="D1 Fleet Migrations: One Schema Change, Every Tenant Database">
-    <meta name="twitter:description" content="D1 caps one database at 10 GB, so multi-tenant services end up with a database per tenant. wrangler migrates one at a time. Here is how to fan it out safely.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- Reading Progress & UI Enhancements -->
-    <style>
-        .reading-progress {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 0%;
-            height: 3px;
-            background: linear-gradient(90deg, #1d4ed8, var(--primary-500));
-            z-index: 9999;
-            transition: width 0.1s ease-out;
-        }
-        .back-to-top {
-            position: fixed;
-            bottom: 2rem;
-            right: 2rem;
-            width: 48px;
-            height: 48px;
-            background: var(--color-primary, var(--primary-600));
-            color: var(--color-white);
-            border: none;
-            border-radius: 50%;
-            cursor: pointer;
-            opacity: 0;
-            visibility: hidden;
-            transition: opacity 0.3s, visibility 0.3s, transform 0.3s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            z-index: 1000;
-        }
-        .back-to-top.visible { opacity: 1; visibility: visible; }
-        .back-to-top:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.2); }
-        .last-updated { font-size: 0.85rem; color: var(--color-text-secondary, var(--gray-500)); margin-top: 0.5rem; }
-        .cmp-table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; font-size: 0.95rem; }
-        .cmp-table th, .cmp-table td { border: 1px solid var(--gray-300, #d1d5db); padding: 0.6rem 0.75rem; text-align: left; vertical-align: top; }
-        .cmp-table th { background: var(--gray-100, #f3f4f6); font-weight: 600; }
-        .cmp-table caption { caption-side: bottom; font-size: 0.85rem; color: var(--gray-500, #6b7280); padding-top: 0.5rem; text-align: left; }
-        @media print {
-            .reading-progress, .back-to-top, .blog-cta, .blog-post__share, .newsletter-form { display: none !important; }
-        }
-    </style>
-
-    <!-- BlogPosting Schema -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BlogPosting",
-  "headline": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
-  "description": "Cloudflare D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. wrangler d1 migrations apply takes one database name. Here are the three ways to fan that out, and the six things that go wrong.",
-  "url": "https://www.clodo.dev/blog/d1-fleet-migrations",
-  "mainEntityOfPage": {
-    "@type": "WebPage",
-    "@id": "https://www.clodo.dev/blog/d1-fleet-migrations"
-  },
-  "datePublished": "2026-12-30",
-  "dateModified": "2026-12-30",
-  "author": {
-    "@type": "Person",
-    "name": "Tamyla",
-    "url": "https://www.clodo.dev/about"
-  },
-  "publisher": {
-    "@type": "Organization",
-    "name": "Clodo",
-    "logo": {
-      "@type": "ImageObject",
-      "url": "https://www.clodo.dev/logo.svg"
-    }
-  },
-  "image": {
-    "@type": "ImageObject",
-    "url": "https://www.clodo.dev/og-image.png",
-    "width": 1200,
-    "height": 630
-  },
-  "articleSection": "Technical Deep-Dive",
-  "keywords": "D1, Cloudflare Workers, migrations, multi-tenant, SQLite, wrangler",
-  "wordCount": 2600
-}
-    </script>
-
-    <!-- FAQPage Schema -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Can a single Cloudflare D1 database be larger than 10 GB?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. On the Workers Paid plan the maximum database size is 10 GB and it cannot be raised; the free plan caps at 500 MB. An account can hold up to 1,000,000 databases, so the documented path past 10 GB is more databases, not a bigger one."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does wrangler d1 migrations apply accept more than one database?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. It takes a single database name or binding, so migrating a fleet means invoking it once per database and handling partial failure yourself. Nothing in wrangler coordinates a run across several databases or reports which ones succeeded."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Will wrangler notice if I edit a migration after it has been applied?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. wrangler records an applied migration by filename in the d1_migrations table, not by content hash. If you edit a migration after it has run somewhere, databases migrated either side of that edit end up with different schemas and nothing reports a problem."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Should I migrate tenant databases from inside a Worker or from CI?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "From inside a Worker when tenants arrive continuously and each database must be current before its first request. From CI on a deliberate schedule when you have a known fleet and want a backup, a reviewable plan and a per-database report before anything is written."
-      }
-    }
-  ]
-}
-    </script>
-
-    <!-- BreadcrumbList Schema -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://www.clodo.dev/"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Blog",
-      "item": "https://www.clodo.dev/blog"
-    },
-    {
-      "@type": "ListItem",
-      "position": 3,
-      "name": "D1 Fleet Migrations",
-      "item": "https://www.clodo.dev/blog/d1-fleet-migrations"
-    }
-  ]
-}
-    </script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
 </head>
 <body>
-<!--#include file="../../templates/nav-main.html" -->
-    <!-- Reading Progress Indicator -->
-    <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../../templates/nav-main.html" -->
+    </header>
 
-    <main id="main-content" class="blog-post">
-        <article class="container" itemscope itemtype="https://schema.org/Article">
-            <!-- Breadcrumb Navigation -->
-            <nav class="breadcrumbs" aria-label="Breadcrumb">
-                <ol itemscope itemtype="https://schema.org/BreadcrumbList">
-                    <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                        <a href="/" itemprop="item"><span itemprop="name">Home</span></a>
-                        <meta itemprop="position" content="1">
-                    </li>
-                    <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                        <a href="/blog" itemprop="item"><span itemprop="name">Blog</span></a>
-                        <meta itemprop="position" content="2">
-                    </li>
-                    <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-                        <span itemprop="name">D1 Fleet Migrations</span>
-                        <meta itemprop="position" content="3">
-                    </li>
-                </ol>
-            </nav>
-
-            <header class="blog-post__header blog-post__header--compact">
-                <div class="blog-post__meta">
-                    <time datetime="2026-12-30" itemprop="datePublished">December 30, 2026</time>
-                    <span class="blog-post__reading-time">12 min read</span>
-                    <span class="blog-post__category">Technical Deep-Dive</span>
-                    <span class="blog-post__byline">By <a href="#author-bio">Tamyla</a></span>
-                </div>
-                <h1 itemprop="headline">D1 Fleet Migrations: One Schema Change, Every Tenant Database</h1>
-                <p class="blog-post__subtitle" itemprop="description">wrangler migrates one database at a time. Here is what it takes to migrate two hundred of them safely.</p>
-            </header>
-
-            <!-- Table of Contents -->
-            <nav class="table-of-contents" aria-label="Table of Contents">
-                <h2>Quick Navigation</h2>
-                <ol>
-                    <li><a href="#why-many-databases">Why you end up with a database per tenant</a></li>
-                    <li><a href="#what-wrangler-gives-you">What wrangler actually gives you</a></li>
-                    <li><a href="#three-approaches">Three ways to fan a migration out</a></li>
-                    <li><a href="#six-failure-modes">Six things that go wrong</a></li>
-                    <li><a href="#backup-first">Why backup-before-migrate is the whole argument</a></li>
-                    <li><a href="#which-tool">Which tool do you actually need?</a></li>
-                    <li><a href="#checklist">A pre-flight checklist</a></li>
-                    <li><a href="#faq">Frequently asked questions</a></li>
-                </ol>
-            </nav>
-
-            <section class="blog-post__content" itemprop="articleBody">
-
-                <div class="opinion-callout opinion-callout--strong">
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>D1 Fleet Migrations: One Schema Change, Every Tenant Database</h1>
+                <p class="ck-lead">wrangler migrates one database at a time. Here is what it takes to migrate two hundred of them safely.</p>
+                <p class="ck-byline">By <a href="/about">Tamyla</a> · Published <time datetime="2026-12-30">December 30, 2026</time></p>
+            </div>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#why-many-databases">Why you end up with a database per tenant</a></li><li><a href="#what-wrangler-gives-you">What wrangler actually gives you</a></li><li><a href="#three-approaches">Three ways to fan a migration out</a></li><li><a href="#six-failure-modes">Six things that go wrong</a></li><li><a href="#backup-first">Why backup-before-migrate is the whole argument</a></li><li><a href="#which-tool">Which tool do you actually need?</a></li><li><a href="#checklist">A pre-flight checklist</a></li><li><a href="#faq">Frequently asked questions</a></li><li><a href="#further-reading">Further reading</a></li></ul></aside>
+            <article class="ck-prose">
+                <div class="ck-callout">
                     <p><strong>Hot take:</strong> a fleet migration tool that does not back up before it
                     migrates is a tool for destroying every tenant at once instead of one at a time.
                     Fan-out is the easy half. The hard half is what happens on database 94 of 200.</p>
@@ -279,8 +63,8 @@
                 <p>wrangler has a real migration system and it works well. You create a migration, it
                 lands in a directory, and you apply it:</p>
 
-                <pre><code>wrangler d1 migrations create my-db add_billing_column
-wrangler d1 migrations apply my-db --remote</code></pre>
+                <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>wrangler d1 migrations create my-db add_billing_column
+wrangler d1 migrations apply my-db --remote</code></pre></figure>
 
                 <p>wrangler tracks what it has applied in a <code>d1_migrations</code> table inside the
                 database itself, so re-running is safe and partially-migrated databases catch up. For one
@@ -309,9 +93,9 @@ wrangler d1 migrations apply my-db --remote</code></pre>
 
                 <p>Everybody writes this one first, and for a fleet of five it is the correct answer:</p>
 
-                <pre><code>for db in $(cat databases.txt); do
+                <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>for db in $(cat databases.txt); do
   wrangler d1 migrations apply "$db" --remote
-done</code></pre>
+done</code></pre></figure>
 
                 <p>It is honest, obvious, and reviewable. It also stops being adequate at a predictable
                 point: the first time one database in the middle fails. The loop keeps going or stops
@@ -351,8 +135,8 @@ done</code></pre>
 
                 <p>The natural way to pass credentials to a child process is to prefix the command:</p>
 
-                <pre><code>// Don't do this
-command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name}`;</code></pre>
+                <figure class="ck-code"><figcaption>JavaScript</figcaption><pre tabindex="0"><code>// Don't do this
+command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name}`;</code></pre></figure>
 
                 <p>Ours did exactly that, and separately logged the command it was about to run. The net
                 effect was that every migration printed the account's D1 API token to stdout, once per
@@ -440,7 +224,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                 proceed &mdash; which, as failure mode 5 above shows, is a check worth actually making
                 rather than assuming.</p>
 
-                <pre><code>wrangler d1 export my-db --remote --output ./backups/my-db-20261230.sql</code></pre>
+                <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>wrangler d1 export my-db --remote --output ./backups/my-db-20261230.sql</code></pre></figure>
 
                 <p>The cost is honest: this is sequential, it takes real time across a large fleet, and
                 for very large databases the export itself is slow. That is the trade. If your change is
@@ -452,13 +236,13 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                 <p>There is more than one tool for this now, and they are not substitutes. The honest
                 comparison matters more than the pitch:</p>
 
-                <table class="cmp-table">
+                <div class="ck-table" tabindex="0" role="region" aria-label="Which tool do you actually need?"><table>
                     <caption>Verified against each project's published documentation, December 2026.</caption>
                     <thead>
                         <tr>
-                            <th>If you need&hellip;</th>
-                            <th>Use</th>
-                            <th>Why</th>
+                            <th scope="col">If you need&hellip;</th>
+                            <th scope="col">Use</th>
+                            <th scope="col">Why</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -488,7 +272,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                             <td>Built in, 30 days on the paid plan (7 on free), no tooling required. Reach for this when you already know what broke.</td>
                         </tr>
                     </tbody>
-                </table>
+                </table></div>
 
                 <p>If you are choosing between the two packages: <strong>rivi is the better default for
                 the continuous case</strong>, and if your tenants arrive by the hour you should probably
@@ -499,7 +283,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
 
                 <p>For completeness, the command in our case looks like this:</p>
 
-                <pre><code>npx -p @tamyla/clodo-framework clodo-service db migrate --config fleet.json --env production --dry-run</code></pre>
+                <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx -p @tamyla/clodo-framework clodo-service db migrate --config fleet.json --env production --dry-run</code></pre></figure>
 
                 <p>It shells out to <code>npx wrangler</code>, so it runs in CI or on a laptop, and
                 deliberately not inside a Worker.</p>
@@ -530,76 +314,42 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                 artifact rather than a message.</p>
 
                 <h2 id="faq">Frequently asked questions</h2>
-
-                <h3>Can a single Cloudflare D1 database be larger than 10 GB?</h3>
-                <p>No. On the Workers Paid plan the maximum database size is 10&nbsp;GB and it cannot be
+<details class="ck-faq"><summary>Can a single Cloudflare D1 database be larger than 10 GB?</summary><p>No. On the Workers Paid plan the maximum database size is 10&nbsp;GB and it cannot be
                 raised; the free plan caps at 500&nbsp;MB. An account can hold up to 1,000,000 databases,
-                so the documented path past 10&nbsp;GB is more databases, not a bigger one.</p>
-
-                <h3>Does <code>wrangler d1 migrations apply</code> accept more than one database?</h3>
-                <p>No. It takes a single database name or binding, so migrating a fleet means invoking it
+                so the documented path past 10&nbsp;GB is more databases, not a bigger one.</p></details>
+<details class="ck-faq"><summary>Does wrangler d1 migrations apply accept more than one database?</summary><p>No. It takes a single database name or binding, so migrating a fleet means invoking it
                 once per database and handling partial failure yourself. Nothing in wrangler coordinates a
-                run across several databases or reports which ones succeeded.</p>
-
-                <h3>Will wrangler notice if I edit a migration after it has been applied?</h3>
-                <p>No. wrangler records an applied migration by filename in the <code>d1_migrations</code>
+                run across several databases or reports which ones succeeded.</p></details>
+<details class="ck-faq"><summary>Will wrangler notice if I edit a migration after it has been applied?</summary><p>No. wrangler records an applied migration by filename in the <code>d1_migrations</code>
                 table, not by content hash. If you edit a migration after it has run somewhere, databases
                 migrated either side of that edit end up with different schemas and nothing reports a
-                problem.</p>
-
-                <h3>Should I migrate tenant databases from inside a Worker or from CI?</h3>
-                <p>From inside a Worker when tenants arrive continuously and each database must be current
+                problem.</p></details>
+<details class="ck-faq"><summary>Should I migrate tenant databases from inside a Worker or from CI?</summary><p>From inside a Worker when tenants arrive continuously and each database must be current
                 before its first request. From CI on a deliberate schedule when you have a known fleet and
-                want a backup, a reviewable plan and a per-database report before anything is written.</p>
-
-                <h2>Further reading</h2>
+                want a backup, a reviewable plan and a per-database report before anything is written.</p></details>
+                <h2 id="further-reading">Further reading</h2>
                 <ul>
                     <li><a href="https://developers.cloudflare.com/d1/platform/limits/" rel="noopener">Cloudflare D1 &mdash; Platform limits</a>, the source for every number quoted above.</li>
                     <li><a href="https://developers.cloudflare.com/d1/reference/migrations/" rel="noopener">Cloudflare D1 &mdash; Migrations</a>, including the <code>d1_migrations</code> table.</li>
                     <li><a href="https://developers.cloudflare.com/d1/reference/time-travel/" rel="noopener">Cloudflare D1 &mdash; Time Travel</a>.</li>
                 </ul>
-
-            </section>
-
-            <aside class="author-bio-box" id="author-bio" itemprop="author" itemscope itemtype="https://schema.org/Person">
-                <h2>About the author</h2>
-                <p><strong itemprop="name">Tamyla</strong> &mdash; <span itemprop="description">builds
+                <section id="author-bio" class="ck-callout">
+                    <h2>About the author</h2>
+                    <p><strong>Tamyla</strong> &mdash; <span>builds
                 Cloudflare Workers and D1 tooling, and writes up what breaks. The nine defects behind this
                 article are documented with file and line in the
-                <a href="https://github.com/tamylaa/clodo-framework" rel="noopener" itemprop="url">clodo-framework</a>
+                <a href="https://github.com/tamylaa/clodo-framework" rel="noopener">clodo-framework</a>
                 repository.</span></p>
-            </aside>
-
-        </article>
+                </section>
+            </article>
+        </div>
     </main>
-
-    <button class="back-to-top" id="back-to-top" aria-label="Back to top">&uarr;</button>
 
     <!--#include file="../../templates/footer.html" -->
 
-    <script nonce="N0Nc3Cl0d0">
-        (function () {
-            var bar = document.getElementById('reading-progress');
-            var btn = document.getElementById('back-to-top');
-
-            if (bar) {
-                window.addEventListener('scroll', function () {
-                    var scrollTop = document.documentElement.scrollTop || document.body.scrollTop;
-                    var height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-                    bar.style.width = (height > 0 ? (scrollTop / height) * 100 : 0) + '%';
-                }, { passive: true });
-            }
-
-            if (btn) {
-                window.addEventListener('scroll', function () {
-                    btn.classList.toggle('visible', window.scrollY > 300);
-                }, { passive: true });
-                btn.addEventListener('click', function () {
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                });
-            }
-        })();
-    </script>
-    <script src="../script.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>

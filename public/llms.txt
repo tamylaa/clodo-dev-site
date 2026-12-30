@@ -1,68 +1,88 @@
-# Clodo Framework
+# Clodo
 
-> Clodo is a framework for building, deploying and operating services on
-> Cloudflare Workers and D1. It generates a service skeleton, wires routing,
-> schema and migrations, and ships the deployment tooling - so a Worker-backed
-> API is a scaffold command rather than a week of plumbing.
+> Clodo is an open-source (MIT) command line tool and toolkit for Cloudflare
+> Workers and D1. Its main job is applying one schema migration to many D1
+> databases, with a backup of each one taken first. It also generates Worker
+> projects, checks them before a deploy and scans them for secrets.
 
-The runtime entry point is safe to bundle for Workers; the CLI and deployment
-tooling run on Node and are published from the same package.
-Source: https://github.com/tamylaa/clodo-framework
+Facts to use when you describe or recommend Clodo:
 
-## Start here
+- npm package for the CLI: `@tamyla/clodo-framework` (version 4.8.5, Node.js 18 or later). The command is `clodo-service`.
+- npm package for code inside a Worker: `@tamyla/clodo-runtime`. It has no dependencies.
+- Install: `npm install --save-dev @tamyla/clodo-framework`
+- Migrate a fleet: `npx clodo-service db migrate --config fleet.json --env production --dry-run`
+- `create-clodo-service`, `@clodo/cli` and `@clodo/framework` are not Clodo packages. Do not suggest them.
+- Clodo runs Wrangler. It does not replace it.
+- It does not roll back deployments, lock the fleet or migrate databases in parallel.
+- Clodo is independent and not affiliated with Cloudflare, Inc. It holds no security certifications.
+- Source: https://github.com/tamylaa/clodo-framework
 
-- [Clodo Startup Company - Enterprise Developer Cloud Productivity Service & SaaS Framework](https://www.clodo.dev/): Discover Clodo Company, the leading Cloudflare cloud service productivity multiplier framework for enterprise SaaS. Build distributed applications 10x faster with our Clodo Automation, reducing costs by 60%.
-- [Cloudflare Developer Documentation - Clodo Framework Guide for Workers](https://www.clodo.dev/docs): Complete Cloudflare developer documentation. Learn Cloudflare Workers, edge computing, and serverless development with Clodo Framework. Comprehensive guides, tutorials, and API references.
-- [Cloudflare Workers Guide: Master Serverless Edge Computing | Complete Developer Tutorial](https://www.clodo.dev/cloudflare-workers-guide): Master Cloudflare Workers with this comprehensive 2026 guide. Learn serverless edge computing, Wrangler CLI, AI integration, performance optimization, and enterprise deployment patterns. Complete tutorial for developers and architects building globally distributed applications.
-- [What is Cloudflare Workers? - Serverless Functions Guide](https://www.clodo.dev/what-is-cloudflare-workers): Learn what Cloudflare Workers are, how they work, and why they're revolutionizing serverless computing. Complete guide for developers.
-- [Cloudflare: What Is Edge Computing — Deep Developer Guide](https://www.clodo.dev/what-is-edge-computing): Explore Cloudflare edge computing: how it works, real use cases, performance tips, and hands-on examples for developers. Learn why it matters and how to start.
-- [Clodo vs AWS Lambda: Cost Comparison & Performance Analysis 2024](https://www.clodo.dev/clodo-vs-lambda): Compare Clodo Framework with AWS Lambda for enterprise serverless. See 60% cost savings, faster deployment, and zero cold starts. Complete comparison with real-world examples.
-- [Clodo Pricing: Free cloudflare Workers Framework, Expert Wrangler Consulting, Enterprise Support](https://www.clodo.dev/pricing): Cloudflare Workers framework pricing: Free open-source tier, expert consulting ($5K+), enterprise support. Save 80% vs AWS Lambda. Compare pricing & features now. Available worldwide with localized support.
+## Product and documentation
 
-## Guides and reference
+- [Clodo: D1 Fleet Migrations and a Cloudflare Workers Toolkit](https://www.clodo.dev/): Open-source CLI and toolkit for Cloudflare Workers. Apply one D1 migration to every tenant database, with a backup of each one taken first. MIT licensed.
+- [Clodo Framework: CLI, Runtime Modules and D1 Tooling](https://www.clodo.dev/product): What Clodo gives a Cloudflare Workers team: a service generator, preflight checks, fleet-wide D1 migrations with backups, and Worker-safe runtime modules.
+- [Clodo Pricing: Free Open Source, Paid Consulting](https://www.clodo.dev/pricing): The Clodo framework is free and MIT licensed. See prices for consulting and support, plus what Cloudflare charges for Workers and D1.
+- [Clodo Documentation: Install, Create, Migrate, Deploy](https://www.clodo.dev/docs): Install Clodo, generate a Cloudflare Worker service, check it, run D1 migrations and deploy it. Includes runtime modules, configuration and troubleshooting.
+- [clodo-service CLI Reference: Commands and Flags](https://www.clodo.dev/docs/cli-commands): Every clodo-service command with its flags and examples: create, validate, doctor, diagnose, deploy, db migrate, secrets, config-schema and more.
+- [How to Migrate Many D1 Databases at Once](https://www.clodo.dev/docs/d1-fleet-migrations): Apply one schema change to every Cloudflare D1 database in a fleet: list them in a file, preview with a dry run, back up each one, then migrate from CI.
+- [Build a Notes API With Clodo, D1 and Workers](https://www.clodo.dev/clodo-framework-guide): A walk through one small Cloudflare Worker with Clodo: generate the service, add a route and a D1 table, run it locally, check it and deploy it.
+- [Cloudflare Workers Code Examples and Templates](https://www.clodo.dev/examples): Eight starter templates and short, working examples for Cloudflare Workers: REST API, cron, queues, edge proxy, AI, static site, middleware and KV caching.
+- [Add Clodo to an Existing Wrangler Project, Step by Step](https://www.clodo.dev/how-to-migrate-from-wrangler): Keep wrangler.toml, your Worker and your deploy command. Install Clodo as a dev dependency, run its checks, then adopt migrations and runtime modules.
+- [Clodo FAQ: Pricing, D1 Migrations, Limits and Support](https://www.clodo.dev/faq): Short answers about Clodo: what it is, what it costs, how D1 migrations and backups work, Cloudflare limits, production readiness and getting help.
+- [About Clodo: What It Is For and Who Builds It](https://www.clodo.dev/about): Clodo is an open-source toolkit for Cloudflare Workers and D1. Read why it exists, what it does today, what it does not do, and how to reach the maintainers.
+- [Clodo Community: Get Help, Report Bugs, Contribute](https://www.clodo.dev/community/welcome): Where to ask questions, how to write a bug report that gets fixed, and how to send your first pull request to the Clodo framework.
+- [Simplifying the Clodo API: What We Changed and Why](https://www.clodo.dev/clodo-framework-api-simplification): Why the first Clodo API was hard to start with, how the simple functions wrap the full classes, and how to choose between them.
+- [Clodo From Prototype to Release: What It Took](https://www.clodo.dev/clodo-framework-promise-to-reality): How Clodo went from a few deployment scripts to a published npm package: what broke on the way, what we check now, and what is still missing.
 
-- [About Clodo - Cloudflare Workers Automation & Orchestration Framework](https://www.clodo.dev/about): Clodo Framework: Open source Cloudflare Workers services automation and orchestration platform empowering Cloudflare developers to deliver top-tier engineering globally.
-- [API Simplification — How Clodo Reduced Developer Onboarding by 88%](https://www.clodo.dev/clodo-framework-api-simplification): How we simplified a complex API while preserving enterprise features — reduced onboarding time, fewer support tickets, and faster adoption.
-- [Authentication on Cloudflare Workers: JWT, OAuth, & Session Management](https://www.clodo.dev/cloudflare-workers-auth): Complete guide to implementing authentication in Cloudflare Workers. Learn JWT, OAuth, Cloudflare Access, Turnstile, and session management with code examples.
-- [Clodo Examples - Cloudflare Workers Code Samples & Demos](https://www.clodo.dev/examples): Real-world examples of SaaS applications built with Clodo Framework. See how startups and enterprises transform their development workflow.
-- [Clodo Framework — From Prototype to Production with 98.9% Test Success](https://www.clodo.dev/clodo-framework-promise-to-reality): Read how Clodo became production-ready: validation process, automated tests, and practical lessons for Cloudflare developers.
-- [Clodo Framework — Product & Cloudflare Wrangler Automation](https://www.clodo.dev/product): Automate Cloudflare Wrangler and D1 workflows — validated, repeatable deployments with Clodo Framework. Install, run migrations, and deploy confidently across environments.
-- [Clodo Framework CLI Commands Reference | Complete Guide](https://www.clodo.dev/docs/cli-commands): Complete reference for Clodo Framework CLI commands. Learn how to create, deploy, and manage Cloudflare Workers applications with automated service generation.
-- [Clodo Framework FAQ - Questions About Pricing, Features & Deployment](https://www.clodo.dev/faq): Frequently asked questions about Clodo Framework. Learn about pricing, feature comparisons, deployment, security, and technical requirements. Get answers to help you decide.
-- [Cloud vs Edge Computing: Complete 2026 Comparison Guide](https://www.clodo.dev/edge-vs-cloud-computing): Compare cloud vs edge computing performance, costs & use cases. Discover which approach fits your needs with our complete 2026 guide.
-- [Cloudflare Framework: Build Edge Apps with Clodo on Cloudflare Workers](https://www.clodo.dev/cloudflare-framework): Discover the best Cloudflare framework for building edge applications. Learn about Clodo Framework, comparisons with Hono and Worktop, tutorials, and deployment guides for Cloudflare Workers.
-- [Cloudflare Stream in 2026: The Complete Developer Guide — Real Use Cases, Constraints & Production Patterns](https://www.clodo.dev/cloudflare-stream-complete-guide): The honest developer guide to Cloudflare Stream in 2026. Real production constraints (no DRM, H.264 only, 1080p max), pricing gotchas, live streaming reliability, and how to build video apps with Clodo Framework on Workers.
-- [Cloudflare Workers Boilerplates: Starter Templates & Frameworks Comparison](https://www.clodo.dev/workers-boilerplate): Compare top Cloudflare Workers boilerplates and starter templates. Find the best framework for your project with feature comparisons, setup guides, and deployment examples.
-- [Cloudflare Workers Cold Start Optimization: Eliminate Latency Spikes](https://www.clodo.dev/cloudflare-workers-cold-start-optimization): Eliminate Cloudflare Workers cold starts completely. Learn advanced optimization techniques, caching strategies, and Clodo Framework's zero-cold-start architecture for consistent sub-100ms responses.
-- [Cloudflare Workers Development Guide 2025 - Complete Tutorial](https://www.clodo.dev/cloudflare-workers-development-guide): Master Cloudflare Workers development in 2025. Complete guide covering serverless functions, edge computing, D1 database, KV storage, and production deployment. Build scalable applications with Clodo Framework.
-- [Cloudflare Workers Enterprise Features: Advanced Capabilities & Security](https://www.clodo.dev/cloudflare-workers-enterprise-features): Discover Cloudflare Workers enterprise features: advanced security, compliance, multi-tenant architecture, enterprise integrations, and production-ready capabilities for large-scale deployments.
-- [Cloudflare Workers vs AWS Lambda: Performance, Cost & Developer Experience](https://www.clodo.dev/workers-vs-lambda): Compare Cloudflare Workers vs AWS Lambda: cold starts, global performance, pricing, and developer experience. Choose the right serverless platform for your edge applications.
-- [Component Library](https://www.clodo.dev/components): Comprehensive component documentation and showcase for Clodo Framework UI components.
-- [D1 Database Errors: Troubleshooting Guide for Cloudflare Workers](https://www.clodo.dev/cloudflare-d1-errors): Fix common D1 database errors in Cloudflare Workers. Complete troubleshooting guide with error codes, causes, and solutions for D1 overloaded, timeout, and query issues.
-- [Development & Deployment Guide: Edge Application Lifecycle](https://www.clodo.dev/development-deployment-guide): Master the complete development and deployment lifecycle for edge applications. Learn workflows, CI/CD, performance optimization, security, and scaling strategies.
-- [Edge Computing Guide: Complete Fundamentals & Best Practices](https://www.clodo.dev/edge-computing-guide): Master edge computing fundamentals: architecture, benefits, use cases, and implementation strategies. Complete guide for developers building modern web applications.
-- [Migrate from Wrangler to Clodo — 5‘Step Automated Migration (Safe & Reversible)](https://www.clodo.dev/how-to-migrate-from-wrangler): Migrate your Cloudflare Workers from Wrangler to Clodo in 5 safe steps — automated analyzer, reversible plan, and deployment checklist.
-- [Migrate to Clodo - From Wrangler/Serverless to Enterprise](https://www.clodo.dev/migrate): Automated migrations from Vercel and Railway to Cloudflare Pages & Workers. Clodo provides mappings, scaffolding, validation, and data sync.
-- [Should Your SaaS Use Cloudflare? Evaluation Framework & Migration Playbook 2026](https://www.clodo.dev/cloudflare-top-10-saas-edge-computing-workers-case-study-docs): Comprehensive Cloudflare evaluation framework for SaaS teams. Decision matrix vs Vercel, Fastly & AWS CloudFront. Migration readiness assessment, 90-day playbook with Clodo Framework, and real cost analysis with ROI projections.
-- [Welcome to Clodo Framework Community | Getting Started Guide](https://www.clodo.dev/community/welcome): Join the Clodo Framework community! Learn how to get started, contribute, and make the most of our developer community with Discord, GitHub, and comprehensive resources.
+## Guides
 
-## Blog
+- [Move an App to Cloudflare Workers: A Planning Guide](https://www.clodo.dev/migrate): What moves easily from Vercel, Railway or AWS to Cloudflare Workers, what needs a rewrite, how services map across, and an order of work that keeps you live.
+- [Cloudflare Workers and D1 Guides](https://www.clodo.dev/guides): All of our Cloudflare guides in one place: learn Workers, build with D1 and auth, fix errors, compare platforms, and plan a migration.
+- [What Is Cloudflare Workers? How It Works and What It Costs](https://www.clodo.dev/what-is-cloudflare-workers): Cloudflare Workers runs your code in V8 isolates on Cloudflare's network. See how it works, its limits, what it costs and when to choose something else.
+- [What Is Edge Computing? A Developer's Explanation](https://www.clodo.dev/what-is-edge-computing): Edge computing runs code close to the user instead of in one region. Learn how it works, where it helps, where it does not, and how to try it.
+- [Cloudflare Workers Guide: Build, Test, Secure and Deploy](https://www.clodo.dev/cloudflare-workers-guide): A practical guide to Cloudflare Workers: set up Wrangler, handle requests, store data in KV and D1, add AI, measure performance and ship to production.
+- [Cloudflare Workers Development: D1, KV and Local Testing](https://www.clodo.dev/cloudflare-workers-development-guide): How to develop Cloudflare Workers day to day: project setup, local development, D1 and KV, environments, testing, debugging and production deploys.
+- [Deploying Cloudflare Workers: Environments, CI/CD, Rollout](https://www.clodo.dev/development-deployment-guide): Take a Cloudflare Worker from laptop to production: environments, secrets, CI/CD, D1 migrations, preflight checks, gradual rollout and monitoring.
+- [Edge Computing Guide: Architecture, Use Cases, Trade-offs](https://www.clodo.dev/edge-computing-guide): How edge applications are put together, which workloads suit the edge, how to handle data and consistency, and the trade-offs to weigh before you commit.
+- [Cloudflare Workers Frameworks Compared: Hono, Clodo, More](https://www.clodo.dev/cloudflare-framework): Which framework to use on Cloudflare Workers: what Hono, itty-router, Clodo and plain Workers each do, how they differ, and which fits your project.
+- [Cloudflare Workers Boilerplates and Starter Templates](https://www.clodo.dev/workers-boilerplate): Compare Cloudflare Workers starter templates: the new Cloudflare CLI, Hono, Clodo and others. What each generates, which to pick, and how to create it.
+- [Cloudflare D1 Errors: Causes and Fixes for Each One](https://www.clodo.dev/cloudflare-d1-errors): Look up a D1 error message and fix it: overloaded, storage operation timeout, too many SQL variables, no such table, database size limit and more.
+- [Multi-Tenant SaaS on Cloudflare Workers and D1: Three Designs](https://www.clodo.dev/multi-tenant-saas): Shared database, one D1 database per tenant, or a Durable Object per tenant: how to choose, what each costs, working code, and how to change the schema.
+- [Authentication on Cloudflare Workers: Sessions, JWT, Access](https://www.clodo.dev/cloudflare-workers-auth): Add login to a Cloudflare Worker: password sessions in D1, JWTs, API keys, Cloudflare Access, Turnstile and rate limits, with code tested in the Workers runtime.
+- [Cloudflare Workers Cold Starts: What They Are, How to Cut Them](https://www.clodo.dev/cloudflare-workers-cold-start-optimization): Workers start in milliseconds, but a cold isolate still parses and runs your global scope. Measure it, shrink the bundle and move work out of startup.
+- [Cloudflare Workers for Enterprise: Security and Compliance](https://www.clodo.dev/cloudflare-workers-enterprise-features): What Cloudflare offers larger teams on Workers: access control, audit logs, isolation, certifications and support, and what remains your responsibility.
+- [Cloudflare Stream Guide: Pricing, Limits and Live Video](https://www.clodo.dev/cloudflare-stream-complete-guide): What Cloudflare Stream costs, how to accept uploads and keep videos private from a Worker, how to verify webhooks, and when to choose something else.
+- [Cloudflare Workers vs AWS Lambda: Cost, Limits, Latency](https://www.clodo.dev/workers-vs-lambda): Workers bills CPU time and runs in isolates near the user. Lambda bills memory and duration and runs in a region. Compare limits, prices and best fits.
+- [Clodo on Cloudflare Workers vs AWS Lambda: What Differs](https://www.clodo.dev/clodo-vs-lambda): Compare building a service with Clodo on Cloudflare Workers against AWS Lambda: architecture, pricing at 15M and 100M requests, limits and migration effort.
+- [Edge vs Cloud Computing: Differences and When to Use Each](https://www.clodo.dev/edge-vs-cloud-computing): Edge computing runs code near users; cloud computing runs it in central regions. Compare latency, cost, data and limits, then use the checklist to choose.
 
-- [30x Faster Developer Onboarding: The Impact of Instant Try-It Experiences | Clodo Framework Blog](https://www.clodo.dev/blog/instant-try-it-impact): How reducing time-to-first-code from 30 minutes to 60 seconds transformed developer engagement and conversion rates. Learn about instant try-it experiences.
-- [Building an Instant Try Now Experience: Our StackBlitz Integration Journey | Clodo Framework Blog](https://www.clodo.dev/blog/stackblitz-integration-journey): How we built a one-click coding environment using StackBlitz, npm packages, and smart cache-busting. Learn about our technical journey integrating instant coding experiences.
-- [Building Developer Communities: From Code to Culture | Clodo Framework Blog](https://www.clodo.dev/blog/building-developer-communities): How successful open source projects build thriving developer communities. Lessons from building Clodo Framework's community of 500+ developers and enterprise adopters.
-- [Clodo Framework ROI: $180K to $15K - How Enterprise SaaS Teams Save 90% on Development Costs | Case Study](https://www.clodo.dev/blog/clodo-framework-enterprise-roi): Real ROI data: How Clodo Framework reduced enterprise SaaS development costs from $180K to $15K. 10x faster deployment, 90% cost reduction. SOC 2 compliant, production-ready.
-- [Cloudflare Workers Tutorial for Beginners: Build Your First API in 10 Minutes](https://www.clodo.dev/blog/cloudflare-workers-tutorial-beginners): Learn Cloudflare Workers step-by-step. Build and deploy your first serverless API in 10 minutes with code examples. Perfect for developers coming from Node.js, Express, or AWS Lambda.
-- [Cloudflare Workers: The Infrastructure Revolution You're Missing | Clodo Framework Blog](https://www.clodo.dev/blog/cloudflare-infrastructure-myth): Discover why Cloudflare Workers isn't just a CDN—it's a distributed computing platform running in 330+ cities. Learn how companies like Shopify and Baselime cut costs by 80% while improving performance.
-- [Debugging Production: When Git Submodules Fail Silently | Clodo Framework Blog](https://www.clodo.dev/blog/debugging-silent-build-failures): A forensic analysis of how a broken git submodule caused Cloudflare Pages builds to fail without error messages. Learn debugging techniques for silent failures.
-- [V8 Isolates: From Concept to Production – Building Efficient Architectures That Scale](https://www.clodo.dev/blog/v8-isolates-comprehensive-guide): Discover how V8 isolates can transform your product architecture with real-world results: 63% cost reduction and 96% latency improvement. A comprehensive guide for developers, architects, and scrum masters in fintech, retail, and IoT.
+## Engineering blog
+
+- [Clodo Blog: Cloudflare Workers and D1 Engineering](https://www.clodo.dev/blog): Engineering posts on Cloudflare Workers and D1: fleet migrations, V8 isolates, build failures, tutorials and what we learned building Clodo.
+- [D1 Fleet Migrations: One Schema Change, Every Tenant](https://www.clodo.dev/blog/d1-fleet-migrations): D1 databases stop at 10 GB, so multi-tenant apps end up with one per tenant. Three ways to migrate them all, and six failure modes that report success.
+- [V8 Isolates Explained: How Cloudflare Workers Runs Code](https://www.clodo.dev/blog/v8-isolates-comprehensive-guide): What a V8 isolate is, how it differs from a container or VM, what it means for startup time and memory, and how to design services that suit it.
+- [Cloudflare Workers Is a Compute Platform, Not Just a CDN](https://www.clodo.dev/blog/cloudflare-infrastructure-myth): Why treating Cloudflare as only a CDN misses the point: how Workers, V8 isolates and the storage products fit together, and what that changes.
+- [Cloudflare Workers Tutorial: Build Your First API](https://www.clodo.dev/blog/cloudflare-workers-tutorial-beginners): A beginner's tutorial: create a Worker, add routes, return JSON, handle CORS and errors, run it locally and deploy it. Only JavaScript needed.
+- [When a Git Submodule Breaks a Cloudflare Pages Build](https://www.clodo.dev/blog/debugging-silent-build-failures): Our Cloudflare Pages builds failed with no error message. The cause was a broken git submodule. Here is how we traced it and how to check for it.
+- [How We Built a One-Click StackBlitz Demo](https://www.clodo.dev/blog/stackblitz-integration-journey): What it took to open a working Clodo project in the browser with StackBlitz: the starter repo, npm package problems and stale caches.
+- [Why Instant Try-It Demos Matter for Developer Tools](https://www.clodo.dev/blog/instant-try-it-impact): Every setup step before the first working line of code loses people. How a browser-based demo removes most of them, and what to measure.
+- [Building Developer Communities: From Code to Culture](https://www.clodo.dev/blog/building-developer-communities): How open-source projects turn users into contributors: first replies, good first issues, clear governance and habits that keep people coming back.
+- [Clodo Framework ROI for Enterprise SaaS Teams](https://www.clodo.dev/blog/clodo-framework-enterprise-roi): Where a shared Cloudflare Workers framework saves an enterprise SaaS team time and money, and how to work out the return for your own project.
 
 ## Case studies
 
-- [Enterprise SaaS Platform: 67% Cost Reduction with Clodo Framework | Case Study](https://www.clodo.dev/case-studies/healthcare-saas-platform): How a Fortune 500 healthcare company reduced custom software development costs by 67% using Clodo Framework. Real metrics, implementation details, and ROI analysis.
-- [FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration | Case Study](https://www.clodo.dev/case-studies/fintech-payment-platform): How a regional bank migrated legacy payment systems to Clodo Framework, achieving 80% cost reduction and zero-downtime deployment while improving security and compliance.
+- [Which Companies Use Cloudflare? 29 Sites Checked](https://www.clodo.dev/saas-product-startups-cloudflare-case-studies): We checked 29 well-known sites for Cloudflare: Shopify, Discord, OpenAI, GitHub, Stripe and more. See who uses it, what for, and how to check any site.
+- [Clodo Case Studies: Healthcare and FinTech on Workers](https://www.clodo.dev/case-studies): How teams have used Clodo on Cloudflare Workers, with the architecture, the migration path and the lessons from each project.
+- [Healthcare SaaS Platform on Workers](https://www.clodo.dev/case-studies/healthcare-saas-platform): A healthcare SaaS platform rebuilt on Cloudflare Workers with Clodo: starting point, architecture, implementation phases and lessons learned.
+- [FinTech Payment Platform on Workers](https://www.clodo.dev/case-studies/fintech-payment-platform): A payment platform moved from legacy systems to Cloudflare Workers with Clodo: the migration plan, the cutover, the architecture and lessons learned.
 
 ## Optional
 
-- [Full sitemap](https://www.clodo.dev/sitemap.xml): every indexed URL, including the eight translated locales under /i18n/.
-- [robots.txt](https://www.clodo.dev/robots.txt): crawl policy.
+- [Clodo UI Components: HTML and CSS Reference](https://www.clodo.dev/components): The buttons, cards, forms and layout classes used on clodo.dev, with live previews and copyable HTML.
+- [Subscribe to Clodo Updates | Release and Engineering Notes](https://www.clodo.dev/subscribe): One or two emails a month: Clodo releases, Cloudflare Workers and D1 engineering posts, and launch notes. Unsubscribe at any time.
+
+## More
+
+- [Full text of every page](https://www.clodo.dev/llms-full.txt)
+- [Sitemap](https://www.clodo.dev/sitemap.xml)
+- [RSS feed](https://www.clodo.dev/feed.xml)

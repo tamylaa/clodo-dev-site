@@ -49,7 +49,8 @@ for (const entry of indexed) {
     let pageDescription = extractDescription(html);
     
     // Skip if schema already exists
-    if (html.includes('"@context": "https://schema.org"')) {
+    // The build writes compact JSON, so there may be no space after the colon
+    if (/"@context"\s*:\s*"https:\/\/schema\.org"/.test(html)) {
       continue;
     }
     

@@ -1,595 +1,169 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>D1 Database Errors: Troubleshooting Guide for Cloudflare Workers</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare D1 Errors: Causes and Fixes for Each One</title>
+    <meta name="description" content="Look up a D1 error message and fix it: overloaded, storage operation timeout, too many SQL variables, no such table, database size limit and more.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-d1-errors">
-    
-    <meta name="description" content="Fix common D1 database errors in Cloudflare Workers. Complete troubleshooting guide with error codes, causes, and solutions for D1 overloaded, timeout, and query issues.">
-    <!-- Open Graph -->
-    <meta property="og:title" content="D1 Database Errors: Complete Troubleshooting Guide">
-    <meta property="og:description" content="Fix D1 errors in Cloudflare Workers with this comprehensive troubleshooting guide covering error codes, causes, and solutions.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-d1-errors">
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="D1 Database Errors: Troubleshooting Guide">
-    <meta name="twitter:description" content="Complete guide to fixing D1 database errors in Cloudflare Workers.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image.png">
-
-    <!-- FAQ Schema for AI Search Optimization -->
-    <!-- Article Schema -->
-    <!-- BreadcrumbList Schema -->
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="styles.css">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare D1 Errors",
-      "item": "https://clodo.dev/cloudflare-d1-errors"
-    }
-  ]
-}
-</script>
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
 </head>
 <body>
-    <nav class="navbar" aria-label="Main navigation">
-    <div class="nav-container">
-        <a href="/" class="logo" aria-label="Clodo Framework home">
-            <svg class="logo-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 256 256">
-                <defs>
-                    <linearGradient id="main-logo-g" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#1d4ed8"/>
-                        <stop offset="100%" stop-color="#6366f1"/>
-                    </linearGradient>
-                </defs>
-                <rect width="256" height="256" rx="48" fill="#0b1220"/>
-                <path d="M144 16l-80 128h56l-8 96 80-128h-56l8-96z" fill="url(#main-logo-g)"/>
-            </svg>
-            <span class="logo-text">Clodo</span>
-        </a>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
 
-        <button id="mobile-menu-toggle" class="mobile-menu-toggle touch-target" aria-label="Toggle mobile menu" aria-expanded="false" aria-controls="mobile-menu">
-            <span class="hamburger">
-                <span class="hamburger__line hamburger__line--top"></span>
-                <span class="hamburger__line hamburger__line--middle"></span>
-                <span class="hamburger__line hamburger__line--bottom"></span>
-            </span>
-        </button>
-
-        <ul class="nav-menu" id="mobile-menu" data-visible="false" role="menu" aria-label="Main navigation">
-            <li role="none"><a href="/" class="nav-link touch-target" role="menuitem">Home</a></li>
-            <li class="nav-dropdown" role="none">
-                <a href="/product" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">Product</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li role="none"><a href="/product" class="nav-dropdown-link touch-target" role="menuitem">Overview</a></li>
-                    <li role="none"><a href="/migrate" class="nav-dropdown-link touch-target" role="menuitem">Migrate</a></li>
-                    <li role="none"><a href="/community/welcome" class="nav-dropdown-link touch-target" role="menuitem">Community</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>⚖️ Comparisons</strong></span>
-                    </li>
-                    <li role="none"><a href="/edge-vs-cloud-computing" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Edge vs Cloud Computing</a></li>
-                    <li role="none"><a href="/workers-vs-lambda" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Workers vs Lambda</a></li>
-                    <li role="none"><a href="/clodo-vs-lambda" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Clodo vs AWS Lambda</a></li>
-                    <li role="none"><a href="/what-is-cloudflare-workers" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">What is Cloudflare Workers</a></li>
-                    <li role="none"><a href="/what-is-edge-computing" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">What is Edge Computing</a></li>
-                </ul>
-            </li>
-            <li class="nav-dropdown" role="none">
-                <a href="#" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">Learn</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li class="nav-dropdown-section">
-                        <a href="/docs" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>📚 Documentation</strong></a>
-                    </li>
-                    <li role="none"><a href="/docs" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Getting Started</a></li>
-                    <li role="none"><a href="/components" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Components</a></li>
-                    <li role="none"><a href="/development-deployment-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Development & Deployment</a></li>
-                    <li role="none"><a href="/clodo-framework-api-simplification" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">API Simplification</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>🚀 Guides</strong></span>
-                    </li>
-                    <li role="none"><a href="/cloudflare-workers-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Cloudflare Workers Guide</a></li>
-                    <li role="none"><a href="/edge-computing-guide" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Edge Computing Guide</a></li>
-                    <li role="none"><a href="/cloudflare-framework" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Cloudflare Framework Guide</a></li>
-                    <li role="none"><a href="/workers-boilerplate" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Workers Boilerplates</a></li>
-                    <li role="none"><a href="/how-to-migrate-from-wrangler" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Migration Guide</a></li>
-                    <li role="none"><a href="/clodo-framework-promise-to-reality" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Framework Promise to Reality</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <a href="/examples" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>💡 Examples</strong></a>
-                    </li>
-                    <li role="none"><a href="/examples" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Code Examples & Templates</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <span class="nav-dropdown-link nav-dropdown-section-title"><strong>❓ Help & Support</strong></span>
-                    </li>
-                    <li role="none"><a href="/faq" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Frequently Asked Questions</a></li>
-
-                    <li class="nav-dropdown-divider" role="separator"></li>
-
-                    <li class="nav-dropdown-section">
-                        <a href="/case-studies" class="nav-dropdown-link nav-dropdown-section-title touch-target" role="menuitem"><strong>📈 Case Studies</strong></a>
-                    </li>
-                    <li role="none"><a href="/case-studies" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Real-world Implementations</a></li>
-                    <li role="none"><a href="/cloudflare-top-10-saas-edge-computing-workers-case-study-docs" class="nav-dropdown-link nav-dropdown-subitem touch-target" role="menuitem">Companies Using Cloudflare</a></li>
-                </ul>
-            </li>
-            <li role="none"><a href="/blog" class="nav-link touch-target" role="menuitem">Blog</a></li>
-            <li role="none"><a href="/pricing" class="nav-link touch-target" role="menuitem">Pricing</a></li>
-            <li class="nav-dropdown" role="none">
-                <a href="/about" class="nav-link nav-dropdown-toggle touch-target" aria-haspopup="true" aria-expanded="false" role="menuitem">About</a>
-                <ul class="nav-dropdown-menu" role="menu">
-                    <li role="none"><a href="/about" class="nav-dropdown-link touch-target" role="menuitem">About Us</a></li>
-                    <li role="none"><a href="/privacy" class="nav-dropdown-link touch-target" role="menuitem">Privacy Policy</a></li>
-                </ul>
-            </li>
-        </ul>
-
-        <div class="nav-actions">
-            <button id="theme-toggle" class="theme-toggle touch-target" aria-label="Toggle dark mode" title="Toggle dark mode">
-                <svg class="theme-icon theme-icon--light" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                </svg>
-                <svg class="theme-icon theme-icon--dark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-            </button>
-            <a href="https://github.com/tamylaa/clodo-framework" class="github-btn touch-target" target="_blank" rel="noopener" aria-label="View on GitHub">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                </svg>
-                <span id="star-count" aria-label="GitHub stars">0</span>
-            </a>
-        </div>
-    </div>
-</nav>
-
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="hero-container">
-            <h1>D1 Database Errors: Complete Troubleshooting Guide</h1>
-            <p class="hero-subtitle">Fix common D1 database errors in Cloudflare Workers with proven solutions, error codes, and debugging techniques.</p>
-            <div class="hero-cta">
-                <a href="#common-errors" class="btn btn-primary">View Error Solutions</a>
-                <a href="#debugging" class="btn btn-secondary">Debugging Tools</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Cloudflare D1 errors: causes and fixes</h1>
             </div>
-        </div>
-    </section>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#read">How to read an error</a></li><li><a href="#query">Errors in your query</a></li><li><a href="#overload">Overload and timeouts</a></li><li><a href="#limits">Limits reached</a></li><li><a href="#transient">Errors to retry</a></li><li><a href="#retry">A safe retry</a></li><li><a href="#prevent">Avoid them</a></li><li><a href="#questions">Questions</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <div class="ck-answer"><p><strong>Short answer:</strong> search this page for the text after <code>D1_ERROR:</code>. If the message ends in <code>SQLITE_ERROR</code> or <code>SQLITE_CONSTRAINT</code>, the query or the data is wrong, so a retry will not help. If it mentions a reset, a lost connection or an overload, the database was busy or restarting.</p></div>
 
-    <!-- Main Content -->
-    <main class="main-content">
-        <div class="content-container">
-
-            <!-- Table of Contents -->
-            <aside class="toc">
-                <h3>Table of Contents</h3>
-                <ul>
-                    <li><a href="#common-errors">Common D1 Errors</a></li>
-                    <li><a href="#error-codes">Error Codes Reference</a></li>
-                    <li><a href="#debugging">Debugging Techniques</a></li>
-                    <li><a href="#prevention">Prevention Strategies</a></li>
-                    <li><a href="#performance">Performance Optimization</a></li>
-                </ul>
-            </aside>
-
-            <article class="article-content">
-
-                <section id="common-errors">
-                    <h2>Common D1 Database Errors</h2>
-
-                    <h3>D1 Overloaded Error</h3>
-                    <p><strong>Symptoms:</strong> Requests fail with "D1 overloaded" message</p>
-                    <p><strong>Cause:</strong> Too many concurrent connections to your D1 database</p>
-                    <p><strong>Solution:</strong></p>
-                    <pre><code>// Implement request queuing
-const db = new D1Database(env.DB);
-
-export default {
-  async fetch(request, env) {
-    // Queue requests to prevent overload
-    const queue = new RequestQueue();
-    return await queue.process(async () => {
-      return await db.prepare("SELECT * FROM users").all();
-    });
-  }
-}
-
-// Add retry logic with exponential backoff
-async function queryWithRetry(db, query, maxRetries = 3) {
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return await db.prepare(query).all();
-    } catch (error) {
-      if (error.message.includes('overloaded') && i < maxRetries - 1) {
-        await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
-        continue;
-      }
-      throw error;
-    }
-  }
-}</code></pre>
-
-                    <h3>D1 Query Timeout</h3>
-                    <p><strong>Symptoms:</strong> Queries take longer than 30 seconds and fail</p>
-                    <p><strong>Cause:</strong> Complex queries without proper indexing or optimization</p>
-                    <p><strong>Solutions:</strong></p>
-                    <ul>
-                        <li>Add database indexes on frequently queried columns</li>
-                        <li>Optimize query structure and use EXPLAIN QUERY PLAN</li>
-                        <li>Implement query result caching with Workers KV</li>
-                        <li>Break complex queries into smaller operations</li>
-                    </ul>
-
-                    <pre><code>-- Add indexes for better performance
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_posts_user_id ON posts(user_id);
-
--- Use EXPLAIN QUERY PLAN to analyze queries
-EXPLAIN QUERY PLAN SELECT * FROM users WHERE email = ?;</code></pre>
-                </section>
-
-                <section id="error-codes">
-                    <h2>D1 Error Codes Reference</h2>
-
-                    <table class="error-table">
-                        <thead>
-                            <tr>
-                                <th>Error Code</th>
-                                <th>Description</th>
-                                <th>Common Causes</th>
-                                <th>Solutions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>SQLITE_BUSY</td>
-                                <td>Database is locked by another connection</td>
-                                <td>Concurrent write operations</td>
-                                <td>Use transactions, implement queuing</td>
-                            </tr>
-                            <tr>
-                                <td>SQLITE_CORRUPT</td>
-                                <td>Database file corruption</td>
-                                <td>Storage issues, incomplete writes</td>
-                                <td>Contact Cloudflare support, implement backups</td>
-                            </tr>
-                            <tr>
-                                <td>SQLITE_CONSTRAINT</td>
-                                <td>Constraint violation (foreign key, unique, etc.)</td>
-                                <td>Invalid data, missing references</td>
-                                <td>Validate input data, check foreign keys</td>
-                            </tr>
-                            <tr>
-                                <td>SQLITE_FULL</td>
-                                <td>Database or disk is full</td>
-                                <td>Exceeded storage limits</td>
-                                <td>Clean up old data, optimize storage</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </section>
-
-                <section id="debugging">
-                    <h2>Debugging Techniques</h2>
-
-                    <h3>Use Cloudflare Analytics</h3>
-                    <p>Monitor D1 performance with Cloudflare Analytics Engine:</p>
-                    <pre><code>// Log D1 query performance
-export default {
-  async fetch(request, env) {
-    const startTime = Date.now();
-
-    try {
-      const result = await env.DB.prepare("SELECT * FROM users").all();
-      const duration = Date.now() - startTime;
-
-      // Log to Analytics Engine
-      await env.ANALYTICS.writeDataPoint({
-        indexes: ['d1_queries'],
-        doubles: [duration],
-        blobs: ['SELECT users', request.url]
-      });
-
-      return new Response(JSON.stringify(result));
-    } catch (error) {
-      // Log errors
-      await env.ANALYTICS.writeDataPoint({
-        indexes: ['d1_errors'],
-        doubles: [Date.now() - startTime],
-        blobs: [error.message, request.url]
-      });
-
-      throw error;
-    }
-  }
-}</code></pre>
-
-                    <h3>Enable Debug Logging</h3>
-                    <p>Add comprehensive error logging to identify issues:</p>
-                    <pre><code>const DEBUG = true;
-
-function logError(error, context) {
-  if (DEBUG) {
-    console.error('D1 Error:', {
-      message: error.message,
-      code: error.code,
-      context: context,
-      timestamp: new Date().toISOString(),
-      url: typeof window !== 'undefined' ? window.location.href : 'worker'
-    });
-  }
-}
-
-// Usage in your Worker
-try {
-  const result = await db.prepare(query).run(params);
-  return result;
+                <section id="read">
+                    <h2>How to read an error</h2>
+                    <p>D1 throws a normal JavaScript <code>Error</code>. The useful part is in <code>message</code>. Log it with the query, and leave out values that identify a person.</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>try {
+  await env.DB.prepare('SELECT * FROM customers WHERE id = ?').bind(id).first();
 } catch (error) {
-  logError(error, { query, params });
+  console.error('D1 query failed', { message: error.message, query: 'customer by id' });
   throw error;
-}</code></pre>
+}</code></pre></figure>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="The four prefixes."><table><caption>The four prefixes.</caption><thead><tr><th scope="col">Starts with</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><th scope="row"><code>D1_ERROR</code></th><td>The query reached D1 and failed. The rest of the message says why</td></tr>
+<tr><th scope="row"><code>D1_EXEC_ERROR</code></th><td>A statement passed to <code>db.exec()</code> failed. The message gives the line</td></tr>
+<tr><th scope="row"><code>D1_TYPE_ERROR</code></th><td>A value passed to <code>bind()</code> has a type that D1 does not accept</td></tr>
+<tr><th scope="row"><code>D1_COLUMN_NOTFOUND</code></th><td>You asked for a column that is not in the result</td></tr>
+</tbody></table></div>
+                    <p>To see errors from a deployed Worker as they happen, run <code>npx wrangler tail</code>.</p>
                 </section>
 
-                <section id="prevention">
-                    <h2>Prevention Strategies</h2>
+                <section id="query">
+                    <h2>Errors in your query or data</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="A retry gives the same result for all of these. We reproduced each one on a local D1 database."><table><caption>A retry gives the same result for all of these. We reproduced each one on a local D1 database.</caption><thead><tr><th scope="col">Message</th><th scope="col">Cause</th><th scope="col">Fix</th></tr></thead><tbody>
+<tr><th scope="row"><code>no such table: customers: SQLITE_ERROR</code></th><td>The migration has not run on the database you are using. Local and remote databases are separate</td><td>Run <code>npx wrangler d1 migrations apply my-db --local</code> for development and <code>--remote</code> for the deployed one</td></tr>
+<tr><th scope="row"><code>no such column: nme at offset 7: SQLITE_ERROR</code></th><td>A typing mistake, or a migration that is missing. Text in double quotes is also read as a column name</td><td>Check the name. Use single quotes for text, or better, <code>bind()</code></td></tr>
+<tr><th scope="row"><code>D1_TYPE_ERROR: Type 'undefined' not supported for value 'undefined'</code></th><td>A variable passed to <code>bind()</code> is undefined, often an optional field in a form</td><td>Pass <code>value ?? null</code></td></tr>
+<tr><th scope="row"><code>D1_TYPE_ERROR: Type 'object' not supported</code></th><td>An object or a date was passed to <code>bind()</code></td><td>Pass <code>JSON.stringify(value)</code> or <code>date.toISOString()</code></td></tr>
+<tr><th scope="row"><code>UNIQUE constraint failed: users.email: SQLITE_CONSTRAINT</code></th><td>A row with that value exists</td><td>Use <code>INSERT … ON CONFLICT (email) DO UPDATE</code>, or return a 409 to the caller</td></tr>
+<tr><th scope="row"><code>NOT NULL constraint failed</code></th><td>A required column got no value</td><td>Validate the input before the query</td></tr>
+<tr><th scope="row"><code>FOREIGN KEY constraint failed</code></th><td>The row points to a parent that does not exist, or you deleted a parent that still has children</td><td>Insert the parent first, or delete the children first</td></tr>
+<tr><th scope="row"><code>too many SQL variables</code></th><td>A query has more than 100 bound parameters, usually from a long <code>IN (…)</code> list or a bulk insert</td><td>Pass one JSON array and read it with <code>json_each</code>, as shown below</td></tr>
+<tr><th scope="row"><code>Wrong number of parameter bindings for SQL query.</code></th><td>The number of <code>?</code> marks and the number of values differ</td><td>Count them. Numbered parameters such as <code>?1</code> are easier to follow</td></tr>
+<tr><th scope="row"><code>near "SELEC": syntax error</code></th><td>The SQL is not valid SQLite. Queries copied from Postgres or MySQL often fail here</td><td>Look at the word in quotes. The mistake is there or just before it</td></tr>
+<tr><th scope="row"><code>To execute a transaction, please use the state.storage.transaction()…</code></th><td>The query contains <code>BEGIN</code> or <code>SAVEPOINT</code></td><td>Use <code>db.batch([...])</code>. It runs all the statements or none of them</td></tr>
+<tr><th scope="row"><code>No SQL statements detected.</code></th><td>The query text is empty or only a comment</td><td>Check the variable that holds the query</td></tr>
+</tbody></table></div>
+                    <p>This replaces a long <code>IN</code> list with a single parameter:</p>
+                    <figure class="ck-code"><figcaption>src/users.js</figcaption><pre tabindex="0"><code>const { results } = await env.DB
+  .prepare('SELECT * FROM users WHERE id IN (SELECT value FROM json_each(?))')
+  .bind(JSON.stringify(ids))
+  .all();</code></pre></figure>
+                </section>
 
-                    <h3>Connection Pooling</h3>
-                    <p>Implement connection pooling to manage database connections efficiently:</p>
-                    <pre><code>class D1ConnectionPool {
-  constructor(env, maxConnections = 10) {
-    this.env = env;
-    this.maxConnections = maxConnections;
-    this.connections = [];
-  }
+                <section id="overload">
+                    <h2>Overload and timeouts</h2>
+                    <p>A D1 database runs one query at a time. If the average query takes 1 ms, it can do about 1,000 a second. At 100 ms, it can do about 10. When requests arrive faster than that, they wait in a queue, and then fail.</p>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="The database is healthy but has too much to do."><table><caption>The database is healthy but has too much to do.</caption><thead><tr><th scope="col">Message</th><th scope="col">Cause</th><th scope="col">Fix</th></tr></thead><tbody>
+<tr><th scope="row"><code>D1 DB is overloaded. Requests queued for too long.</code></th><td>Queries wait too long, because there are too many or each one is slow</td><td>Add an index to the slow query, cache common reads, then split the data</td></tr>
+<tr><th scope="row"><code>D1 DB is overloaded. Too many requests queued.</code></th><td>The queue is full</td><td>The same as above. Spread large background jobs over time</td></tr>
+<tr><th scope="row"><code>D1 DB is overloaded. Too many resources consumed within a 10 second window</code></th><td>Very large results, full table scans or slow queries used too much CPU and memory</td><td>Find the expensive query and add an index or a <code>LIMIT</code></td></tr>
+<tr><th scope="row"><code>D1 DB storage operation exceeded timeout which caused object to be reset.</code></th><td>One statement writes too much, for example an update of every row</td><td>Work in batches of about 1,000 rows</td></tr>
+<tr><th scope="row"><code>D1 DB exceeded its CPU time limit and was reset.</code></th><td>A query scans too much data</td><td>Split the query, or add an index</td></tr>
+<tr><th scope="row"><code>D1 DB's isolate exceeded its memory limit and was reset.</code></th><td>A query loaded too much at once</td><td>Select fewer columns and rows</td></tr>
+<tr><th scope="row"><code>D1 query result exceeded the maximum response size limit of 50 MB</code></th><td>The result is too large. Enforced since 4 November 2026</td><td>Name the columns you need and read the rows in pages</td></tr>
+</tbody></table></div>
+                    <p>To see whether a query uses an index, put <code>EXPLAIN QUERY PLAN</code> in front of it. <code>SCAN</code> means it reads the whole table. <code>SEARCH … USING INDEX</code> is what you want.</p>
+                    <figure class="ck-code"><figcaption>Terminal</figcaption><pre tabindex="0"><code>npx wrangler d1 insights my-db --sort-by=time --limit=5
+npx wrangler d1 execute my-db --remote \
+  --command "EXPLAIN QUERY PLAN SELECT * FROM orders WHERE customer_id = 1"</code></pre></figure>
+                </section>
 
-  async getConnection() {
-    if (this.connections.length < this.maxConnections) {
-      const connection = new D1Database(this.env.DB);
-      this.connections.push(connection);
-      return connection;
+                <section id="limits">
+                    <h2>Limits reached</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Limits as published by Cloudflare in December 2026."><table><caption>Limits as published by Cloudflare in December 2026.</caption><thead><tr><th scope="col">Message</th><th scope="col">Limit</th><th scope="col">Fix</th></tr></thead><tbody>
+<tr><th scope="row"><code>Exceeded maximum DB size.</code></th><td>10 GB per database on the paid plan, 500 MB on the free plan. Cloudflare cannot raise the 10 GB limit</td><td>Delete old rows, or <a href="/docs/d1-fleet-migrations">split the data over several databases</a></td></tr>
+<tr><th scope="row"><code>Your account has exceeded D1's maximum account storage limit</code></th><td>All your databases together</td><td>Delete unused databases, or ask Cloudflare to raise it</td></tr>
+<tr><th scope="row"><code>…exceeded D1's free tier daily row read limit</code></th><td>5 million rows read a day</td><td>Wait until midnight UTC, or move to the paid plan. An index often solves it, because D1 counts rows scanned and not rows returned</td></tr>
+<tr><th scope="row"><code>…exceeded D1's free tier daily row write limit</code></th><td>100,000 rows written a day</td><td>Wait until midnight UTC, or move to the paid plan</td></tr>
+</tbody></table></div>
+                </section>
+
+                <section id="transient">
+                    <h2>Errors you can retry</h2>
+                    <p>Each D1 database is a Durable Object that Cloudflare sometimes restarts or moves. These messages mean the query met one of those moments:</p>
+                    <ul class="ck-list">
+                        <li><code>Network connection lost.</code></li>
+                        <li><code>D1 DB reset because its code was updated.</code></li>
+                        <li><code>Internal error while starting up D1 DB storage caused object to be reset.</code></li>
+                        <li><code>Internal error in D1 DB storage caused object to be reset.</code></li>
+                        <li><code>Cannot resolve D1 DB due to transient issue on remote node.</code></li>
+                        <li><code>Replica disconnected from primary.</code></li>
+                    </ul>
+                    <p>D1 already retries read-only queries up to two more times. <strong>It never retries a write</strong>, because the write may have happened before the connection dropped.</p>
+                </section>
+
+                <section id="retry">
+                    <h2>A retry that is safe for writes</h2>
+                    <p>Create the row's ID in your code and ignore conflicts on it. If the first attempt did succeed, the second one changes nothing.</p>
+                    <figure class="ck-code"><figcaption>src/retry.js</figcaption><pre tabindex="0"><code>const TRANSIENT = /Network connection lost|reset because its code|Internal error|transient issue|Replica disconnected/;
+
+export async function withD1Retry(run, attempts = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt === attempts || !TRANSIENT.test(error.message)) throw error;
+      const wait = 100 * 2 ** attempt * (0.5 + Math.random() / 2);
+      await new Promise((resolve) =&gt; setTimeout(resolve, wait));
     }
-
-    // Wait for available connection
-    return new Promise((resolve) => {
-      const checkConnection = () => {
-        if (this.connections.length > 0) {
-          resolve(this.connections.pop());
-        } else {
-          setTimeout(checkConnection, 100);
-        }
-      };
-      checkConnection();
-    });
   }
-
-  releaseConnection(connection) {
-    if (this.connections.length < this.maxConnections) {
-      this.connections.push(connection);
-    }
-  }
-}</code></pre>
-
-                    <h3>Data Validation</h3>
-                    <p>Always validate input data before database operations:</p>
-                    <pre><code>function validateUserData(data) {
-  const errors = [];
-
-  if (!data.email || !data.email.includes('@')) {
-    errors.push('Invalid email address');
-  }
-
-  if (!data.name || data.name.length < 2) {
-    errors.push('Name must be at least 2 characters');
-  }
-
-  if (data.age && (data.age < 0 || data.age > 150)) {
-    errors.push('Invalid age');
-  }
-
-  return errors;
 }
 
-// Usage
-export default {
-  async fetch(request, env) {
-    const data = await request.json();
-    const validationErrors = validateUserData(data);
-
-    if (validationErrors.length > 0) {
-      return new Response(JSON.stringify({
-        error: 'Validation failed',
-        details: validationErrors
-      }), { status: 400 });
-    }
-
-    // Proceed with database operation
-    const result = await env.DB.prepare(
-      'INSERT INTO users (email, name, age) VALUES (?, ?, ?)'
-    ).bind(data.email, data.name, data.age).run();
-
-    return new Response(JSON.stringify(result));
-  }
-}</code></pre>
+const id = crypto.randomUUID();   <span class="c">// created once, outside the retry</span>
+await withD1Retry(() =&gt; env.DB
+  .prepare('INSERT INTO orders (id, total) VALUES (?, ?) ON CONFLICT (id) DO NOTHING')
+  .bind(id, total)
+  .run());</code></pre></figure>
+                    <p>Do not retry <code>overloaded</code> errors in a tight loop. That adds load to a database that has too much already.</p>
                 </section>
 
-                <section id="performance">
-                    <h2>Performance Optimization</h2>
-
-                    <h3>Query Optimization</h3>
-                    <ul>
-                        <li>Use prepared statements to prevent SQL injection and improve performance</li>
-                        <li>Batch multiple operations when possible</li>
-                        <li>Use appropriate data types for columns</li>
-                        <li>Consider denormalization for read-heavy workloads</li>
+                <section id="prevent">
+                    <h2>Avoid most of them</h2>
+                    <ul class="ck-list">
+                        <li>Add an index for each column you filter or sort by in a frequent query.</li>
+                        <li>Always use <code>bind()</code> for values. It also prevents SQL injection.</li>
+                        <li>Put related writes in one <code>db.batch()</code>. It is one round trip and one transaction.</li>
+                        <li>Apply migrations before you deploy the code that needs them.</li>
+                        <li>Cache results that many visitors share, in KV or the Cache API.</li>
+                        <li>Plan for more than one database if your data will pass 10 GB.</li>
                     </ul>
-
-                    <h3>Caching Strategies</h3>
-                    <p>Implement caching to reduce database load:</p>
-                    <pre><code>// Cache frequently accessed data
-const CACHE_TTL = 300; // 5 minutes
-
-async function getCachedUser(env, userId) {
-  const cacheKey = `user:${userId}`;
-
-  // Check cache first
-  const cached = await env.KV.get(cacheKey);
-  if (cached) {
-    return JSON.parse(cached);
-  }
-
-  // Fetch from database
-  const user = await env.DB.prepare(
-    'SELECT * FROM users WHERE id = ?'
-  ).bind(userId).first();
-
-  // Cache the result
-  await env.KV.put(cacheKey, JSON.stringify(user), {
-    expirationTtl: CACHE_TTL
-  });
-
-  return user;
-}</code></pre>
-
-                    <h3>Monitoring & Alerts</h3>
-                    <p>Set up monitoring to catch issues early:</p>
-                    <pre><code>// Monitor D1 usage and set up alerts
-export default {
-  async scheduled(event, env) {
-    // Check D1 usage
-    const usage = await env.DB.prepare(
-      "SELECT COUNT(*) as total_queries FROM sqlite_master"
-    ).first();
-
-    // Send alert if usage is high
-    if (usage.total_queries > 10000) { // Adjust threshold
-      await env.ALERT_WEBHOOK.fetch('https://your-alert-service.com', {
-        method: 'POST',
-        body: JSON.stringify({
-          message: 'High D1 usage detected',
-          usage: usage.total_queries
-        })
-      });
-    }
-  }
-}</code></pre>
                 </section>
 
-                <!-- Related Questions for AEO -->
-                <section id="related-questions">
-                    <h2>Related Questions</h2>
-
-                    <div class="related-questions">
-                        <div class="question-item">
-                            <h3>Can I use transactions with D1?</h3>
-                            <p>Yes, D1 supports transactions. Use <code>db.batch()</code> for multiple operations or wrap queries in transaction blocks for atomicity.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>How do I migrate from SQLite to D1?</h3>
-                            <p>Use Cloudflare's migration tools or export your SQLite database and import it using D1's REST API or Wrangler commands.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>What's the difference between D1 and other databases?</h3>
-                            <p>D1 is serverless and globally distributed, making it perfect for edge computing but with different consistency guarantees than traditional databases.</p>
-                        </div>
-
-                        <div class="question-item">
-                            <h3>How much does D1 cost?</h3>
-                            <p>D1 pricing is based on rows read/written and storage used. Check Cloudflare's pricing page for current rates.</p>
-                        </div>
-                    </div>
+                <section id="questions">
+                    <h2>Questions</h2>
+                    <details class="ck-faq"><summary>Does D1 need a connection pool?</summary><p>No. A D1 binding has no connections to open or close. If queries are waiting, the cause is their number or their speed, and a pool would not change that.</p></details>
+<details class="ck-faq"><summary>Why does it work locally but fail when deployed?</summary><p>Usually because the migration ran only on the local database. Wrangler uses the local one unless you add <code>--remote</code>. Compare the two with <code>npx wrangler d1 migrations list my-db --local</code> and <code>--remote</code>.</p></details>
+<details class="ck-faq"><summary>Can I use transactions in D1?</summary><p>Not with <code>BEGIN</code>. Use <code>db.batch()</code>, which runs a list of statements in one transaction. If one fails, none of them are applied.</p></details>
+<details class="ck-faq"><summary>How do I undo a bad migration?</summary><p>Use Time Travel: <code>npx wrangler d1 time-travel restore my-db --timestamp=…</code>. It covers the last 30 days on the paid plan and 7 days on the free plan.</p></details>
                 </section>
-
-                <!-- Related Content -->
-                <section class="related-content">
-                    <h2>Related Resources</h2>
-                    <div class="related-links">
-                        <a href="/cloudflare-workers-development-guide" class="related-link">
-                            <h3>Cloudflare Workers Development Guide</h3>
-                            <p>Complete guide to building applications with Cloudflare Workers and D1</p>
-                        </a>
-                        <a href="/multi-tenant-saas" class="related-link">
-                            <h3>Multi-Tenant SaaS Architecture</h3>
-                            <p>Learn how to build scalable multi-tenant applications with D1</p>
-                        </a>
-                        <a href="/docs" class="related-link">
-                            <h3>Clodo Documentation</h3>
-                            <p>Official documentation for the Clodo framework</p>
-                        </a>
-                    </div>
-                </section>
-
-            </article>
+            </div>
         </div>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-section">
-                <h4>Clodo Framework</h4>
-                <p>Pre-Flight Checker for Cloudflare Workers</p>
-                <p>Reduce custom software costs by 60%</p>
-            </div>
-            <div class="footer-section">
-                <h4>Resources</h4>
-                <ul>
-                    <li><a href="/docs">Documentation</a></li>
-                    <li><a href="/examples">Examples</a></li>
-                    <li><a href="/blog">Blog</a></li>
-                    <li><a href="/community">Community</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h4>Support</h4>
-                <ul>
-                    <li><a href="/faq">FAQ</a></li>
-                    <li><a href="https://github.com/your-repo">GitHub</a></li>
-                    <li><a href="/pricing#contact">Contact</a></li>
-                </ul>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            <p>&copy; 2025 Clodo. All rights reserved.</p>
-        </div>
-    </footer>
+    <!--#include file="../templates/footer.html" -->
 
-    <script src="/script.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-

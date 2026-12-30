@@ -47,27 +47,15 @@ export function resolvePageCssBundle(file) {
     // Directory-based bundles (check before filename to handle blog/post.html etc.)
     if (file.match(/blog[\\/]/)) return 'blog';
     if (file.match(/case-studies[\\/]/)) return 'case-studies';
-    if (file.match(/community[\\/]/)) return 'community';
 
     // Exact-match pages
     const exactMap = {
-        'index': 'index',
-        'cloudflare-framework': 'cloudflare-framework',
-        'clodo-framework-guide': 'clodo-framework-guide',
-        'cloudflare-workers-guide': 'cloudflare-workers-guide',
-        'cloudflare-workers-development-guide': 'cloudflare-workers-development-guide',
         'cloudflare-top-10-saas-edge-computing-workers-case-study-docs': 'cloudflare-top-10-saas-edge-computing-workers-case-study-docs',
-        'saas-product-startups-cloudflare-case-studies': 'saas-product-startups-cloudflare-case-studies',
-    'cloudflare-stream-complete-guide': 'cloudflare-stream-complete-guide',
     };
     if (exactMap[fileName]) return exactMap[fileName];
 
     // Substring-match pages
-    if (fileName.includes('pricing')) return 'pricing';
     if (fileName.includes('subscribe')) return 'subscribe';
-    if (fileName.includes('product')) return 'product';
-    if (fileName.includes('about')) return 'about';
-    if (fileName.includes('migrate')) return 'migrate';
 
     return 'common';
 }
@@ -77,19 +65,6 @@ export function resolvePageCssBundle(file) {
  * Each entry maps an original href (as authored in HTML) to its asset-manifest key.
  */
 export const PAGE_CSS_REPLACEMENTS = [
-    { href: 'css/pages/cloudflare-workers-development-guide.css', manifestKey: 'styles-cloudflare-workers-development-guide.css' },
-    { href: 'css/pages/cloudflare-workers-guide.css', manifestKey: 'styles-cloudflare-workers-guide.css' },
-    { href: 'css/pages/clodo-framework-guide.css', manifestKey: 'styles-clodo-framework-guide.css' },
-    { href: 'css/pages/cloudflare-framework.css', manifestKey: 'styles-cloudflare-framework.css' },
-    { href: 'css/pages/index.css', manifestKey: 'styles-index.css' },
-    { href: 'css/pages/pricing.css', manifestKey: 'styles-pricing.css' },
-    { href: 'css/pages/product.css', manifestKey: 'styles-product.css' },
-    { href: 'css/pages/about.css', manifestKey: 'styles-about.css' },
-    { href: 'css/pages/migrate.css', manifestKey: 'styles-migrate.css' },
     { href: 'css/pages/case-studies.css', manifestKey: 'styles-case-studies.css' },
-    { href: 'css/pages/community.css', manifestKey: 'styles-community.css' },
-    { href: 'css/pages/workers-boilerplate.css', manifestKey: 'styles-workers-boilerplate.css' },
-    { href: 'css/pages/saas-product-startups-cloudflare-case-studies.css', manifestKey: 'styles-saas-product-startups-cloudflare-case-studies.css' },
     { href: 'css/pages/cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css', manifestKey: 'styles-cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css' },
-    { href: 'css/pages/cloudflare-stream-complete-guide.css', manifestKey: 'styles-cloudflare-stream-complete-guide.css' },
 ];

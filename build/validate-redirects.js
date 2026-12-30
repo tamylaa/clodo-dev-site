@@ -57,6 +57,20 @@ function validateRedirects() {
     process.exit(1);
   }
 
+  // Cloudflare reads 100 rules from the first wildcard on, and drops the rest
+  // without an error. Exact rules above the wildcards have a limit of 2,000
+  const isWildcard = line => /[*]|\/:/.test(line.split(/\s+/)[0]);
+  const firstWildcard = lines.findIndex(isWildcard);
+  const misplaced = firstWildcard < 0 ? [] : lines.slice(firstWildcard).filter(line => !isWildcard(line));
+  const withDomain = lines.filter(line => !line.startsWith('/'));
+
+  if (misplaced.length > 0 || withDomain.length > 0 || lines.filter(isWildcard).length > 100) {
+    misplaced.forEach(line => console.error(`❌ Move this rule above the first wildcard: ${line}`));
+    withDomain.forEach(line => console.error(`❌ Cloudflare Pages matches paths only, so this does nothing: ${line}`));
+    if (lines.filter(isWildcard).length > 100) console.error('❌ Cloudflare reads at most 100 wildcard rules');
+    process.exit(1);
+  }
+
   console.log('✅ _redirects file validation passed');
   console.log(`   Found ${lines.length} redirect rules`);
   console.log('   No problematic SPA fallback redirects detected');

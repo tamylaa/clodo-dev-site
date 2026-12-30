@@ -1,503 +1,84 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>About Clodo - Cloudflare Workers Automation & Orchestration Framework</title>
-    <meta name="description" content="Clodo Framework: Open source Cloudflare Workers services automation and orchestration platform empowering Cloudflare developers to deliver top-tier engineering globally.">
-    <meta name="keywords" content="clodo framework, cloudflare workers, automation platform, orchestration, serverless framework, edge computing, cloudflare development, open source framework, developer tools, cloudflare workers automation">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>About Clodo: What It Is For and Who Builds It</title>
+    <meta name="description" content="Clodo is an open-source toolkit for Cloudflare Workers and D1. Read why it exists, what it does today, what it does not do, and how to reach the maintainers.">
     <link rel="canonical" href="https://www.clodo.dev/about">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-    <!-- CSS Links - Optimized loading for better performance -->
-    <link rel="preload" href="styles.css" as="style">
     <link rel="stylesheet" href="styles.css">
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="css/pages/about.css" media="print" onload="this.media='all'">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-
-    <!-- Enhanced SEO Meta Tags -->
-    <meta property="og:title" content="About Clodo - Cloudflare Workers Automation & Orchestration Platform">
-    <meta property="og:description" content="Clodo Framework: Open source Cloudflare Workers services automation and orchestration platform empowering Cloudflare developers to deliver top-tier engineering globally.">
-    <meta property="og:image" content="https://www.clodo.dev/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:url" content="https://www.clodo.dev/about">
-    <meta property="og:type" content="website">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="About Clodo - Cloudflare Workers Automation & Orchestration Platform">
-    <meta name="twitter:description" content="Clodo Framework: Open source Cloudflare Workers services automation and orchestration platform empowering Cloudflare developers to deliver top-tier engineering globally.">
-    <meta name="twitter:site" content="@clodoframework">
-    <meta name="twitter:creator" content="@clodoframework">
-    <meta name="twitter:label1" content="Reading time">
-    <meta name="twitter:data1" content="8 minutes">
-    <meta property="article:reading_time_minutes" content="8">
-
-    <!-- Reading time and content metadata -->
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    
-    <!-- Schema.org AboutPage -->
-    <!-- BreadcrumbList Schema -->
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "About",
-      "item": "https://clodo.dev/about"
-    }
-  ]
-}
-</script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
-<!--#include file="../templates/nav-main.html" -->
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>About Clodo</h1>
+                <p class="ck-lead">Clodo is an open-source toolkit for teams that run Cloudflare Workers and D1. It handles the work around the code: migrating many databases, keeping services alike, and catching mistakes before a deploy.</p>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>About</span>
-            </div>
-        </nav>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#vision">What Clodo is for</a></li><li><a href="#game-changer">How it started</a></li><li><a href="#principles">How we decide</a></li><li><a href="#roadmap">State of the project</a></li><li><a href="#community">Community</a></li><li><a href="#contact">Contact</a></li></ul></aside>
+            <div class="ck-docs__body">
+                <section id="vision">
+                    <h2>What Clodo is for</h2>
+                    <p>Cloudflare gives you a good runtime and a good command line tool. Wrangler works on one project and one database at a time, and for one project that is right.</p>
+                    <p>The trouble starts at ten services, or at one database per customer. Then every schema change is a loop somebody has to write, every service has a slightly different layout, and a typing mistake in a config file is found in production. Clodo exists for that stage.</p>
+                </section>
 
-        <main class="about-page">
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <div class="hero-badges">
-                        <span class="hero-badge">🚀 Open Source</span>
-                        <span class="hero-badge">⚡ Cloudflare Workers</span>
-                        <span class="hero-badge">🏢 Enterprise Ready</span>
-                    </div>
-                    <h1>Empowering Cloudflare Developers Worldwide</h1>
-                    <p class="hero-description">Clodo is an open source Cloudflare Workers services development automation and engineering orchestration framework that empowers Cloudflare architects, deployment leaders, and engineers to get the best out of Wrangler capabilities without the excruciating learning curve.</p>
-                    <div class="article-meta">
-                        <span class="article-date">Framework v4.0.13</span>
-                        <span class="article-reading-time">⏱️ 8 min read</span>
-                        <span class="article-level">🎯 All Experience Levels</span>
-                    </div>
-                </div>
-            </div>
-        </section>
+                <section id="game-changer">
+                    <h2>How it started</h2>
+                    <p>We built Clodo while shipping our own products on Workers. The scripts we kept copying between projects became a package, and we published it under the MIT license.</p>
+                    <p>Fleet migrations taught us the most. Several early versions reported success when a database had not been migrated. We wrote down <a href="/blog/d1-fleet-migrations">six of those failures and how each one hid</a>, because any script that loops over databases can have the same ones.</p>
+                </section>
 
-        <section id="table-of-contents" class="toc-section">
-            <div class="container">
-                <h2>📋 Table of Contents</h2>
-                <nav class="toc-nav" aria-label="Page navigation">
-                    <ul>
-                        <li><a href="#vision">Our Mission</a></li>
-                        <li><a href="#why-built">The Problem We Solve</a></li>
-                        <li><a href="#game-changer">The Game-Changer</a></li>
-                        <li><a href="#highlights">Key Highlights</a></li>
-                        <li><a href="#benefits">Who Benefits</a></li>
-                        <li><a href="#framework-pillars">Framework Pillars</a></li>
-                        <li><a href="#getting-started">Getting Started</a></li>
-                        <li><a href="#comparison">vs Manual Development</a></li>
-                        <li><a href="#roadmap">Roadmap</a></li>
-                        <li><a href="#community">Community</a></li>
-                        <li><a href="#contact">Contact</a></li>
+                <section id="principles">
+                    <h2>How we decide</h2>
+                    <ul class="ck-list">
+                        <li><strong>A failure must look like a failure.</strong> If one database out of fifty was not migrated, the command exits with an error.</li>
+                        <li><strong>Back up first.</strong> A backup taken after the change is not much use.</li>
+                        <li><strong>Build on Cloudflare's tools.</strong> Clodo calls Wrangler and keeps its config format, so you can stop using Clodo without a migration.</li>
+                        <li><strong>Say what is missing.</strong> The <a href="/product#limits">list of what Clodo does not do</a> is on the product page.</li>
                     </ul>
-                </nav>
-            </div>
-        </section>
+                </section>
 
-        <section id="vision">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Our Mission</h2>
-                <p>Our mission is to empower Cloudflare developers across the globe to deliver engineering like the top 1% engineers.</p>
-                <p>Clodo Framework transforms the economics of custom software: <strong>10x faster development, 90% cost reduction, enterprise security built-in.</strong></p>
-                <p>We believe that powerful, scalable applications shouldn't require enterprise budgets or development teams of dozens. Through our open source platform, we're making Cloudflare Workers orchestration accessible to every developer, architect, and deployment leader.</p>
-            </div>
-        </section>
+                <section id="roadmap">
+                    <h2>State of the project</h2>
+                    <p>The current version is 4.8.5. In spite of the number, treat it as an early project: fleet migrations are the most tested part, and other APIs may still change. The <a href="https://github.com/tamylaa/clodo-framework/releases" rel="noopener">release notes</a> record what changed, and the <a href="https://github.com/tamylaa/clodo-framework#readme" rel="noopener">README</a> says what is ready.</p>
+                    <p>Planned work and known gaps are in the <a href="https://github.com/tamylaa/clodo-framework/issues" rel="noopener">issue tracker</a>. We do not publish dates that we cannot keep.</p>
+                </section>
 
-        <section id="why-built">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21c0 .5.5 1 1 1h4c.5 0 1-.5 1-1v-1H9v1Z"/><path d="M16 2H8c-1 0-2 .5-2 1.5v13c0 1 .5 1.5 1.5 1.5h9c1 0 1.5-.5 1.5-1.5V3.5c0-1-.5-1.5-1.5-1.5Z"/><path d="M12 6v4"/><path d="M10 8h4"/></svg> The Problem We Solve</h2>
-                <p>Cloudflare Workers promised a revolution in serverless computing, but existing frameworks left developers assembling complex stacks from scratch. Cloudflare architects and deployment leaders struggled to maximize Wrangler's potential while maintaining consistency and performance across services.</p>
-                <p>Traditional custom software development is broken. Small businesses pay $50K-200K for applications that take 3-9 months to build. Startups waste precious time assembling infrastructure instead of building products.</p>
-                <p>Clodo Framework changes that equation - providing everything you need for production SaaS applications on Cloudflare Edge out of the box.</p>
-                <p><strong>The result: What once cost $180K and took 6 months now ships in 3 weeks for $15K.</strong></p>
-            </div>
-        </section>
+                <section id="community">
+                    <h2>Community</h2>
+                    <p>Join thousands of developers who have accelerated their Cloudflare Workers development with Clodo Framework. Questions, bug reports and pull requests are welcome. The <a href="/community/welcome">community page</a> explains how.</p>
+                </section>
 
-        <section id="game-changer">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5.26-2c.71-.71.71-2 1-2.5C9 17 9 13.5 9 13.5c0-2 1-3.5 2.5-3.5 2.21 0 4.5 2.79 4.5 5.5 0 1.76-.94 3.5-2.5 4.5-1.79 1.15-4.26 1-4.26 1-.78-.26-2-.74-2-.74s.5-2 .5-3c0-1 .5-1.5 1-2.5-.59-.5-2-.5-2-.5-.21 1-.5 2.5-.5 2.5s-1.5.5-2.5 1.5 1 2.5 1 2.5Z"/></svg> The Game-Changer</h2>
-                <div class="narrative-content">
-                    <p><strong>The Ultimate Toolkit for Cloudflare Workers Orchestration</strong></p>
-                    
-                    <p>Cloudflare Workers revolutionized serverless computing, but most developers only scratch the surface of Wrangler's capabilities. Architects and deployment leaders know the potential, but struggle to orchestrate complex services at scale.</p>
-                    
-                    <p>Clodo Framework bridges this gap - transforming Wrangler from a powerful tool into a comprehensive orchestration platform that enables consistent, performance-optimized deployments across your entire Cloudflare infrastructure.</p>
-                    
-                    <p>Whether you're a solo developer building your first Worker or an enterprise architect managing hundreds of services, Clodo provides the automation and orchestration layer that makes Cloudflare Workers truly enterprise-ready.</p>
-                    
-                    <h3>Built by Developers, for Developers</h3>
-                    
-                    <p>We didn't build this in a conference room with whiteboards and "strategic alignment." We built it in the trenches, shipping real products on Cloudflare, hitting the same walls you're hitting right now.</p>
-                    
-                    <p>And here's what we discovered: The real problem in modern development environments isn't your architecture, your team, or even your processes.</p>
-                    
-                    <p>It's the friction tax your tooling imposes on every single deployment.</p>
-                    
-                    <p>Every environment variable that needs a ticket. Every service dependency that requires manual coordination. Every performance optimization that demands deep Cloudflare expertise.</p>
-                    
-                    <p>Clodo Framework exists to obliterate these artificial barriers and hand the full power of Cloudflare Workers back to the builders who craft innovative solutions.</p>
-                    
-                    <h3>Our Promise</h3>
-                    
-                    <p>Clodo's mission is brutally simple:</p>
-                    
-                    <p><strong>Eliminate every artificial barrier between "I have a Cloudflare account" and "My services are orchestrating at global scale"</strong></p>
-                    
-                    <p>Companies winning today aren't the ones with the biggest infrastructure teams. They're the ones where a developer can prototype on Monday and validate with real users by Wednesday.</p>
-                    
-                    <p>This framework makes that possible without sacrificing reliability, security, or your sanity.</p>
-                    
-                    <p><a href="https://www.clodo.dev" class="cta-link">clodo.dev</a></p>
-                </div>
-            </div>
-        </section>
-
-        <section id="highlights">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> Key Highlights</h2>
-                <div class="highlights-grid">
-                    <div class="highlight-card">
-                        <div class="highlight-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5.26-2c.71-.71.71-2 1-2.5C9 17 9 13.5 9 13.5c0-2 1-3.5 2.5-3.5 2.21 0 4.5 2.79 4.5 5.5 0 1.76-.94 3.5-2.5 4.5-1.79 1.15-4.26 1-4.26 1-.78-.26-2-.74-2-.74s.5-2 .5-3c0-1 .5-1.5 1-2.5-.59-.5-2-.5-2-.5-.21 1-.5 2.5-.5 2.5s-1.5.5-2.5 1.5 1 2.5 1 2.5Z"/></svg></div>
-                        <h3>Wrangler Optimization</h3>
-                        <p>Maximize Cloudflare Workers performance with automated orchestration, intelligent caching, and optimized deployment pipelines.</p>
-                    </div>
-                    <div class="highlight-card">
-                        <div class="highlight-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><circle cx="12" cy="16" r="1"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-                        <h3>Enterprise Security</h3>
-                        <p>AES-256-CBC encryption, automatic vulnerability detection, and comprehensive validation built for Cloudflare's global edge network.</p>
-                    </div>
-                    <div class="highlight-card">
-                        <div class="highlight-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/><line x1="10" x2="10.01" y1="6" y2="6"/><line x1="10" x2="10.01" y1="18" y2="18"/><line x1="14" x2="14.01" y1="6" y2="6"/><line x1="14" x2="14.01" y1="18" y2="18"/><line x1="18" x2="18.01" y1="6" y2="6"/><line x1="18" x2="18.01" y1="18" y2="18"/></svg></div>
-                        <h3>Service Orchestration</h3>
-                        <p>Seamless integration with Cloudflare D1, R2, KV, and other services with automated dependency management and cross-service communication.</p>
-                    </div>
-                    <div class="highlight-card">
-                        <div class="highlight-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
-                        <h3>Developer Experience</h3>
-                        <p>Intuitive APIs, comprehensive TypeScript support, and automated validation that makes Cloudflare Workers development feel effortless.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="benefits">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Who Benefits</h2>
-                <div class="benefits-grid">
-                    <div class="benefit-card">
-                        <h3>Cloudflare Architects</h3>
-                        <p>Design scalable, secure architectures that leverage the full power of Cloudflare's ecosystem. Clodo provides the orchestration layer that turns complex multi-service deployments into manageable, automated workflows.</p>
-                    </div>
-                    <div class="benefit-card">
-                        <h3>Deployment Leaders</h3>
-                        <p>Streamline your deployment pipelines with enterprise-grade automation. Ensure consistency, security, and performance across all your Cloudflare Workers while maintaining full control over your infrastructure.</p>
-                    </div>
-                    <div class="benefit-card">
-                        <h3>Engineers & Developers</h3>
-                        <p>Focus on building features, not infrastructure. Clodo's developer-friendly APIs and comprehensive tooling let you ship production-ready services faster than ever before.</p>
-                    </div>
-                </div>
-                <p style="text-align: center; margin-top: 3rem; font-size: 1.1rem; color: var(--text-secondary);">
-                    <strong>Join the open source community</strong> - Clodo Framework is free, MIT-licensed, and built by developers for developers. Contribute, collaborate, and help shape the future of Cloudflare Workers orchestration.
-                </p>
-            </div>
-        </section>
-
-        <section id="framework-pillars">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Framework Pillars</h2>
-                <p>Clodo Framework is built on five foundational concepts that work together to eliminate boilerplate and accelerate development:</p>
-
-                <div class="pillars-grid">
-                    <div class="pillar-card">
-                        <div class="pillar-icon">🔄</div>
-                        <h3>Automation</h3>
-                        <p>Transform requirements into production-ready code automatically. Generate 28+ files including handlers, middleware, tests, and configurations in minutes instead of days.</p>
-                    </div>
-                    <div class="pillar-card">
-                        <div class="pillar-icon">🎼</div>
-                        <h3>Orchestration</h3>
-                        <p>Manage multi-domain services with automatic dependency management, cross-service communication, and environment consistency across dev/staging/prod.</p>
-                    </div>
-                    <div class="pillar-card">
-                        <div class="pillar-icon">⚙️</div>
-                        <h3>Configuration</h3>
-                        <p>Convention over Configuration with sensible defaults for 80% of cases, plus environment-specific overrides and validation to prevent "works on my machine" issues.</p>
-                    </div>
-                    <div class="pillar-card">
-                        <div class="pillar-icon">✅</div>
-                        <h3>Validation</h3>
-                        <p>Pre-deploy checks, runtime validation, deployment verification, and continuous monitoring to catch issues before production.</p>
-                    </div>
-                    <div class="pillar-card">
-                        <div class="pillar-icon">📏</div>
-                        <h3>Consistency</h3>
-                        <p>Unified patterns across all services with standardized error handling, logging, security standards, and testing frameworks.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="getting-started">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5.26-2c.71-.71.71-2 1-2.5C9 17 9 13.5 9 13.5c0-2 1-3.5 2.5-3.5 2.21 0 4.5 2.79 4.5 5.5 0 1.76-.94 3.5-2.5 4.5-1.79 1.15-4.26 1-4.26 1-.78-.26-2-.74-2-.74s.5-2 .5-3c0-1 .5-1.5 1-2.5-.59-.5-2-.5-2-.5-.21 1-.5 2.5-.5 2.5s-1.5.5-2.5 1.5 1 2.5 1 2.5Z"/></svg> Getting Started</h2>
-                <p>Ready to experience the power of automated Cloudflare Workers development? Get started in minutes:</p>
-
-                <div class="getting-started-steps">
-                    <div class="step-card">
-                        <div class="step-number">1</div>
-                        <h3>Install Clodo Framework</h3>
-                        <pre><code>npm install -g @tamyla/clodo-framework</code></pre>
-                        <p>Install the framework globally for the best experience.</p>
-                    </div>
-                    <div class="step-card">
-                        <div class="step-number">2</div>
-                        <h3>Create Your First Service</h3>
-                        <pre><code>npx clodo-service create</code></pre>
-                        <p>Follow the interactive prompts to generate your first production-ready service.</p>
-                    </div>
-                    <div class="step-card">
-                        <div class="step-number">3</div>
-                        <h3>Deploy to Cloudflare</h3>
-                        <pre><code>npx clodo-service deploy</code></pre>
-                        <p>Deploy your service to Cloudflare with automated validation and monitoring.</p>
-                    </div>
-                </div>
-
-                <div class="cta-box" style="margin-top: 3rem;">
-                    <h3>Start Building Today</h3>
-                    <p>Join thousands of developers who have accelerated their Cloudflare Workers development with Clodo Framework.</p>
-                    <div class="cta-actions">
-                        <a href="/quick-start" class="btn btn--primary">Quick Start Guide</a>
-                        <a href="/docs" class="btn btn--secondary">View Documentation</a>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="comparison">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21c0 .5.5 1 1 1h4c.5 0 1-.5 1-1v-1H9v1Z"/><path d="M16 2H8c-1 0-2 .5-2 1.5v13c0 1 .5 1.5 1.5 1.5h9c1 0 1.5-.5 1.5-1.5V3.5c0-1-.5-1.5-1.5-1.5Z"/><path d="M12 6v4"/><path d="M10 8h4"/></svg> Manual vs Automated Development</h2>
-                <p>See how Clodo Framework transforms the development workflow:</p>
-
-                <table class="comparison-table">
-                    <thead>
-                        <tr>
-                            <th>Task</th>
-                            <th>Manual Development</th>
-                            <th>Clodo Automation</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Create API Service</td>
-                            <td>2-3 days</td>
-                            <td>5 minutes</td>
-                        </tr>
-                        <tr>
-                            <td>Setup Authentication</td>
-                            <td>1-2 days</td>
-                            <td>Auto-generated</td>
-                        </tr>
-                        <tr>
-                            <td>Database Integration</td>
-                            <td>1 day</td>
-                            <td>Auto-configured</td>
-                        </tr>
-                        <tr>
-                            <td>Deploy to Production</td>
-                            <td>4-6 hours</td>
-                            <td>2 minutes</td>
-                        </tr>
-                        <tr>
-                            <td>Setup Monitoring</td>
-                            <td>2-3 days</td>
-                            <td>Auto-instrumented</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div class="metrics-dashboard" style="margin-top: 3rem;">
-                    <h3>Development Acceleration Metrics</h3>
-                    <div class="metrics-grid">
-                        <div class="metric-card" data-animate="counter" data-target="80">
-                            <div class="metric-icon">⚡</div>
-                            <div class="metric-value">0%</div>
-                            <div class="metric-label">Faster Development</div>
-                        </div>
-                        <div class="metric-card" data-animate="counter" data-target="95">
-                            <div class="metric-icon">🐛</div>
-                            <div class="metric-value">0%</div>
-                            <div class="metric-label">Fewer Bugs</div>
-                        </div>
-                        <div class="metric-card" data-animate="counter" data-target="99">
-                            <div class="metric-icon">🔒</div>
-                            <div class="metric-value">0%</div>
-                            <div class="metric-label">Security Compliance</div>
-                        </div>
-                        <div class="metric-card" data-animate="counter" data-target="24">
-                            <div class="metric-icon">🚀</div>
-                            <div class="metric-value">0/7</div>
-                            <div class="metric-label">Hours to Launch</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="roadmap">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3,6 3,22 21,22 21,6 12,2"/><line x1="8" x2="8" y1="10" y2="18"/><line x1="12" x2="12" y1="10" y2="18"/><line x1="16" x2="16" y1="10" y2="18"/></svg> Roadmap</h2>
-                <p>Current Version: <strong>4.0.13</strong> (Released October 9, 2025)</p>
-
-                <details open>
-                    <summary><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Completed Features</summary>
-                    <ul>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Enterprise Deployment System with multi-domain orchestration</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Security-by-default architecture with AES-256-CBC encryption</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Domain Configuration Management with runtime discovery</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Service Autonomy - each service deploys independently</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Feature Flag Management with domain-specific overrides</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Multi-tenant Customer Management with template-driven onboarding</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> TypeScript Support with comprehensive type definitions</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Performance Caching (schema, SQL query, validation results)</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20,6 9,17 4,12"/></svg> Template-based Customer Onboarding with reusable configurations</li>
+                <section id="contact">
+                    <h2>Contact</h2>
+                    <ul class="ck-list">
+                        <li>Questions and bugs: <a href="https://github.com/tamylaa/clodo-framework/issues" rel="noopener">GitHub issues</a></li>
+                        <li>Email, including security reports: <a href="mailto:product@clodo.dev">product@clodo.dev</a></li>
+                        <li>News: <a href="/subscribe">newsletter</a>, <a href="/feed.xml">RSS feed</a> or <a href="https://twitter.com/clodoframework" rel="noopener">@clodoframework</a></li>
+                        <li>Paid help: <a href="/pricing">consulting</a></li>
                     </ul>
-                </details>
-
-                <details>
-                    <summary><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Phase 1: Service Autonomy (In Progress)</summary>
-                    <ul>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Service-level deployment modules for complete autonomy</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Reusable component library for cross-service integration</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Enhanced service discovery and dependency resolution</li>
-                    </ul>
-                </details>
-
-                <details>
-                    <summary><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h.01"/><path d="M16 20h.01"/><path d="M8 4h.01"/><path d="M8 20h.01"/><path d="M12 4h.01"/><path d="M12 20h.01"/><path d="M20 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/><path d="M8 6v2"/><path d="M12 6v2"/><path d="M16 6v2"/><path d="M8 14v2"/><path d="M12 14v2"/><path d="M16 14v2"/><path d="M8 18v2"/><path d="M12 18v2"/><path d="M16 18v2"/></svg> Phase 2: Advanced Orchestration (Planned)</summary>
-                    <ul>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h.01"/><path d="M16 20h.01"/><path d="M8 4h.01"/><path d="M8 20h.01"/><path d="M12 4h.01"/><path d="M12 20h.01"/><path d="M20 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/><path d="M8 6v2"/><path d="M12 6v2"/><path d="M16 6v2"/><path d="M8 14v2"/><path d="M12 14v2"/><path d="M16 14v2"/><path d="M8 18v2"/><path d="M12 18v2"/><path d="M16 18v2"/></svg> Blue-Green deployments with zero-downtime updates</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h.01"/><path d="M16 20h.01"/><path d="M8 4h.01"/><path d="M8 20h.01"/><path d="M12 4h.01"/><path d="M12 20h.01"/><path d="M20 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/><path d="M8 6v2"/><path d="M12 6v2"/><path d="M16 6v2"/><path d="M8 14v2"/><path d="M12 14v2"/><path d="M16 14v2"/><path d="M8 18v2"/><path d="M12 18v2"/><path d="M16 18v2"/></svg> Dependency resolution between services</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h.01"/><path d="M16 20h.01"/><path d="M8 4h.01"/><path d="M8 20h.01"/><path d="M12 4h.01"/><path d="M12 20h.01"/><path d="M20 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/><path d="M8 6v2"/><path d="M12 6v2"/><path d="M16 6v2"/><path d="M8 14v2"/><path d="M12 14v2"/><path d="M16 14v2"/><path d="M8 18v2"/><path d="M12 18v2"/><path d="M16 18v2"/></svg> Multi-region deployment capabilities</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h.01"/><path d="M16 20h.01"/><path d="M8 4h.01"/><path d="M8 20h.01"/><path d="M12 4h.01"/><path d="M12 20h.01"/><path d="M20 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/><path d="M8 6v2"/><path d="M12 6v2"/><path d="M16 6v2"/><path d="M8 14v2"/><path d="M12 14v2"/><path d="M16 14v2"/><path d="M8 18v2"/><path d="M12 18v2"/><path d="M16 18v2"/></svg> Centralized monitoring and observability</li>
-                    </ul>
-                </details>
-
-                <details>
-                    <summary><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Phase 3: Enterprise Features (Future)</summary>
-                    <ul>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Service mesh integration</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Policy management and governance automation</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> Cost optimization and resource monitoring</li>
-                        <li><svg class="icon-inline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> AI/SLM integration for intelligent orchestration</li>
-                    </ul>
-                </details>
+                    <p>Clodo is an independent project. It is not affiliated with Cloudflare, Inc.</p>
+                </section>
             </div>
-        </section>
-
-        <section id="community">
-            <div class="container">
-                <h2><svg class="icon-heading" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Community & Support</h2>
-                <p>Join a thriving community of Cloudflare developers building the future of edge computing. Clodo Framework is open source and community-driven.</p>
-
-                <div class="community-grid">
-                    <div class="community-card">
-                        <div class="community-icon">📖</div>
-                        <h3>Documentation</h3>
-                        <p>Comprehensive guides, API references, and tutorials to help you master Clodo Framework.</p>
-                        <a href="/docs" class="community-link">View Docs →</a>
-                    </div>
-                    <div class="community-card">
-                        <div class="community-icon">🐛</div>
-                        <h3>GitHub Issues</h3>
-                        <p>Report bugs, request features, and contribute to the framework's development.</p>
-                        <a href="https://github.com/tamylaa/clodo-framework/issues" target="_blank" class="community-link">Report Issue →</a>
-                    </div>
-                    <div class="community-card">
-                        <div class="community-icon">💬</div>
-                        <h3>GitHub Discussions</h3>
-                        <p>Ask questions, share ideas, and connect with other developers using Clodo.</p>
-                        <a href="https://github.com/tamylaa/clodo-framework/discussions" target="_blank" class="community-link">Join Discussion →</a>
-                    </div>
-                    <div class="community-card">
-                        <div class="community-icon">🤝</div>
-                        <h3>Contributing</h3>
-                        <p>Help improve Clodo Framework by contributing code, documentation, or community support.</p>
-                        <a href="https://github.com/tamylaa/clodo-framework/blob/main/CONTRIBUTING.md" target="_blank" class="community-link">Contribute →</a>
-                    </div>
-                </div>
-
-                <div class="open-source-notice">
-                    <h3>🎉 Open Source & Free</h3>
-                    <p>Clodo Framework is MIT-licensed and completely free to use. The framework itself costs $0 - you only pay for the Cloudflare services you deploy to. Join us in building the future of Cloudflare Workers orchestration.</p>
-                </div>
-            </div>
-        </section>
-
-        <section id="contact">
-            <div class="container">
-                <h2>Contact</h2>
-                <ul>
-                    <li>Email: <a href="mailto:product@clodo.dev">product@clodo.dev</a></li>
-                    <li>GitHub: <a href="https://github.com/tamylaa/clodo-framework" target="_blank">github.com/tamylaa/clodo-framework</a></li>
-                    <li>Discord: <a href="#" target="_blank">Join our community</a></li>
-                    <li>Twitter: <a href="https://twitter.com/clodoframework" target="_blank">@clodoframework</a></li>
-                </ul>
-            </div>
-        </section>
+        </div>
     </main>
 
-<!--#include file="../templates/footer.html" -->
+    <!--#include file="../templates/footer.html" -->
 
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/announcements-manager.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-<!-- Interactive features for enhanced user experience -->
-    <script src="js/pages/about.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

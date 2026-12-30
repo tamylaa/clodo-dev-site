@@ -24,15 +24,10 @@ const commonCssFiles = [
     'css/components-common.css',
     'css/global/footer.css',
     'css/global/community-section.css',
+    'css/kit.css',
 ];
 
 const pageBundles = {
-    'index': [
-        'css/pages/index/hero.css',
-        'css/hero-decorations.css',
-        'css/pages/index/hero-animations.css',
-    ],
-    'pricing': ['css/pages/pricing/index.css'],
     'blog': [
         'css/pages/blog/header.css',
         'css/pages/blog/index.css',
@@ -46,53 +41,15 @@ const pageBundles = {
         'css/pages/subscribe/preview.css',
         'css/pages/subscribe/testimonials.css',
     ],
-    'product': ['css/pages/product.css'],
-    'about': ['css/pages/about.css'],
-    'migrate': ['css/pages/migrate.css'],
     'case-studies': ['css/pages/case-studies.css'],
-    'community': ['css/pages/community.css'],
-    'workers-boilerplate': ['css/pages/workers-boilerplate.css'],
-    'clodo-framework-guide': ['css/pages/clodo-framework-guide.css'],
-    'cloudflare-workers-guide': [
-        'css/components-hero-shared.css',
-        'css/components-animations-shared.css',
-        'css/components-shared-utilities.css',
-        'css/pages/cloudflare-workers-guide.css',
-    ],
-    'cloudflare-workers-development-guide': [
-        'css/components-hero-shared.css',
-        'css/components-animations-shared.css',
-        'css/components-shared-utilities.css',
-        'css/pages/cloudflare-workers-development-guide.css',
-    ],
     'cloudflare-top-10-saas-edge-computing-workers-case-study-docs': [
         'css/components-hero-shared.css',
         'css/components-animations-shared.css',
         'css/components-shared-utilities.css',
         'css/pages/cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css',
     ],
-    'saas-product-startups-cloudflare-case-studies': [
-        'css/components-hero-shared.css',
-        'css/components-animations-shared.css',
-        'css/components-shared-utilities.css',
-        'css/pages/saas-product-startups-cloudflare-case-studies.css',
-    ],
-    'cloudflare-framework': ['css/pages/cloudflare-framework.css'],
 };
 
-const deferredBundles = {
-    'index-deferred': [
-        'css/components-page-specific.css',
-        'css/pages/index/benefits.css',
-        'css/pages/index/cloudflare-edge.css',
-        'css/pages/index/comparison.css',
-        'css/pages/index/cta.css',
-        'css/pages/index/features.css',
-        'css/pages/index/social-proof.css',
-        'css/pages/index/stats.css',
-        'css/pages/index.css',
-    ],
-};
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -155,13 +112,6 @@ export function bundleCss() {
         console.log(`📄 Bundling ${pageName} CSS...`);
         const bundled = bundleFiles(files, pageName);
         writeHashedCss(bundled, `styles-${pageName}`, assetManifest);
-    });
-
-    // Deferred bundles (lazy-loaded after initial render)
-    Object.entries(deferredBundles).forEach(([bundleName, files]) => {
-        console.log(`📄 Bundling ${bundleName} CSS (deferred)...`);
-        const bundled = bundleFiles(files, bundleName);
-        writeHashedCss(bundled, `styles-${bundleName}`, assetManifest);
     });
 
     // Write critical CSS (no hash – referenced by fixed name)

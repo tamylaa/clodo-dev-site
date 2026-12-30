@@ -8,7 +8,7 @@
  * Pipeline:
  *   clean → bundleCss → copyJs → processTemplatedHtml → writeManifest
  *   → processStandaloneHtml → minifyIndividualCss → copyAssets
- *   → generateBuildInfo → fixCanonicalUrls → copyFunctions
+ *   → generateBuildInfo → fixCanonicalUrls → applySeoToDist → copyFunctions
  *   → checkLinks → verifySeoImageInjection
  */
 import { writeFileSync } from 'fs';
@@ -23,6 +23,8 @@ import { processTemplatedHtml, processStandaloneHtml } from './steps/process-htm
 import { generateBuildInfo, verifySeoImageInjection } from './steps/finalize.js';
 import { optimizeImages } from './steps/optimize-images.js';
 import { purgeCss } from './steps/purge-css.js';
+import { applySeoToDist } from './steps/page-seo.js';
+import { writeLlmsFull } from './steps/llms-full.js';
 
 console.log('[BUILD] Building Clodo Framework website...');
 
@@ -74,6 +76,10 @@ async function main() {
         console.log('[CANONICAL] Fixing canonical URLs to https://www.clodo.dev...');
         fixCanonicalUrls('dist', 'https://www.clodo.dev');
         console.log('[CANONICAL] Canonical URLs fixed');
+
+        // Last word on head tags, JSON-LD, FAQs and related links (data/seo/)
+        applySeoToDist();
+        writeLlmsFull();
 
         copyFunctions();
 

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers and D1 Guides | Clodo</title>
+    <meta name="description" content="All of our Cloudflare guides in one place: learn Workers, build with D1 and auth, fix errors, compare platforms, and plan a migration.">
+    <link rel="canonical" href="https://www.clodo.dev/guides">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
+
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-section">
+            <h1>Cloudflare Workers and D1 guides</h1>
+            <p class="ck-lead">Everything we have written about building on Cloudflare, sorted by what you are trying to do. Most of it is useful whether or not you use Clodo.</p>
+            <section id="learn" class="ck-block">
+                <h2>Learn the platform</h2>
+                <p>New to Workers? Start with the first one and read down.</p>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/what-is-cloudflare-workers">What is Cloudflare Workers?</a></h3><p>What it is, how isolates work, the limits and the price.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-workers-guide">Cloudflare Workers guide</a></h3><p>From an empty folder to a deployed Worker with storage.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/blog/cloudflare-workers-tutorial-beginners">Workers tutorial for beginners</a></h3><p>Your first API, step by step. Only JavaScript needed.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/what-is-edge-computing">What is edge computing?</a></h3><p>The idea in plain words, with a small example you can run.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/blog/v8-isolates-comprehensive-guide">V8 isolates</a></h3><p>What runs your code, and why it starts so fast.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/edge-computing-guide">Edge computing guide</a></h3><p>How edge applications are put together, and the trade-offs.</p></article>
+                </div>
+            </section>
+            <section id="build" class="ck-block">
+                <h2>Build and ship</h2>
+                <p>For work on a real project.</p>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-workers-development-guide">Workers development guide</a></h3><p>Local development, D1, KV, environments and tests.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/development-deployment-guide">Development and deployment</a></h3><p>Environments, secrets, CI, migrations and gradual rollout.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/multi-tenant-saas">Multi-tenant SaaS</a></h3><p>Three designs for customer data, with costs and code.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/docs/d1-fleet-migrations">D1 fleet migrations</a></h3><p>One schema change across a database per customer.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-workers-auth">Workers authentication</a></h3><p>JWTs, OAuth, sessions and Cloudflare Access.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/workers-boilerplate">Workers boilerplates</a></h3><p>Starter templates, and the command that creates each one.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-stream-complete-guide">Cloudflare Stream guide</a></h3><p>Video storage, playback, live streams and signed URLs.</p></article>
+                </div>
+            </section>
+            <section id="fix" class="ck-block">
+                <h2>Fix a problem</h2>
+                <p>Something is slow or broken.</p>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-d1-errors">D1 errors</a></h3><p>Look up the message you got and see what to do.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-workers-cold-start-optimization">Workers cold starts</a></h3><p>Measure your startup time and bring it down.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/blog/debugging-silent-build-failures">Silent build failures</a></h3><p>A Pages build that failed without a message, and the cause.</p></article>
+                </div>
+            </section>
+            <section id="compare" class="ck-block">
+                <h2>Compare and decide</h2>
+                <p>Choosing a platform or a framework.</p>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/workers-vs-lambda">Workers vs Lambda</a></h3><p>Billing, limits, latency and which one to choose.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-framework">Cloudflare frameworks</a></h3><p>Hono, itty-router, Clodo or none at all.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/edge-vs-cloud-computing">Edge vs cloud</a></h3><p>Near the user or in one region: when each is right.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/clodo-vs-lambda">Clodo vs AWS Lambda</a></h3><p>What building the same service looks like on each.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/cloudflare-workers-enterprise-features">Workers for enterprise</a></h3><p>Access control, audit logs, certifications and support.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/saas-product-startups-cloudflare-case-studies">Companies using Cloudflare</a></h3><p>Ten companies and the Cloudflare products they use.</p></article>
+                </div>
+            </section>
+            <section id="move" class="ck-block">
+                <h2>Move an existing app</h2>
+                <p>Plan the move before you start it.</p>
+                <div class="ck-grid ck-grid--3">
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/migrate">Migrate to Cloudflare</a></h3><p>What moves easily, what needs a rewrite, and in which order.</p></article>
+                    <article class="ck-card"><h3><a class="ck-card__link" href="/how-to-migrate-from-wrangler">Add Clodo to a Wrangler project</a></h3><p>Adopt Clodo one part at a time.</p></article>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!--#include file="../templates/footer.html" -->
+
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
+</body>
+</html>

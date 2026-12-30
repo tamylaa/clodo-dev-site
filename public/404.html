@@ -3,22 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Page Not Found — Clodo Framework</title>
+  <title>Page not found | Clodo</title>
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
-    body { display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #0a0a1a; color: #e0e0e0; font-family: system-ui, -apple-system, sans-serif; }
-    .error-container { text-align: center; max-width: 540px; padding: 2rem; }
-    h1 { font-size: 4rem; margin: 0; background: linear-gradient(135deg, #f97316, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    p { font-size: 1.125rem; line-height: 1.6; color: #a0a0b0; }
-    a { color: #f97316; text-decoration: none; font-weight: 600; }
-    a:hover { text-decoration: underline; }
+    :root { color-scheme: light dark; --bg: #fff; --text: #111827; --muted: #4b5563; --line: #e5e7eb; --link: #1d4ed8; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b1220; --text: #f3f4f6; --muted: #cbd5e1; --line: #334155; --link: #93c5fd; } }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.25rem; }
+    h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.75rem; }
+    p { color: var(--muted); }
+    ul { list-style: none; margin: 2rem 0; padding: 0; border-top: 1px solid var(--line); }
+    li { border-bottom: 1px solid var(--line); }
+    li a { display: block; padding: 0.875rem 0; }
+    a { color: var(--link); }
+    a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
   </style>
 </head>
 <body>
-  <div class="error-container">
-    <h1>404</h1>
-    <p>The page you're looking for doesn't exist or has been moved.</p>
-    <p><a href="/">← Back to Clodo Framework</a></p>
-  </div>
+  <main>
+    <h1>This page does not exist</h1>
+    <p>The address may be wrong, or we may have moved the page. One of these may have what you need:</p>
+    <ul>
+      <li><a href="/">Clodo home page</a></li>
+      <li><a href="/docs">Documentation</a></li>
+      <li><a href="/guides">Guides to Cloudflare Workers and D1</a></li>
+      <li><a href="/cloudflare-d1-errors">Fixes for D1 errors</a></li>
+      <li><a href="/faq">Frequently asked questions</a></li>
+    </ul>
+    <p>Did a link on this site bring you here? <a href="https://github.com/tamylaa/clodo-framework/issues">Tell us on GitHub</a> and we will fix it.</p>
+  </main>
 </body>
 </html>

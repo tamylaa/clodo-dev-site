@@ -1,772 +1,111 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloud vs Edge Computing: Complete 2026 Comparison Guide</title>
-    <link rel="canonical" href="https://www.clodo.dev/edge-vs-cloud-computing">    <!-- Hreflang (page-level) -->
-    <meta name="keywords" content="cloud vs edge, edge computing, cloud computing, comparison, latency, cost, migration playbook, hybrid architecture, Clodo Framework">
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    <meta name="language" content="English">
-    <meta name="revisit-after" content="7 days">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Edge vs Cloud Computing: Differences and When to Use Each</title>
+    <meta name="description" content="Edge computing runs code near users; cloud computing runs it in central regions. Compare latency, cost, data and limits, then use the checklist to choose.">
+    <link rel="canonical" href="https://www.clodo.dev/edge-vs-cloud-computing">
     <link rel="stylesheet" href="styles.css">
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="css/pages/edge-vs-cloud-computing.css" media="print" onload="this.media='all'">
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="manifest" href="site.webmanifest">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#0b1220">
-<meta property="og:title" content="Cloud vs Edge — Practical Decision Framework & Migration Playbook">
-    <meta property="og:description" content="Practical frameworks and step-by-step playbook to decide & implement cloud, edge or hybrid architectures. Includes KPIs, TCO sketch, and migration checklist.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/edge-vs-cloud-computing">
-    <meta property="og:image" content="https://www.clodo.dev/images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1200.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Cloud vs Edge — Decision Framework & Migration Playbook">
-    <meta name="twitter:description" content="Actionable decision framework and migration playbook for choosing cloud, edge, or hybrid architectures—KPIs, cost sketch, and pilot plan included.">
-    <meta name="twitter:image" content="https://www.clodo.dev/images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1200.png">
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Edge Vs Cloud Computing",
-      "item": "https://clodo.dev/edge-vs-cloud-computing"
-    }
-  ]
-}
-</script>
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    { "@type": "Question", "name": "What's the main difference between edge and cloud computing?", "acceptedAnswer": { "@type": "Answer", "text": "Edge processes data close to where it is generated to reduce latency and bandwidth; cloud centralizes processing in remote data centers for large-scale compute and storage." } },
-    { "@type": "Question", "name": "Can I use both edge and cloud computing together?", "acceptedAnswer": { "@type": "Answer", "text": "Yes — a hybrid approach is common: use edge for low-latency or bandwidth-sensitive tasks and cloud for heavy analytics, storage, and coordination." } },
-    { "@type": "Question", "name": "Which is more secure: edge or cloud computing?", "acceptedAnswer": { "@type": "Answer", "text": "Both can be secure when properly implemented; edge reduces data in transit while cloud benefits from centralized compliance and mature security controls." } },
-    { "@type": "Question", "name": "Is edge computing more expensive than cloud computing?", "acceptedAnswer": { "@type": "Answer", "text": "Not necessarily — edge can lower bandwidth and egress costs but may add operational complexity; cost depends on workload and deployment model." } },
-    { "@type": "Question", "name": "When should I choose edge computing over cloud?", "acceptedAnswer": { "@type": "Answer", "text": "Choose edge when you need sub-100ms latency, local data processing, bandwidth savings, or consistent global performance for users." } },
-    { "@type": "Question", "name": "How does Clodo Framework help with edge-cloud hybrid architectures?", "acceptedAnswer": { "@type": "Answer", "text": "Clodo provides unified tooling to deploy and route workloads across edge and cloud with data sync, smart routing, and performance tuning built in." } }
-  ]
-}
-</script>
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Article",
-  "mainEntityOfPage": { "@type": "WebPage", "@id": "https://www.clodo.dev/edge-vs-cloud-computing" },
-  "headline": "Cloud vs Edge — Practical Decision Framework, Costs & Migration Playbook",
-  "description": "Practical decision framework with KPIs, migration playbook, TCO sketch, and case studies to help architects choose and implement cloud, edge, or hybrid solutions.",
-  "author": { "@type": "Person", "name": "Clodo Editorial Team", "url": "https://www.clodo.dev/about" },
-  "publisher": { "@type": "Organization", "name": "Clodo Framework", "url": "https://www.clodo.dev", "logo": { "@type": "ImageObject", "url": "https://www.clodo.dev/icons/icon.svg" } },
-  "datePublished": "2026-02-18",
-  "dateModified": "2026-02-18",
-  "image": { "@type": "ImageObject", "url": "https://www.clodo.dev/images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1200.png", "width": 1200, "height": 630 },
-  "keywords": "cloud vs edge, edge computing, hybrid architecture, latency",
-  "timeRequired": "PT8M",
-  "citation": ["https://www.cloudflare.com/case-studies/shopify/"],
-  "hasPart": [
-    {
-      "@type": "Article",
-      "headline": "Retail storefront (anonymized) — pilot results",
-      "articleSection": "Case Study",
-      "description": "P95 latency −62%, conversion +7%, origin egress −28% (3-month pilot)",
-      "mainEntityOfPage": { "@type": "WebPage", "@id": "https://www.clodo.dev/edge-vs-cloud-computing#retail-pilot" }
-    },
-    {
-      "@type": "Article",
-      "headline": "IoT telemetry (anonymized) — pilot results",
-      "articleSection": "Case Study",
-      "description": "Edge filtering: egress −82%, downstream storage −70%",
-      "mainEntityOfPage": { "@type": "WebPage", "@id": "https://www.clodo.dev/edge-vs-cloud-computing#iot-pilot" }
-    },
-    {
-      "@type": "HowTo",
-      "headline": "Migration playbook — 6 steps",
-      "articleSection": "HowTo",
-      "mainEntityOfPage": { "@type": "WebPage", "@id": "https://www.clodo.dev/edge-vs-cloud-computing#migration-playbook" }
-    }
-  ],
-  "potentialAction": {
-    "@type": "ViewAction",
-    "target": {
-      "@type": "EntryPoint",
-      "urlTemplate": "https://www.clodo.dev/demo/",
-      "actionPlatform": [
-        "http://schema.org/DesktopWebPlatform",
-        "http://schema.org/MobileWebPlatform"
-      ]
-    }
-  }
-}
-</script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Edge computing vs cloud computing</h1>
+                <p class="ck-lead">The cloud runs your app in a region you choose. The edge runs it near each user. Most products need both, so the useful question is which parts go where.</p>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <a href="/edge-computing-guide">Edge Computing Guide</a>
-            </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>Edge vs Cloud Computing</span>
-            </div>
-        </nav>
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#difference">The differences</a></li><li><a href="#edge">Choose the edge when</a></li><li><a href="#cloud">Choose a cloud region when</a></li><li><a href="#both">Use both</a></li><li><a href="#decide">Decide for one feature</a></li><li><a href="#questions">Questions</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="difference">
+                    <h2>The differences</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Edge platforms and cloud regions compared."><table><caption>Edge platforms and cloud regions compared.</caption><thead><tr><td></td><th scope="col">Edge</th><th scope="col">Cloud region</th></tr></thead><tbody>
+<tr><th scope="row">Where code runs</th><td>In many cities, near each user</td><td>In one region, or a few that you choose</td></tr>
+<tr><th scope="row">Response time</th><td>Short for everyone, if the data is close too</td><td>Short near the region, longer far away</td></tr>
+<tr><th scope="row">Memory and run time</th><td>Small. A Worker has 128 MB</td><td>Large. A Lambda function can have 10 GB, a server far more</td></tr>
+<tr><th scope="row">Database</th><td>Copies and per-customer stores work best</td><td>Any database, right next to your code</td></tr>
+<tr><th scope="row">Scaling</th><td>Automatic</td><td>Automatic or managed by you</td></tr>
+<tr><th scope="row">A region goes down</th><td>Traffic moves to other locations</td><td>You need a plan for a second region</td></tr>
+<tr><th scope="row">Choice of software</th><td>What the platform's runtime supports</td><td>Almost anything</td></tr>
+</tbody></table></div>
+                </section>
+                <section id="edge">
+                    <h2>Choose the edge when</h2>
+                    <ul class="ck-list">
+                        <li>your users are spread over several continents</li>
+                        <li>the work is short: check, route, rewrite, look up, respond</li>
+                        <li>traffic comes in bursts and you do not want to plan capacity</li>
+                        <li>you want to block bad traffic before it reaches your servers</li>
+                    </ul>
+                </section>
+                <section id="cloud">
+                    <h2>Choose a cloud region when</h2>
+                    <ul class="ck-list">
+                        <li>jobs run for a long time or need a lot of memory</li>
+                        <li>your code makes many queries to one large database</li>
+                        <li>you need specific software, GPUs or a full operating system</li>
+                        <li>most users live near one region anyway</li>
+                    </ul>
+                </section>
+                <section id="both">
+                    <h2>Use both</h2>
+                    <p>A common split puts the edge in front. It handles what it can and calls the region for the rest:</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
 
-        <section class="hero-section">
-            <div class="container">
-                <div class="hero-content">
-                    <h1>Cloud vs Edge — Practical Decision Framework</h1>
-                    <div class="byline" style="color:#64748b;font-size:0.95rem;margin-top:8px">
-                      <span>By <a href="/about" style="color:inherit;text-decoration:underline">Clodo Editorial Team</a></span>
-                      <span style="margin:0 8px">•</span>
-                      <time datetime="2026-02-18">Feb 18, 2026</time>
-                      <span style="margin:0 8px">•</span>
-                      <span>8 min read</span>
-                    </div>
-                    <h2 class="subheading">Cloud vs Edge: quick summary</h2>
-                    <p>Understanding the fundamental differences between edge and cloud computing to make informed architectural decisions for your applications. This page focuses on practical tradeoffs and gives you a step-by-step playbook to decide and implement cloud, edge, or hybrid solutions.</p>
+<span class="c">    // Answer at the edge</span>
+    if (url.pathname === '/api/flags') {
+      return Response.json(await env.FLAGS.get('current', 'json') ?? {});
+    }
 
-                    <figure class="hero-figure" style="margin:18px 0;max-width:960px;">
-                      <picture>
-                        <source type="image/webp" srcset="/images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-2400.webp 2400w, /images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1600.webp 1600w, /images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1200.webp 1200w" sizes="(min-width: 1200px) 960px, 100vw">
-                        <img src="/images/optimized/hero-cloudflare-collab-1200x630/hero-cloudflare-collab-1200x630-1200.png" alt="Cloud vs Edge decision overview" style="width:100%;height:auto;border-radius:8px;box-shadow:0 6px 18px rgba(2,6,23,0.08)" loading="lazy">
-                      </picture>
-                      <figcaption class="small">A practical decision framework to choose Cloud, Edge, or Hybrid.</figcaption>
-                    </figure>
+<span class="c">    // Refuse at the edge</span>
+    const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+    if (!success) return new Response('Slow down', { status: 429 });
 
-                    <div class="hero-actions">
-                        <a href="/edge-computing-guide" class="btn btn--primary">Edge Computing Guide</a>
-                        <a href="/what-is-edge-computing" class="btn btn--secondary">What is Edge Computing?</a>
-                        <a href="/services/consulting" class="btn btn--secondary" style="margin-left:8px">Get a migration playbook</a>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Table of Contents -->
-        <section class="toc-section">
-            <div class="container">
-                <div class="table-of-contents">
-                    <h2>Table of Contents</h2>
-                    <nav aria-label="Table of contents">
-                        <ul>
-                            <li><a href="#core-difference">The Core Difference</a></li>
-                            <li><a href="#detailed-comparison">Detailed Comparison</a></li>
-                            <li><a href="#when-edge">When to Choose Edge Computing</a></li>
-                            <li><a href="#when-cloud">When to Choose Cloud Computing</a></li>
-                            <li><a href="#hybrid-approach">Hybrid Approach</a></li>
-                            <li><a href="#decision-framework">Decision Framework</a></li>
-                            <li><a href="#clodo-implementation">Clodo Framework Implementation</a></li>
-                            <li><a href="#faq">Frequently Asked Questions</a></li>
-                        </ul>
-                    </nav>
-                </div>
-            </div>
-        </section>
-
-        <section class="content-section">
-            <div class="container">
-                <div class="content-grid">
-                    <article class="main-content">
-                        <h2 id="core-difference">The Core Difference</h2>
-                        <p>While both edge computing and cloud computing aim to provide computing resources, they differ fundamentally in <strong>where</strong> and <strong>how</strong> that computation happens. Understanding these differences is crucial for choosing the right architecture for your use case. For a deeper dive into edge computing concepts, check out our <a href="/edge-computing-guide">comprehensive edge computing guide</a>.</p>
-
-                        <div class="comparison-overview">
-                            <div class="comparison-card">
-                                <h3>🏢 Cloud Computing</h3>
-                                <p>Centralized processing in large data centers. All data is sent to remote servers for computation, then results are sent back to users.</p>
-                            </div>
-                            <div class="comparison-card">
-                                <h3>🌍 Edge Computing</h3>
-                                <p>Distributed processing at the network edge. Computation happens close to data sources and users, minimizing latency and bandwidth usage.</p>
-                            </div>
-                        </div>
-
-                        <h2 id="detailed-comparison">Detailed Comparison</h2>
-                        <div class="detailed-comparison">
-                            <div class="comparison-aspect">
-                                <h3>🃏‍♂ï¸ Performance & Latency</h3>
-                                <div class="aspect-details">
-                                    <div class="aspect-option">
-                                        <h4>Cloud Computing</h4>
-                                        <ul>
-                                            <li>Latency: 100-500ms (round trip to data center)</li>
-                                            <li>Variable performance based on network conditions</li>
-                                            <li>Potential for network congestion</li>
-                                            <li>Consistent performance within same region</li>
-                                        </ul>
-                                    </div>
-                                    <div class="aspect-option">
-                                        <h4>Edge Computing</h4>
-                                        <ul>
-                                            <li>Latency: &lt;50ms (local processing)</li>
-                                            <li>Consistent ultra-low latency globally</li>
-                                            <li>Reduced network dependency</li>
-                                            <li>Real-time processing capabilities</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="comparison-aspect">
-                                <h3>💰 Cost Structure</h3>
-                                <div class="aspect-details">
-                                    <div class="aspect-option">
-                                        <h4>Cloud Computing</h4>
-                                        <ul>
-                                            <li>Pay for compute, storage, and data transfer</li>
-                                            <li>Egress costs for data leaving cloud</li>
-                                            <li>Economies of scale for large operations</li>
-                                            <li>Predictable pricing models</li>
-                                        </ul>
-                                    </div>
-                                    <div class="aspect-option">
-                                        <h4>Edge Computing</h4>
-                                        <ul>
-                                            <li>Reduced data transfer costs</li>
-                                            <li>Lower bandwidth requirements</li>
-                                            <li>Distributed cost across edge locations</li>
-                                            <li>Cost-effective for high-volume, low-margin operations</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="comparison-aspect">
-                                <h3>🔒 Security & Privacy</h3>
-                                <div class="aspect-details">
-                                    <div class="aspect-option">
-                                        <h4>Cloud Computing</h4>
-                                        <ul>
-                                            <li>Data travels over public networks</li>
-                                            <li>Centralized security controls</li>
-                                            <li>Compliance with enterprise standards</li>
-                                            <li>Potential privacy concerns with data in transit</li>
-                                        </ul>
-                                    </div>
-                                    <div class="aspect-option">
-                                        <h4>Edge Computing</h4>
-                                        <ul>
-                                            <li>Data processed locally, reducing exposure</li>
-                                            <li>Distributed security perimeter</li>
-                                            <li>Better privacy for sensitive data</li>
-                                            <li>Reduced attack surface for data in transit</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="comparison-aspect">
-                                <h3>📝ˆ Scalability & Reliability</h3>
-                                <div class="aspect-details">
-                                    <div class="aspect-option">
-                                        <h4>Cloud Computing</h4>
-                                        <ul>
-                                            <li>Massive horizontal scaling capabilities</li>
-                                            <li>Centralized management and monitoring</li>
-                                            <li>Single points of failure (regional outages)</li>
-                                            <li>Consistent performance across large user bases</li>
-                                        </ul>
-                                    </div>
-                                    <div class="aspect-option">
-                                        <h4>Edge Computing</h4>
-                                        <ul>
-                                            <li>Distributed scaling across edge locations</li>
-                                            <li>No single points of failure</li>
-                                            <li>Resilient to regional outages</li>
-                                            <li>Automatic load distribution</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="comparison-aspect">
-                                <h3>🔧 Development & Operations</h3>
-                                <div class="aspect-details">
-                                    <div class="aspect-option">
-                                        <h4>Cloud Computing</h4>
-                                        <ul>
-                                            <li>Mature tooling and ecosystem</li>
-                                            <li>Centralized deployment and management</li>
-                                            <li>Rich monitoring and debugging tools</li>
-                                            <li>Established best practices</li>
-                                        </ul>
-                                    </div>
-                                    <div class="aspect-option">
-                                        <h4>Edge Computing</h4>
-                                        <ul>
-                                            <li>Distributed deployment complexity</li>
-                                            <li>Edge-specific development patterns</li>
-                                            <li>Global monitoring challenges</li>
-                                            <li>Evolving tooling and best practices</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <h2 id="when-edge">When to Choose Edge Computing</h2>
-                        <div class="use-cases">
-                            <div class="use-case">
-                                <h3>Real-Time Applications</h3>
-                                <p>Applications requiring instant responses like gaming, financial trading, or autonomous vehicles where even milliseconds matter.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>IoT & Connected Devices</h3>
-                                <p>Processing sensor data from thousands of devices where sending all data to the cloud would be impractical or expensive.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Bandwidth-Constrained Environments</h3>
-                                <p>Remote locations, mobile networks, or areas with limited connectivity where minimizing data transfer is crucial.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Privacy-Sensitive Applications</h3>
-                                <p>Healthcare, financial, or personal data processing where keeping data local improves privacy and compliance.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Global User Base</h3>
-                                <p>Applications serving users worldwide where consistent low latency across all regions is more important than centralized processing.</p>
-                            </div>
-                        </div>
-
-                        <h2 id="when-cloud">When to Choose Cloud Computing</h2>
-                        <div class="use-cases">
-                            <div class="use-case">
-                                <h3>Batch Processing & Analytics</h3>
-                                <p>Large-scale data processing, machine learning training, or complex analytics that require massive computational resources.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Centralized Data Management</h3>
-                                <p>Applications requiring complex relationships between different data types or centralized business logic.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Development & Testing</h3>
-                                <p>Environments where rapid iteration, easy scaling for testing, and rich development tools are priorities.</p>
-                            </div>
-
-                            <div class="use-case">
-                                <h3>Enterprise Applications</h3>
-                                <p>Complex business applications with multiple integrated services, extensive compliance requirements, and mature tooling.</p>
-                            </div>
-                        </div>
-
-                        <h2 id="hybrid-approach">Hybrid Approach: The Best of Both Worlds</h2>
-                        <p>Most modern applications benefit from a hybrid approach that combines edge and cloud computing. This strategy leverages the strengths of both paradigms:</p>
-
-                        <div class="hybrid-approach">
-                            <div class="hybrid-step">
-                                <h4>1. Edge Processing</h4>
-                                <p>Handle real-time processing, data filtering, and immediate responses at the edge</p>
-                            </div>
-                            <div class="hybrid-step">
-                                <h4>2. Data Aggregation</h4>
-                                <p>Send aggregated, processed data to the cloud for long-term storage and analysis</p>
-                            </div>
-                            <div class="hybrid-step">
-                                <h4>3. Cloud Analytics</h4>
-                                <p>Perform complex analytics, machine learning, and batch processing in the cloud</p>
-                            </div>
-                            <div class="hybrid-step">
-                                <h4>4. Global Coordination</h4>
-                                <p>Use cloud services to coordinate between edge locations and manage global state</p>
-                            </div>
-                        </div>
-
-                        <h3>Example: Smart City Infrastructure</h3>
-                        <div class="code-example">
-                            <pre><code>// Edge processing for real-time traffic management
-export async function handleTrafficSensor(request) {
-  const sensorData = await request.json();
-
-  // Process locally at the edge
-  const trafficAnalysis = analyzeTrafficPatterns(sensorData);
-  const immediateActions = determineTrafficSignals(trafficAnalysis);
-
-  // Send to edge for immediate action
-  await updateTrafficSignals(immediateActions);
-
-  // Send aggregated data to cloud for long-term analysis
-  if (shouldSendToCloud(sensorData)) {
-    await sendToCloudAnalytics({
-      location: sensorData.location,
-      summary: trafficAnalysis,
-      timestamp: Date.now()
-    });
-  }
-
-  return new Response('Processed', { status: 200 });
-}</code></pre>
-                        </div>
-
-                        <h3>Configuration Example: Hybrid Deployment</h3>
-                        <div class="code-example">
-                            <pre><code>// clodo.config.js - Hybrid edge-cloud configuration
-export default {
-  name: 'traffic-management-app',
-  version: '1.0.0',
-
-  // Edge deployment configuration
-  edge: {
-    regions: ['us-east-1', 'eu-west-1', 'ap-southeast-1'],
-    runtime: 'edge-light', // Optimized for low-latency tasks
-    memory: '128MB',
-    timeout: '30s'
+<span class="c">    // Everything else goes to the app in your cloud region</span>
+    const origin = new URL(url.pathname + url.search, 'https://app.internal.example.com');
+    return fetch(new Request(origin, request));
   },
+};</code></pre></figure>
+                </section>
+                <section id="decide">
+                    <h2>Decide for one feature</h2>
+                    <p>Ask these in order and stop at the first yes:</p>
+                    <ol>
+                        <li>Does it need more than 128 MB of memory, or minutes of CPU time? <strong>Cloud region.</strong></li>
+                        <li>Does it make several queries to one central database? <strong>Cloud region</strong>, or a Worker placed next to the database.</li>
+                        <li>Can it answer from a cache, a key lookup or the request itself? <strong>Edge.</strong></li>
+                        <li>Is it slow today because of distance? <strong>Edge.</strong> Test it on part of your traffic first.</li>
+                        <li>None of these? <strong>Leave it where it is.</strong></li>
+                    </ol>
+                    <p>To score several features side by side, download the <a href="/assets/decision-matrix.csv">decision matrix (CSV)</a>.</p>
+                </section>
+                <section id="questions">
+                    <h2>Questions</h2>
+                    <details class="ck-faq"><summary>Is the edge always faster than the cloud?</summary><p>No. It is faster when the answer is ready near the user. If the code must ask a distant database several times, the edge can be slower.</p></details>
+<details class="ck-faq"><summary>Is edge computing more secure?</summary><p>Not by itself. It lets you stop bad requests earlier. It also means your code runs in more places, so keep secrets in the platform's secret store and give each part only the access it needs.</p></details>
+<details class="ck-faq"><summary>Do I have to rewrite my app?</summary><p>No. Put a Worker in front of it and move one path at a time.</p></details>
+                </section>
+            </article>
+        </div>
+    </main>
 
-  // Cloud deployment configuration
-  cloud: {
-    provider: 'aws',
-    region: 'us-east-1',
-    runtime: 'nodejs18.x',
-    memory: '1024MB',
-    timeout: '900s', // 15 minutes for batch processing
-    database: 'postgresql'
-  },
+    <!--#include file="../templates/footer.html" -->
 
-  // Data routing rules
-  routing: {
-    // Real-time data stays at edge
-    'sensor-data': 'edge',
-    // Analytics data goes to cloud
-    'analytics': 'cloud',
-    // User requests auto-routed based on latency requirements
-    'user-requests': 'auto'
-  }
-};</code></pre>
-                        </div>
-
-                        <h2 id="decision-framework">Making the Choice: Decision Framework</h2>
-                        <div class="decision-framework">
-                            <!-- Inline decision flowchart + CSV download -->
-                            <figure style="margin:18px 0;">
-                                <img src="/assets/decision-flowchart.svg" alt="Decision flowchart: cloud vs edge" style="max-width:100%;height:auto;border:1px solid #e6eef8;padding:8px;border-radius:6px;" />
-                                <figcaption class="small" style="margin-top:8px;">Use this quick decision flowchart to pick Cloud / Edge / Hybrid. <a href="/assets/decision-matrix.csv">Download decision matrix (CSV)</a>.</figcaption>
-                            </figure>
-
-                            <!-- Link to interactive latency calculator -->
-                            <div style="margin-bottom:16px">
-                                <a class="btn btn--secondary" href="/assets/latency-calculator" target="_blank" rel="noopener">Open latency & recommendation calculator</a>
-                                <span class="small" style="margin-left:8px;color:#64748b">(opens in a new tab)</span>
-                            </div>
-                            <div class="decision-factor">
-                                <h4>Latency Requirements</h4>
-                                <p>If your application needs &lt;100ms response times, edge computing is likely the better choice.</p>
-                            </div>
-
-                            <div class="decision-factor">
-                                <h4>Data Volume</h4>
-                                <p>For high-volume data generation (IoT, sensors), edge processing reduces bandwidth costs significantly.</p>
-                            </div>
-
-                            <div class="decision-factor">
-                                <h4>Processing Complexity</h4>
-                                <p>Simple filtering and real-time processing suits edge; complex analytics and ML training needs cloud resources.</p>
-                            </div>
-
-                            <div class="decision-factor">
-                                <h4>Network Reliability</h4>
-                                <p>If network connectivity is unreliable, edge computing provides better offline capabilities.</p>
-                            </div>
-
-                            <div class="decision-factor">
-                                <h4>Privacy Requirements</h4>
-                                <p>For sensitive data that shouldn't leave local networks, edge processing is more appropriate.</p>
-                            </div>
-
-                            <div class="decision-factor">
-                                <h4>Development Resources</h4>
-                                <p>Cloud has more mature tooling; edge requires specialized knowledge but offers better performance.</p>
-                            </div>
-
-                            <!-- Decision matrix (HTML) -->
-                            <div style="margin-top:18px;">
-                              <h3>Decision matrix — quick reference</h3>
-                              <div style="overflow:auto;border:1px solid #e6eef8;padding:12px;border-radius:8px;background:#fcfdff">
-                                <table class="comparison-table" style="width:100%;border-collapse:collapse">
-                                  <thead>
-                                    <tr style="background:#f1f5f9;text-align:left">
-                                      <th style="padding:8px;border-bottom:1px solid #e6eef8">Factor</th>
-                                      <th style="padding:8px;border-bottom:1px solid #e6eef8">Cloud</th>
-                                      <th style="padding:8px;border-bottom:1px solid #e6eef8">Edge</th>
-                                      <th style="padding:8px;border-bottom:1px solid #e6eef8">Hybrid</th>
-                                      <th style="padding:8px;border-bottom:1px solid #e6eef8">Guidance</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    <tr>
-                                      <td style="padding:8px;border-top:1px solid #fff">Latency</td>
-                                      <td style="padding:8px">Good for latency-tolerant workloads</td>
-                                      <td style="padding:8px">Best for sub-50ms user latency</td>
-                                      <td style="padding:8px">Edge for latency-sensitive paths; cloud for heavy compute</td>
-                                      <td style="padding:8px">If P95 &lt;50ms → Edge; 50–150ms → Hybrid; &gt;150ms → Cloud</td>
-                                    </tr>
-                                    <tr>
-                                      <td style="padding:8px;border-top:1px solid #fff">Throughput</td>
-                                      <td style="padding:8px">Autoscale-friendly for sustained high throughput</td>
-                                      <td style="padding:8px">Good for localized bursts</td>
-                                      <td style="padding:8px">Use hybrid for bursty global traffic</td>
-                                      <td style="padding:8px">If sustained batch compute → Cloud</td>
-                                    </tr>
-                                    <tr>
-                                      <td style="padding:8px;border-top:1px solid #fff">Data gravity</td>
-                                      <td style="padding:8px">Ideal for centralized datasets</td>
-                                      <td style="padding:8px">Not ideal for heavy central datasets</td>
-                                      <td style="padding:8px">Hybrid with sync to cloud</td>
-                                      <td style="padding:8px">If dataset &gt; TBs &amp; centralized → Cloud</td>
-                                    </tr>
-                                    <tr>
-                                      <td style="padding:8px;border-top:1px solid #fff">Regulatory scope</td>
-                                      <td style="padding:8px">Easier via cloud regions</td>
-                                      <td style="padding:8px">Edge can meet local residency needs</td>
-                                      <td style="padding:8px">Hybrid supports regional controls</td>
-                                      <td style="padding:8px">If strict local residency required → Edge/Hybrid</td>
-                                    </tr>
-                                    <tr>
-                                      <td style="padding:8px;border-top:1px solid #fff">Cost sensitivity</td>
-                                      <td style="padding:8px">Lower TCO for large centralized compute</td>
-                                      <td style="padding:8px">Higher per-request cost at scale</td>
-                                      <td style="padding:8px">Balance cost with hybrid routing</td>
-                                      <td style="padding:8px">Model both; pilot to validate TCO</td>
-                                    </tr>
-                                  </tbody>
-                                </table>
-                              </div>
-                              <div class="small" style="margin-top:8px">Download full decision matrix: <a href="/assets/decision-matrix.csv">CSV</a></div>
-
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "HowTo",
-  "name": "Migration playbook — 6 steps",
-  "description": "A practical 6-step migration playbook to pilot and deploy edge/cloud hybrid workloads.",
-  "totalTime": "P4W",
-  "supply": [
-    {"@type":"HowToSupply","name":"Representative traffic for pilot"},
-    {"@type":"HowToSupply","name":"Observability dashboard"},
-    {"@type":"HowToSupply","name":"Feature flags / canary tooling"}
-  ],
-  "tool": [
-    {"@type":"HowToTool","name":"Clodo Framework"},
-    {"@type":"HowToTool","name":"Monitoring/Tracing (e.g., Datadog)"},
-    {"@type":"HowToTool","name":"Load generator (k6, wrk)"}
-  ],
-  "step": [
-    {"@type":"HowToStep","position":1,"name":"Assess","text":"Map latency targets, data gravity, regulatory constraints, and cost sensitivity.","timeRequired":"PT8H"},
-    {"@type":"HowToStep","position":2,"name":"Prototype","text":"Build a narrow-edge pilot for the most latency-sensitive path.","timeRequired":"PT40H"},
-    {"@type":"HowToStep","position":3,"name":"Evaluate","text":"Compare P95/P99, error rates, and cost vs cloud baseline.","timeRequired":"PT16H"},
-    {"@type":"HowToStep","position":4,"name":"Pilot","text":"Run a 2–4 week A/B test with representative traffic.","timeRequired":"P2W"},
-    {"@type":"HowToStep","position":5,"name":"Migrate","text":"Roll out phased migration with feature flags, blue/green or canary deploys.","timeRequired":"PT40H"},
-    {"@type":"HowToStep","position":6,"name":"Operate","text":"Add distributed tracing, edge-aware observability, and runbook for incident response.","timeRequired":"PT16H"}
-  ],
-  "mainEntityOfPage": {"@type":"WebPage","@id":"https://www.clodo.dev/edge-vs-cloud-computing#migration-playbook"}
-}
-</script>
-                              <h3 id="migration-playbook" style="margin-top:16px">Migration playbook — 6 steps</h3>
-                              <ol>
-                                <li><strong>Assess:</strong> Map latency targets, data gravity, regulatory constraints, and cost sensitivity. Deliverables: latency map, data residency matrix, cost model.</li>
-                                <li><strong>Prototype:</strong> Build a narrow-edge pilot for the most latency-sensitive path. Deliverables: pilot app, observability dashboard, baseline metrics.</li>
-                                <li><strong>Evaluate:</strong> Compare P95/P99, error rates, and cost vs cloud baseline. Iterate on caching & routing rules.</li>
-                                <li><strong>Pilot:</strong> Run a 2–4 week A/B test with representative traffic. Success metrics: P95 reduction, error-rate parity, acceptable TCO.</li>
-                                <li><strong>Migrate:</strong> Roll out phased migration with feature flags, blue/green or canary deploys, and automated rollback plans.</li>
-                                <li><strong>Operate:</strong> Add distributed tracing, edge-aware observability, and runbook for incident response.</li>
-                              </ol>
-
-                              <h3 style="margin-top:16px">KPIs &amp; pilot plan</h3>
-                              <ul>
-                                <li>P95 / P99 latency (target: reduce P95 by ≥40% for latency-sensitive flows)</li>
-                                <li>Request success rate &gt;99.9%</li>
-                                <li>Cost per 1M requests (track edge vs cloud delta)</li>
-                                <li>Deployment frequency / Mean time to rollback</li>
-                                <li>Business metric: conversion uplift or task completion time</li>
-                                <li>Run a 2-week A/B test with statistical significance on the primary business KPI</li>
-                              </ul>
-
-                              <h3 style="margin-top:16px">Short (anonymized) case studies</h3>
-                              <div class="case-study" style="border-left:4px solid #e6f2ff;padding:12px;margin-top:8px;background:#fbfeff;border-radius:6px">
-                                <strong>Retail storefront (anonymized)</strong>
-                                <p>Problem: global storefront with 200ms tail latency in key markets. Result after edge pilot: P95 latency ↓ 62%, page conversion ↑ 7%, origin egress cost ↓ 28% over 3 months.</p>
-                              </div>
-
-                              <div class="case-study" style="border-left:4px solid #fff4e6;padding:12px;margin-top:8px;background:#fffbf6;border-radius:6px">
-                                <strong>IoT telemetry (anonymized)</strong>
-                                <p>Problem: high-volume sensor telemetry generating large egress. Result using edge filtering + aggregation: egress ↓ 82%, downstream cloud storage costs ↓ 70%, data pipeline latency improved.</p>
-                              </div>
-
-                              <!-- Expert perspectives & further reading (vendor / OSS / community) -->
-                              <section id="expert-perspectives" style="margin-top:18px;padding:12px;border-radius:8px;background:#fff;border:1px solid #eef2ff">
-                                <h4 style="margin:0 0 8px">Expert perspectives & further reading</h4>
-                                <p class="small" style="margin:0 0 12px;color:#475569">Curated vendor docs, OSS signals, and practitioner commentary to validate the claims above and help you design a pilot.</p>
-
-                                <ul style="margin:0 0 12px;line-height:1.5">
-                                  <li><strong>Vendors:</strong> Vercel documents <a href="https://vercel.com/docs/concepts/functions/edge-functions" target="_blank" rel="noopener">Edge Functions & Fluid Compute</a> (reduces cold starts; improves concurrency for I/O-bound flows).</li>
-                                  <li><strong>Platform guides:</strong> Netlify's <a href="https://docs.netlify.com/edge-handlers/overview/" target="_blank" rel="noopener">Edge Functions</a> and Fastly's <a href="https://www.fastly.com/documentation/guides/compute" target="_blank" rel="noopener">Compute</a> docs list common edge patterns (localization, A/B testing, filtering, KV/config stores).</li>
-                                  <li><strong>OSS / tooling:</strong> Cloudflare's Wrangler repo shows tooling maturity and migration patterns (see <a href="https://github.com/cloudflare/wrangler-legacy" target="_blank" rel="noopener">Wrangler (legacy)</a> and linked SDKs).</li>
-                                  <li><strong>Practitioners:</strong> community discussion on <a href="https://www.reddit.com/r/cloudcomputing/comments/19ebrsu/whats_the_difference_between_edge_computing_and/" target="_blank" rel="noopener">Reddit</a> highlights the pragmatic rule—edge for latency/bandwidth/privacy; cloud for centralized analytics and heavy compute.</li>
-                                </ul>
-
-                                <div class="small" style="color:#475569">Recommended reading (inspect before piloting):
-                                  <ul style="margin:6px 0 0 18px">
-                                    <li><a href="https://vercel.com/docs/concepts/functions/edge-functions" target="_blank" rel="noopener">Vercel — Edge Functions</a></li>
-                                    <li><a href="https://docs.netlify.com/edge-handlers/overview/" target="_blank" rel="noopener">Netlify — Edge Functions overview</a></li>
-                                    <li><a href="https://www.fastly.com/documentation/guides/compute" target="_blank" rel="noopener">Fastly — Compute guides</a></li>
-                                    <li><a href="https://www.cloudflare.com/case-studies/shopify/" target="_blank" rel="noopener">Cloudflare — Shopify case study</a></li>
-                                    <li><a href="https://github.com/cloudflare/wrangler-legacy" target="_blank" rel="noopener">GitHub — Wrangler (legacy)</a></li>
-                                    <li><a href="https://www.reddit.com/r/cloudcomputing/comments/19ebrsu/whats_the_difference_between_edge_computing_and/" target="_blank" rel="noopener">Reddit — practitioner thread</a></li>
-                                  </ul>
-                                </div>
-                              </section>
-
-                            </div>
-                        </div>
-
-                        <h2 id="clodo-implementation">Implementation with Clodo Framework</h2>
-                        <p>Clodo Framework accelerates hybrid edge-cloud deployments — deploy the same application logic across edge and cloud with minimal code changes. Need a tailored migration plan? Request a bespoke playbook from our <a href="/services/consulting">consulting team</a>. <a href="/workers-vs-lambda">Compare with other serverless platforms</a> to understand the full spectrum of options.</p>
-
-                        <div class="implementation-benefits">
-                            <div class="benefit">
-                                <h4>🔄 Unified Development</h4>
-                                <p>Write once, deploy to edge or cloud with the same codebase</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>📊 Smart Routing</h4>
-                                <p>Automatic routing of requests to optimal processing locations</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>💾 Data Synchronization</h4>
-                                <p>Seamless data sync between edge and cloud storage</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>⚡ Performance Optimization</h4>
-                                <p>Automatic optimization based on latency and cost requirements</p>
-                            </div>
-                        </div>
-
-                        <div class="cta-section">
-                            <h3>Ready to Choose the Right Architecture?</h3>
-                            <p>Learn more about edge computing fundamentals and how Clodo Framework can help you build the perfect hybrid solution. Book a product demo or request a tailored migration playbook — fast pilot paths available.</p>
-                            <a href="/demo" class="btn btn--primary">Request product demo</a>
-                            <a href="/edge-computing-guide" class="btn btn--primary" style="margin-left:8px">Explore Edge Computing</a>
-                            <a href="/services/consulting" class="btn btn--secondary" style="margin-left:8px">Get a bespoke migration playbook</a>
-                            <div class="small" style="margin-top:8px"><a href="/assets/decision-matrix.csv">Download the decision matrix (CSV)</a> • <a href="/demo">Run the live demo</a></div>
-                        </div>
-
-                        <h2 id="faq">Frequently Asked Questions</h2>
-                        <div class="faq-section">
-                            <div class="faq-item">
-                                <h3>What's the main difference between edge and cloud computing?</h3>
-                                <p>Edge computing processes data closer to where it's generated (at the network edge), while cloud computing centralizes processing in remote data centers. Edge offers lower latency and reduced bandwidth costs, while cloud provides massive scalability and computational power.</p>
-                            </div>
-
-                            <div class="faq-item">
-                                <h3>Can I use both edge and cloud computing together?</h3>
-                                <p>Yes! A hybrid approach is often optimal. Use edge computing for real-time processing, data filtering, and immediate responses, then send aggregated data to the cloud for complex analytics, long-term storage, and batch processing.</p>
-                            </div>
-
-                            <div class="faq-item">
-                                <h3>Which is more secure: edge or cloud computing?</h3>
-                                <p>Both can be secure with proper implementation. Edge computing reduces data in transit (a common attack vector), while cloud computing benefits from centralized security controls and compliance frameworks. The best choice depends on your specific security requirements.</p>
-                            </div>
-
-                            <div class="faq-item">
-                                <h3>Is edge computing more expensive than cloud computing?</h3>
-                                <p>Not necessarily. Edge computing can reduce bandwidth costs and data transfer fees, especially for IoT applications or remote locations. However, edge infrastructure may require different operational approaches and potentially higher maintenance costs.</p>
-                            </div>
-
-                            <div class="faq-item">
-                                <h3>When should I choose edge computing over cloud?</h3>
-                                <p>Choose edge computing when you need sub-100ms latency, have bandwidth constraints, process sensitive data locally, serve global users with consistent performance, or generate high volumes of data that would be expensive to send to the cloud.</p>
-                            </div>
-
-                            <div class="faq-item">
-                                <h3>How does Clodo Framework help with edge-cloud hybrid architectures?</h3>
-                                <p>Clodo Framework provides unified development tools that let you deploy the same codebase to both edge and cloud environments. It includes automatic routing, data synchronization, and performance optimization features for seamless hybrid deployments.</p>
-                            </div>
-                        </div>
-                    </article>
-
-                    <aside class="sidebar">
-                        <div class="sidebar-section">
-                            <h3>Edge Computing Topics</h3>
-                            <ul>
-                                <li><a href="/what-is-edge-computing">What is Edge Computing?</a></li>
-                                <li><a href="/edge-computing-guide">Edge Computing Guide</a></li>
-                                <li><a href="/what-is-cloudflare-workers">Cloudflare Workers</a></li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Related Comparisons</h3>
-                            <ul>
-                                <li><a href="/workers-vs-lambda">Workers vs Lambda</a></li>
-                                <li><a href="/how-to-migrate-from-wrangler">Migrate from Wrangler</a></li>
-                                <li><a href="/clodo-framework-guide">Clodo Framework</a></li>
-                            </ul>
-                        </div>
-
-                        <div class="sidebar-section">
-                            <h3>Resources</h3>
-                            <ul>
-                                <li><a href="/blog/enterprise-software-guide">Enterprise software architecture patterns</a></li>
-                                <li><a href="/resources/case-studies">Real-world implementation examples</a></li>
-                                <li><a href="/services/consulting">Consulting & migration playbooks</a></li>
-                                <li><a href="/docs">Clodo Documentation</a></li>
-                                <li><a href="/examples">Edge Examples</a></li>
-                                <li><a href="https://www.cloudflare.com/learning/serverless/what-is-edge-computing/" target="_blank">Cloudflare Learning</a></li>
-                            </ul>
-                        </div>
-                    </aside>
-                </div>
-            </div>
-        </section>
-    </main><!--#include file="../templates/footer.html" -->
-
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

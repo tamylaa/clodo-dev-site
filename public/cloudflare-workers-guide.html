@@ -1,1172 +1,139 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="X-Frame-Options" content="DENY">
-    <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0'; style-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cloudflare Workers Guide: Master Serverless Edge Computing | Complete Developer Tutorial</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloudflare Workers Guide: Build, Test, Secure and Deploy</title>
+    <meta name="description" content="A practical guide to Cloudflare Workers: set up Wrangler, handle requests, store data in KV and D1, add AI, measure performance and ship to production.">
     <link rel="canonical" href="https://www.clodo.dev/cloudflare-workers-guide">
-    
-    <!-- Enhanced meta description with more keywords and value proposition -->
-    <meta name="description" content="Master Cloudflare Workers with this comprehensive 2026 guide. Learn serverless edge computing, Wrangler CLI, AI integration, performance optimization, and enterprise deployment patterns. Complete tutorial for developers and architects building globally distributed applications.">
-    <meta name="keywords" content="Cloudflare Workers, serverless, edge computing, Wrangler CLI, developers, architects, edge functions, global distribution, AI integration, performance optimization, deployment strategies, enterprise patterns, JavaScript, WebAssembly, V8 runtime">
-    
-    <!-- Enhanced Open Graph for better social sharing -->
-    <meta property="og:title" content="Cloudflare Workers Guide 2026: Master Serverless Edge Computing with AI Integration">
-    <meta property="og:description" content="Complete guide to Cloudflare Workers: Learn serverless edge computing, Wrangler development tools, AI integration, performance optimization, and enterprise deployment patterns for building globally distributed applications.">
-    <meta property="og:type" content="article">
-    <meta property="og:url" content="https://www.clodo.dev/cloudflare-workers-guide">
-    <meta property="og:image" content="https://www.clodo.dev/og-image-workers-guide.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="article:author" content="Clodo Framework">
-    <meta property="article:published_time" content="2025-11-01T00:00:00.000Z">
-    <meta property="article:modified_time" content="2025-11-22T00:00:00.000Z">
-    <meta property="article:section" content="Cloudflare Workers">
-    <meta property="article:tag" content="serverless">
-    <meta property="article:tag" content="edge computing">
-    <meta property="article:tag" content="AI integration">
-    
-    <!-- Enhanced Twitter Cards -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:site" content="@clodoframework">
-    <meta name="twitter:creator" content="@clodoframework">
-    <meta name="twitter:title" content="Cloudflare Workers Guide 2026: Master Serverless Edge Computing">
-    <meta name="twitter:description" content="Complete guide to Cloudflare Workers: Learn serverless edge computing, Wrangler CLI, AI integration, and enterprise deployment patterns for building globally distributed applications.">
-    <meta name="twitter:image" content="https://www.clodo.dev/og-image-workers-guide.png">
-    
-    <!-- Reading time and content metadata -->
-    <meta name="author" content="Clodo Framework">
-    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    <meta name="googlebot" content="index, follow">
-    
-    <!-- Estimated reading time (calculated: ~25 minutes for 805 lines) -->
-    <meta name="twitter:label1" content="Reading time">
-    <meta name="twitter:data1" content="25 minutes">
-    <meta property="article:reading_time_minutes" content="25">
-    <!-- Enhanced FAQ Schema for better rich snippets -->
-    <!-- CSS Links - Build system will replace these with optimized preload/async loading -->
-    <link rel="preload" href="styles.css" as="style">
     <link rel="stylesheet" href="styles.css">
-    <!-- Page-specific styles deferred (non-critical content) -->
-    <link rel="stylesheet" href="css/pages/cloudflare-workers-guide.css" media="print" onload="this.media='all'">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "Home",
-      "item": "https://clodo.dev"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Cloudflare Workers Guide",
-      "item": "https://clodo.dev/cloudflare-workers-guide"
-    }
-  ]
-}
-</script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
 </head>
 <body>
-    <!--#include file="../templates/nav-main.html" -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
+        <!--#include file="../templates/nav-main.html" -->
     </header>
 
-    <main>
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <div class="breadcrumb-item">
-                <a href="/">Home</a>
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-docs">
+            <div class="ck-docs__head">
+                <h1>Cloudflare Workers guide</h1>
+                <p class="ck-lead">What a Worker is made of, which storage to pick, and what to settle before you send it real traffic. If you have not deployed one yet, start with the <a href="/blog/cloudflare-workers-tutorial-beginners">beginner tutorial</a>.</p>
             </div>
-            <span class="breadcrumb-separator">/</span>
-            <div class="breadcrumb-item">
-                <span>Cloudflare Workers Guide</span>
-            </div>
-        </nav>
-
-        <!-- Reading Progress Bar -->
-        <div class="reading-progress">
-            <div class="progress-bar" id="progressBar"></div>
-        </div>
-
-        <section class="hero-section enhanced-hero">
-            <div class="container">
-                <div class="hero-grid">
-                    <div class="hero-content">
-                        <div class="hero-badges">
-                            <span class="hero-badge">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                                </svg>
-                                Complete 2026 Guide
-                            </span>
-                        </div>
-                        <h1 id="hero-title">Cloudflare Workers Guide: Master Serverless Edge Computing</h1>
-                        <p class="hero-subtitle">Learn to build globally distributed applications with Cloudflare Workers. Deploy serverless functions at the edge for instant performance and zero cold starts.</p>
-
-                        <div class="hero-features">
-                            <div class="hero-feature">
-                                <div class="feature-icon">⚡</div>
-                                <span>Zero Cold Starts</span>
-                            </div>
-                            <div class="hero-feature">
-                                <div class="feature-icon">🌍</div>
-                                <span>200+ Edge Locations</span>
-                            </div>
-                            <div class="hero-feature">
-                                <div class="feature-icon">🚀</div>
-                                <span>Instant Deployment</span>
-                            </div>
-                        </div>
-
-                        <div class="hero-actions">
-                            <a href="https://www.npmjs.com/package/@tamyla/clodo-framework" class="btn btn--primary">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                                </svg>
-                                Get Started with Clodo
-                            </a>
-                        </div>
-                    </div>
-                    
-                    <div class="hero-visual">
-                        <div class="hero-diagram">
-                            <div class="diagram-node user-node">
-                                <div class="node-icon">👤</div>
-                                <div class="node-label">User</div>
-                            </div>
-                            <div class="diagram-arrow">→</div>
-                            <div class="diagram-node edge-node">
-                                <div class="node-icon">🌐</div>
-                                <div class="node-label">Edge Location</div>
-                            </div>
-                            <div class="diagram-arrow">→</div>
-                            <div class="diagram-node worker-node">
-                                <div class="node-icon">⚙️</div>
-                                <div class="node-label">Worker</div>
-                            </div>
-                            <div class="diagram-arrow">→</div>
-                            <div class="diagram-node response-node">
-                                <div class="node-icon">📤</div>
-                                <div class="node-label">Response</div>
-                            </div>
-                        </div>
-                        
-                        <div class="hero-code-preview">
-                            <div class="code-header">
-                                <span class="code-language">JavaScript</span>
-                                <span class="code-filename">worker.js</span>
-                            </div>
-                            <pre class="code-content"><code>export default {
-  async fetch(request) {
-    return new Response('Hello from the edge!', {
-      headers: { 'content-type': 'text/plain' }
-    });
-  }
-};</code></pre>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="content-section">
-            <div class="container">
-                <div class="content-grid">
-                    <article class="main-content">
-                        <h2 id="understanding-workers">Understanding Cloudflare Workers: Serverless Edge Computing</h2>
-                            <nav aria-label="Table of contents" class="toc-nav">
-                                <ul class="toc-list">
-                                    <li class="toc-item">
-                                        <a href="#understanding-workers" class="toc-link">
-                                            <span class="toc-icon">🧠</span>
-                                            Understanding Cloudflare Workers
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#how-workers-work" class="toc-sublink">How Workers Work</a></li>
-                                            <li><a href="#workers-runtime" class="toc-sublink">Workers Runtime Environment</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-vs-traditional" class="toc-link">
-                                            <span class="toc-icon">⚖️</span>
-                                            Workers vs Traditional Serverless
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#building-applications" class="toc-link">
-                                            <span class="toc-icon">🏗️</span>
-                                            Building Applications with Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#deployment-development" class="toc-link">
-                                            <span class="toc-icon">🚀</span>
-                                            Deployment and Development
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#best-practices" class="toc-link">
-                                            <span class="toc-icon">✨</span>
-                                            Best Practices for Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-with-clodo" class="toc-link">
-                                            <span class="toc-icon">🎯</span>
-                                            Workers with Clodo Framework
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#ai-integration" class="toc-link">
-                                            <span class="toc-icon">🤖</span>
-                                            AI Integration with Cloudflare Workers
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#edge-ai-deployment" class="toc-sublink">Deploying AI Models at the Edge</a></li>
-                                            <li><a href="#ai-assisted-development" class="toc-sublink">AI-Assisted Development</a></li>
-                                            <li><a href="#ai-services-integration" class="toc-sublink">Integration with AI Services</a></li>
-                                            <li><a href="#ai-era-architectures" class="toc-sublink">AI-Era Architecture Patterns</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#getting-started" class="toc-link">
-                                            <span class="toc-icon">🎯</span>
-                                            Getting Started with Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-vs-traditional-detailed" class="toc-link">
-                                            <span class="toc-icon">📊</span>
-                                            Cloudflare Workers vs Traditional Serverless
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#performance-advantages" class="toc-sublink">Performance Advantages</a></li>
-                                            <li><a href="#cold-start-elimination" class="toc-sublink">Cold Start Elimination</a></li>
-                                            <li><a href="#global-distribution" class="toc-sublink">Global Distribution</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#deployment-strategies" class="toc-link">
-                                            <span class="toc-icon">📦</span>
-                                            Cloudflare Workers Deployment Strategies
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#single-worker-architecture" class="toc-sublink">Single Worker Architecture</a></li>
-                                            <li><a href="#multi-worker-architecture" class="toc-sublink">Multi-Worker Architecture</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#performance-optimization" class="toc-link">
-                                            <span class="toc-icon">⚡</span>
-                                            Cloudflare Workers Performance Optimization
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#runtime-optimization" class="toc-sublink">Runtime Optimization</a></li>
-                                            <li><a href="#network-optimization" class="toc-sublink">Network Optimization</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#security-best-practices" class="toc-link">
-                                            <span class="toc-icon">🔒</span>
-                                            Cloudflare Workers Security Best Practices
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#input-validation" class="toc-sublink">Input Validation and Sanitization</a></li>
-                                            <li><a href="#authentication-authorization" class="toc-sublink">Authentication and Authorization</a></li>
-                                            <li><a href="#rate-limiting" class="toc-sublink">Rate Limiting and Abuse Prevention</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#cost-optimization" class="toc-link">
-                                            <span class="toc-icon">💰</span>
-                                            Cloudflare Workers Cost Optimization
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#pricing-structure" class="toc-sublink">Pricing Structure</a></li>
-                                            <li><a href="#optimization-strategies" class="toc-sublink">Optimization Strategies</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#monitoring-debugging" class="toc-link">
-                                            <span class="toc-icon">📊</span>
-                                            Cloudflare Workers Monitoring and Debugging
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#built-in-monitoring" class="toc-sublink">Built-in Monitoring</a></li>
-                                            <li><a href="#custom-monitoring" class="toc-sublink">Custom Monitoring</a></li>
-                                            <li><a href="#debugging-techniques" class="toc-sublink">Debugging Techniques</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#advanced-patterns" class="toc-link">
-                                            <span class="toc-icon">🚀</span>
-                                            Advanced Cloudflare Workers Patterns
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#middleware-pattern" class="toc-sublink">Middleware Pattern</a></li>
-                                            <li><a href="#service-worker-pattern" class="toc-sublink">Service Worker Pattern</a></li>
-                                            <li><a href="#edge-computing-patterns" class="toc-sublink">Edge Computing Patterns</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#related-content" class="toc-link">
-                                            <span class="toc-icon">📚</span>
-                                            Related Content & Resources
-                                        </a>
-                                    </li>
-                                </ul>
-                            </nav>
-                        </div>
-
-                        <h2 id="understanding-workers">Understanding Cloudflare Workers: Serverless Edge Computing</h2>
-                        <p>Cloudflare Workers are serverless functions that run on Cloudflare's global edge network, bringing computation closer to your users for improved performance and reduced latency. With 300+ edge locations worldwide, Workers provide unmatched global distribution for developers and architects building modern web applications.</p>
-
-                        <p>If you're new to Cloudflare Workers, start with our <a href="/what-is-cloudflare-workers">introduction to what Workers are</a>. For a detailed comparison with traditional serverless platforms, see our <a href="/workers-vs-lambda">Workers vs AWS Lambda guide</a>. To learn about the Wrangler CLI development workflow, check our <a href="/cloudflare-workers-development-guide">development and deployment guide</a>.</p>
-
-                        <h3 id="how-workers-work">How Cloudflare Workers Execute at the Edge</h3>
-                        <p>Workers run on Cloudflare's edge servers located in over 200 cities worldwide. When a request comes in, it's routed to the nearest edge server where your Worker executes, eliminating the round trip to origin servers and dramatically reducing latency for users globally. This edge computing architecture is ideal for developers building serverless applications that must respond instantly.</p>
-
-                        <div class="workers-diagram">
-                            <div class="worker-flow">
-                                <div class="flow-step">
-                                    <h4>1. Request</h4>
-                                    <p>User makes request to your domain</p>
-                                </div>
-                                <div class="flow-step">
-                                    <h4>2. Route</h4>
-                                    <p>Cloudflare routes to nearest edge server</p>
-                                </div>
-                                <div class="flow-step">
-                                    <h4>3. Execute</h4>
-                                    <p>Your Worker runs instantly at the edge</p>
-                                </div>
-                                <div class="flow-step">
-                                    <h4>4. Respond</h4>
-                                    <p>Response delivered with minimal latency</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <h3 id="workers-runtime">Workers Runtime Environment</h3>
-                        <div class="runtime-features">
-                            <div class="feature">
-                                <h4>🚀 V8 JavaScript Engine</h4>
-                                <p>Powered by Chrome's V8 engine for fast, reliable execution</p>
-                            </div>
-                            <div class="feature">
-                                <h4>📦 WebAssembly Support</h4>
-                                <p>Run compiled languages like Rust, C++, and Go</p>
-                            </div>
-                            <div class="feature">
-                                <h4>🔗 Fetch API</h4>
-                                <p>Standard web APIs for HTTP requests and responses</p>
-                            </div>
-                            <div class="feature">
-                                <h4>💾 Durable Objects</h4>
-                                <p>Persistent storage and coordination across requests</p>
-                            </div>
-                            <div class="feature">
-                                <h4>📊 Analytics Engine</h4>
-                                <p>Real-time analytics and monitoring capabilities</p>
-                            </div>
-                            <div class="feature">
-                                <h4>🔐 Web Crypto API</h4>
-                                <p>Cryptographic operations for security and authentication</p>
-                            </div>
-                        </div>
-
-                        <h2 id="workers-vs-traditional">Workers vs Traditional Serverless</h2>
-                        <p>For a detailed comparison of Cloudflare Workers versus AWS Lambda, including performance benchmarks and cost analysis, see our comprehensive <a href="/workers-vs-lambda">Workers vs Lambda guide</a>.</p>
-                        <table class="comparison-table">
-                            <thead>
-                                <tr>
-                                    <th>Feature</th>
-                                    <th>Cloudflare Workers</th>
-                                    <th>AWS Lambda</th>
-                                    <th>Vercel Functions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td>Cold Start</td>
-                                    <td>~0ms (always warm)</td>
-                                    <td>100-1000ms</td>
-                                    <td>50-200ms</td>
-                                </tr>
-                                <tr>
-                                    <td>Global Distribution</td>
-                                    <td>200+ edge locations</td>
-                                    <td>Regions only</td>
-                                    <td>CDN edge network</td>
-                                </tr>
-                                <tr>
-                                    <td>Execution Time</td>
-                                    <td>Up to 30 seconds</td>
-                                    <td>Up to 15 minutes</td>
-                                    <td>Up to 15 seconds</td>
-                                </tr>
-                                <tr>
-                                    <td>Runtime</td>
-                                    <td>JavaScript, WebAssembly</td>
-                                    <td>Multiple languages</td>
-                                    <td>Node.js, Go, Python</td>
-                                </tr>
-                                <tr>
-                                    <td>Pricing</td>
-                                    <td>Per request + duration</td>
-                                    <td>Per request + GB-seconds</td>
-                                    <td>Included in hosting</td>
-                                </tr>
-                                <tr>
-                                    <td>Storage</td>
-                                    <td>KV, Durable Objects, R2</td>
-                                    <td>S3, DynamoDB, etc.</td>
-                                    <td>Vercel KV, Postgres</td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <h2 id="building-applications">Building Applications with Cloudflare Workers</h2>
-                        <p>Cloudflare Workers empower developers and architects to build complete applications directly on the edge. This section covers the most common application patterns developers implement with Workers:</p>
-                        <div class="building-blocks">
-                            <div class="building-block">
-                                <h3>API Development with Cloudflare Workers</h3>
-                                <p>Create RESTful APIs, GraphQL endpoints, and microservices that run at the Cloudflare edge for global performance and zero cold-start latency. Developers benefit from automatic scaling and built-in security.</p>
-                                <div class="code-example interactive-code">
-                                    <div class="code-header">
-                                        <span class="code-language">JavaScript</span>
-                                        <button class="copy-button" data-code="export default {
-  async fetch(request) {
-    const { pathname } = new URL(request.url);
-
-    if (pathname === '/api/users') {
-      const users = await getUsersFromKV();
-      return new Response(JSON.stringify(users), {
-        headers: { 'content-type': 'application/json' }
-      });
-    }
-
-    return new Response('Not Found', { status: 404 });
-  }
-};" aria-label="Copy code to clipboard">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                                <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
-                                            </svg>
-                                            Copy
-                                        </button>
-                                    </div>
-                                    <pre><code>export default {
-  async fetch(request) {
-    const { pathname } = new URL(request.url);
-
-    if (pathname === '/api/users') {
-      const users = await getUsersFromKV();
-      return new Response(JSON.stringify(users), {
-        headers: { 'content-type': 'application/json' }
-      });
-    }
-
-    return new Response('Not Found', { status: 404 });
-  }
-};</code></pre>
-                                </div>
-                            </div>
-
-                            <div class="building-block">
-                                <h3>Content Modification & Dynamic HTML</h3>
-                                <p>Transform HTML, inject content, insert analytics tracking, or modify responses before they reach users. This serverless approach lets developers implement A/B testing and personalization at the edge with minimal latency impact.</p>
-                                <div class="code-example">
-                                    <pre><code>export default {
-  async fetch(request) {
-    const response = await fetch(request);
-    const html = await response.text();
-
-    // Inject custom content
-    const modifiedHtml = html.replace(
-      '</head>',
-      '<meta name="custom" content="injected" /></head>'
-    );
-
-    return new Response(modifiedHtml, {
-      headers: response.headers
-    });
-  }
-};</code></pre>
-                                </div>
-                            </div>
-
-                            <div class="building-block">
-                                <h3>Edge Middleware & Request Routing</h3>
-                                <p>Authentication, rate limiting, A/B testing, and request routing at the Cloudflare edge. Middleware patterns on Workers reduce load on origin servers and improve security by implementing checks before requests reach your backend.</p>
-                                <div class="code-example">
-                                    <pre><code>export default {
-  async fetch(request) {
-    // Rate limiting at the edge
-    const clientIP = request.headers.get('CF-Connecting-IP');
-    const isAllowed = await checkRateLimit(clientIP);
-
-    if (!isAllowed) {
-      return new Response('Rate limit exceeded', { status: 429 });
-    }
-
-    // Authentication check
-    const authHeader = request.headers.get('authorization');
-    if (!authHeader) {
-      return new Response('Unauthorized', { status: 401 });
-    }
-
-    return await fetch(request);
-  }
-};</code></pre>
-                                </div>
-                            </div>
-                        </div>
-
-                        <h2 id="deployment-development">Wrangler CLI: Development and Deployment for Cloudflare Workers</h2>
-                        <p>The Wrangler CLI is the official command-line tool for developing, testing, and deploying Cloudflare Workers. Developers use Wrangler to manage the entire lifecycle of serverless applications on Cloudflare's edge network. Learn about deployment strategies, CI/CD integration, and production best practices in our comprehensive <a href="/development-deployment-guide">development and deployment guide</a>.</p>
-                        <div class="development-workflow">
-                            <div class="workflow-step">
-                                <h4>1. Local Development with Wrangler dev</h4>
-                                <p>Use Wrangler CLI for local development and testing with <code>npx wrangler dev</code>. Test your Cloudflare Workers code on your machine before deployment.</p>
-                            </div>
-                            <div class="workflow-step">
-                                <h4>2. Testing Cloudflare Workers</h4>
-                                <p>Write unit tests and integration tests using Jest or your preferred testing framework to ensure Workers reliability.</p>
-                            </div>
-                            <div class="workflow-step">
-                                <h4>3. Global Deployment with Wrangler</h4>
-                                <p>Deploy with <code>npx wrangler deploy</code> for instant global distribution across Cloudflare's edge network. Updates propagate to all 300+ locations in seconds.</p>
-                            </div>
-                            <div class="workflow-step">
-                                <h4>4. Monitoring Cloudflare Workers</h4>
-                                <p>Use Cloudflare dashboard and logs for performance monitoring and debugging. Real-time metrics help architects optimize serverless applications.</p>
-                            </div>
-                        </div>
-
-                        <h3>Wrangler Configuration for Cloudflare Workers</h3>
-                        <div class="code-example">
-                            <pre><code>name = "my-worker"
-main = "src/index.js"
-compatibility_date = "2024-01-01"
-
-[vars]
-API_KEY = "your-api-key"
-ENVIRONMENT = "production"
-
-[[kv_namespaces]]
-binding = "MY_KV"
-id = "your-kv-namespace-id"
-
-[[durable_objects.bindings]]
-name = "MY_DURABLE_OBJECT"
-class_name = "MyCounter"
-
-[build]
-command = "npm run build"
-cwd = "./"
-
-[env.production]
-vars = { ENVIRONMENT = "production" }
-route = "example.com/api/*"</code></pre>
-                        </div>
-
-                        <h2 id="best-practices">Best Practices for Cloudflare Workers Developers & Architects</h2>
-                        <p>Whether you're a developer building your first Cloudflare Worker or an architect designing enterprise serverless solutions on Cloudflare's edge network, following these best practices ensures optimal performance, security, and maintainability:</p>
-                        <div class="best-practices">
-                            <div class="practice">
-                                <h4>⚡ Performance Optimization for Edge Computing</h4>
-                                <ul>
-                                    <li>Keep response sizes small for faster delivery on Cloudflare's edge network</li>
-                                    <li>Use streaming for large responses to reduce memory usage</li>
-                                    <li>Cache frequently accessed data in Cloudflare KV storage</li>
-                                    <li>Minimize external API calls to origin servers</li>
-                                    <li>Optimize cold-start performance with lazy loading patterns</li>
-                                </ul>
-                            </div>
-
-                            <div class="practice">
-                                <h4>🔒 Security-First Development with Cloudflare Workers</h4>
-                                <ul>
-                                    <li>Validate all inputs at the Cloudflare edge to prevent attacks early</li>
-                                    <li>Use HTTPS only and enforce TLS 1.3 minimum</li>
-                                    <li>Implement OAuth2 and JWT-based authentication</li>
-                                    <li>Limit request rates using Cloudflare's rate limiting features</li>
-                                    <li>Never expose sensitive credentials in code; use Cloudflare Secrets Manager</li>
-                                </ul>
-                            </div>
-
-                            <div class="practice">
-                                <h4>📊 Monitoring & Debugging for Serverless Applications</h4>
-                                <ul>
-                                    <li>Use console.log strategically for debugging edge function behavior</li>
-                                    <li>Monitor error rates and latency metrics in Cloudflare Dashboard</li>
-                                    <li>Set up Slack/PagerDuty alerts for critical failures</li>
-                                    <li>Use Cloudflare Analytics Engine for real-time insights</li>
-                                    <li>Enable request logging for audit trails and compliance</li>
-                                </ul>
-                            </div>
-
-                            <div class="practice">
-                                <h4>🏗️ Architecture Best Practices for Cloudflare Edge Computing</h4>
-                                <ul>
-                                    <li>Design for eventual consistency with distributed serverless functions</li>
-                                    <li>Use Cloudflare KV, Durable Objects, or R2 for appropriate storage needs</li>
-                                    <li>Plan for horizontal scaling across global edge locations</li>
-                                    <li>Implement proper error handling and fallback strategies</li>
-                                    <li>Use Cloudflare Workers nameservers for optimal performance</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        <h2 id="workers-with-clodo">Workers with Clodo Framework</h2>
-                        <p>Clodo Framework simplifies building complex applications with Workers by providing higher-level abstractions and developer-friendly APIs. For teams building dozens or hundreds of Workers, Clodo dramatically accelerates development through reusable components, automated scaffolding, and enterprise-grade tooling.</p>
-
-                        <div class="clodo-benefits">
-                            <div class="benefit">
-                                <h4>🚀 Rapid Development</h4>
-                                <p>Build applications faster with Clodo's intuitive APIs and built-in best practices. Create production-ready Workers in minutes instead of hours.</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>📚 Rich Ecosystem</h4>
-                                <p>Access to pre-built components, middleware, and integrations. Reuse common patterns across multiple Worker projects.</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>🔧 Advanced Features</h4>
-                                <p>Built-in support for routing, caching, authentication, and more. Focus on business logic while Clodo handles the infrastructure.</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>📋 Enterprise Ready</h4>
-                                <p>Production-tested framework used by enterprises worldwide. Scale from 1 to 100+ Workers with consistent architecture and deployment.</p>
-                            </div>
-                            <div class="benefit">
-                                <h4>⚡ Mass Worker Creation</h4>
-                                <p>Automated tools for generating multiple Workers with shared configurations, reducing setup time by 80% when building large-scale serverless architectures.</p>
-                            </div>
-                        </div>
-
-                        <div class="highlight-box">
-                            <h4>🚀 Enterprise Insight: Automation Powers Scale</h4>
-                            <p>Building 100+ Cloudflare Workers with consistent configuration, security frameworks, and deployment settings is operationally challenging without proper automation. Clodo Framework provides template-based code generation that eliminates boilerplate entirely. Teams no longer manually create worker scaffolding—Clodo generates modular, secure, production-ready workers in seconds with unified settings across your entire fleet.</p>
-                        </div>
-
-                        <h3>Security Framework for Modular Workers</h3>
-                        <p>When deploying dozens or hundreds of serverless workers, maintaining consistent security posture becomes critical. Clodo Framework includes:</p>
-                        <ul>
-                            <li><strong>Built-in Authentication Middleware:</strong> Implement OAuth, JWT, and API key validation across all workers with zero setup</li>
-                            <li><strong>Standardized Authorization Patterns:</strong> Role-based and attribute-based access control templates</li>
-                            <li><strong>Environment-Based Secrets Management:</strong> Unified approach to handling API keys, tokens, and credentials across worker deployments</li>
-                            <li><strong>Input Validation Framework:</strong> Schema-based validation to prevent injection attacks and malformed data processing</li>
-                            <li><strong>CORS and Security Headers:</strong> Pre-configured templates for compliance requirements across all workers</li>
-                        </ul>
-
-                        <div class="highlight-box">
-                            <h4>⚡ Developer Experience Multiplier</h4>
-                            <p>Clodo Framework's unified codebase approach means you define infrastructure and security once, then generate workers that inherit these settings automatically. This eliminates inconsistency, reduces security gaps, and accelerates deployment. A team deploying 50 workers experiences 60-80% faster TTM (time-to-market) versus manual worker creation.</p>
-                        </div>
-
-                        <h3>Rapid Deployment with Consistent Settings</h3>
-                        <p>Clodo Framework enables:</p>
-                        <ul>
-                            <li><strong>Single Configuration Source:</strong> Define worker behavior, environment variables, KV bindings, and Durable Objects once. All generated workers inherit these settings.</li>
-                            <li><strong>Batch Deployment:</strong> Deploy 10, 50, or 100 workers with a single command. Clodo handles orchestration and rollout strategies.</li>
-                            <li><strong>Version Management:</strong> Workers generated from the same Clodo template are version-aligned, enabling staged rollouts and canary deployments.</li>
-                            <li><strong>Automated Testing:</strong> Pre-built test templates validate all generated workers against the same quality standards.</li>
-                            <li><strong>Infrastructure-as-Code:</strong> Track all worker definitions in git. Regenerate workers from updated templates to manage fleet-wide changes.</li>
-                        </ul>
-
-                        <div class="highlight-box">
-                            <h4>🎯 Real-World Use Case: SaaS Platform with Multi-Tenant Workers</h4>
-                            <p>A SaaS provider needs to deploy separate Cloudflare Workers for 20+ enterprise customers, each with unique routing rules, API rate limits, and authentication requirements. With Clodo Framework: Generate 20 isolated workers in 5 minutes using customer configuration templates. Each worker inherits security frameworks, observability hooks, and deployment settings. Push all 20 to production simultaneously with rollback capabilities. Update rate-limiting rules globally by modifying the template once—all workers regenerate and redeploy. This workflow is impossible with manual worker management but trivial with Clodo's automation.</p>
-                        </div>
-
-                        <h2 id="ai-integration">AI Integration with Cloudflare Workers: Edge Intelligence in the AI Era</h2>
-                        <p>In the AI era, Cloudflare Workers are revolutionizing how developers deploy and scale AI applications. By running AI inference at the edge, Workers eliminate latency bottlenecks and enable real-time AI experiences that traditional cloud architectures can't match.</p>
-
-                        <h3 id="edge-ai-deployment">Deploying AI Models at the Edge</h3>
-                        <p>Workers support WebAssembly (Wasm) and JavaScript runtimes, making them perfect for deploying lightweight AI models directly at the edge. This approach reduces inference latency from hundreds of milliseconds to just a few milliseconds, enabling applications like:</p>
-                        <ul>
-                            <li><strong>Real-time content moderation</strong> - AI-powered filtering at the network edge</li>
-                            <li><strong>Personalized recommendations</strong> - Instant user-specific suggestions</li>
-                            <li><strong>Computer vision processing</strong> - Edge-based image analysis and recognition</li>
-                            <li><strong>Natural language processing</strong> - Chatbots and text analysis at the edge</li>
-                        </ul>
-
-                        <h3 id="ai-assisted-development">AI-Assisted Development Workflows</h3>
-                        <p>Modern development with Workers increasingly incorporates AI tools that accelerate the entire development lifecycle:</p>
-                        <div class="ai-dev-tools">
-                            <div class="tool">
-                                <h4>🤖 Code Generation</h4>
-                                <p>AI-powered code completion and Worker script generation using tools like GitHub Copilot and ChatGPT</p>
-                            </div>
-                            <div class="tool">
-                                <h4>🔍 Intelligent Debugging</h4>
-                                <p>AI-assisted error detection and performance optimization for edge applications</p>
-                            </div>
-                            <div class="tool">
-                                <h4>📊 Predictive Analytics</h4>
-                                <p>AI-driven insights for optimizing Worker performance and resource allocation</p>
-                            </div>
-                        </div>
-
-                        <h3 id="ai-services-integration">Integration with AI Services</h3>
-                        <p>Workers seamlessly integrate with major AI platforms, creating hybrid architectures that combine edge processing with cloud AI:</p>
-                        <ul>
-                            <li><strong>OpenAI API</strong> - Edge-side prompt engineering and response caching</li>
-                            <li><strong>Anthropic Claude</strong> - Low-latency AI chat interfaces</li>
-                            <li><strong>Hugging Face</strong> - Deploy open-source models at the edge</li>
-                            <li><strong>Google AI</strong> - Vertex AI integration for enterprise applications</li>
-                        </ul>
-
-                        <h3 id="ai-era-architectures">AI-Era Architecture Patterns</h3>
-                        <p>The AI revolution demands new architectural approaches that Workers are uniquely positioned to support:</p>
-
-                        <h4>Edge AI Pipeline</h4>
-                        <pre><code>// Example: Real-time AI content processing
-export default {
+            <aside class="ck-toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#handler">The handler</a></li><li><a href="#runtime">The runtime</a></li><li><a href="#storage">Pick a storage product</a></li><li><a href="#limits">Limits that shape a design</a></li><li><a href="#security">Secure it</a></li><li><a href="#ai">Use AI models</a></li><li><a href="#ship">Before you go live</a></li><li><a href="#clodo">Where Clodo helps</a></li></ul></aside>
+            <article class="ck-prose">
+                <section id="handler">
+                    <h2>The handler</h2>
+                    <p>A Worker is a JavaScript module that exports handlers. Cloudflare calls <code>fetch</code> for each HTTP request and sends back the <code>Response</code> you return.</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>export default {
+<span class="c">  // An HTTP request</span>
   async fetch(request, env, ctx) {
-    // Pre-process at edge
-    const content = await request.text();
-    
-    // AI inference (could be local model or API call)
-    const analysis = await analyzeContent(content, env.AI_MODEL);
-    
-    // Personalized response based on AI insights
-    return new Response(generatePersonalizedContent(analysis));
-  }
-}</code></pre>
+    ctx.waitUntil(env.JOBS.send({ path: new URL(request.url).pathname }));
+    return new Response('Hello');
+  },
 
-                        <h4>AI Model Caching Strategy</h4>
-                        <p>Use Workers KV and Durable Objects to cache AI model outputs and reduce redundant API calls, dramatically lowering costs and improving performance.</p>
+<span class="c">  // A cron trigger</span>
+  async scheduled(controller, env, ctx) {
+    await env.DB.exec('DELETE FROM sessions WHERE expires_at &lt; unixepoch()');
+  },
 
-                        <div style="background: #f0f8ff; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #0066ff;">
-                            <h4 style="margin-top: 0;">🚀 AI Era Insight for Architects</h4>
-                            <p>In 2025, edge AI is no longer a luxury—it's a necessity. Workers enable you to deploy AI where it matters most: at the point of user interaction. This architectural shift reduces AI inference costs by 60-80% while improving user experience through sub-100ms response times.</p>
-                        </div>
-
-                        <h3 id="ai-future-outlook">The Future of AI and Edge Computing</h3>
-                        <p>As AI continues to evolve, Cloudflare Workers will play an increasingly critical role in delivering intelligent applications. The combination of edge computing and AI creates new possibilities for real-time, personalized, and context-aware applications that were previously impossible with traditional architectures.</p>
-
-                        <h2 id="getting-started">Getting Started with Cloudflare Workers & Wrangler</h2>
-                        <p>Ready to build your first Cloudflare Worker using Wrangler CLI? Here's how to get started as a developer or architect:</p>
-                        <ol style="line-height: 1.8; font-size: 1.05rem;">
-                            <li><strong>Sign up for Cloudflare:</strong> Create a free account at cloudflare.com</li>
-                            <li><strong>Install Wrangler CLI (optional):</strong> <code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px;">npm install -g wrangler</code> or use <code>npx wrangler</code> for one-time commands</li>
-                            <li><strong>Authenticate with Wrangler:</strong> <code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px;">npx wrangler auth login</code></li>
-                            <li><strong>Create your first Cloudflare Worker:</strong> <code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px;">npx wrangler init my-worker</code></li>
-                            <li><strong>Develop locally with Wrangler:</strong> <code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px;">npx wrangler dev</code></li>
-                            <li><strong>Deploy globally with Wrangler:</strong> <code style="background: #f0f0f0; padding: 2px 6px; border-radius: 3px;">npx wrangler deploy</code></li>
-                        </ol>
-                        
-                        <div style="background: #e8f4f8; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #0066ff;">
-                            <h4 style="margin-top: 0;">✨ Pro Tip for Developers & Architects</h4>
-                            <p>Use Wrangler's <code style="background: rgba(0,0,0,0.1); padding: 2px 6px; border-radius: 3px;">wrangler.toml</code> configuration file to manage environment variables, KV namespaces, and Durable Objects bindings. This serverless configuration pattern is essential for scalable Cloudflare Workers deployments.</p>
-                        </div>
-
-                        <h2 id="related-content">Related Content & Resources</h2><!--#include file="../templates/related-content.html" -->
-
-                        <h2 id="workers-vs-traditional-detailed">Cloudflare Workers vs Traditional Serverless</h2>
-                        <p>When comparing Cloudflare Workers to traditional serverless platforms like AWS Lambda or Google Cloud Functions, several key differences emerge that make Workers particularly suitable for certain use cases.</p>
-
-                        <h3 id="performance-advantages">Performance Advantages</h3>
-                        <p>Cloudflare Workers execute at the edge, typically within milliseconds of user requests. Traditional serverless functions often run in centralized regions, adding network latency. For global applications, Workers can reduce response times by 50-80% compared to regional serverless deployments.</p>
-
-                        <h3 id="cold-start-elimination">Cold Start Elimination</h3>
-                        <p>Unlike traditional serverless functions that experience cold starts (initialization delays of 100ms to several seconds), Cloudflare Workers maintain persistent runtime environments. This makes them ideal for latency-sensitive applications like API gateways, authentication services, and real-time data processing.</p>
-
-                        <h3 id="global-distribution">Global Distribution</h3>
-                        <p>With over 200 edge locations worldwide, Cloudflare Workers provide true global distribution out of the box. For a deeper understanding of edge computing concepts and benefits, explore our <a href="/edge-computing-guide">comprehensive edge computing guide</a>.</p>
-
-                        <h2 id="deployment-strategies">Cloudflare Workers Deployment Strategies</h2>
-                        <p>Effective deployment of Cloudflare Workers requires understanding various strategies for different use cases and scaling requirements.</p>
-
-                        <h3 id="single-worker-architecture">Single Worker Architecture</h3>
-                        <p>For simple applications, a single Worker can handle all routing and logic. This approach works well for small to medium applications with predictable traffic patterns.</p>
-
-                        <h4>Routing Patterns</h4>
-                        <ul>
-                            <li><strong>Path-based routing:</strong> Route requests based on URL paths (/api/users, /api/posts)</li>
-                            <li><strong>Method-based routing:</strong> Handle different HTTP methods (GET, POST, PUT, DELETE)</li>
-                            <li><strong>Header-based routing:</strong> Route based on request headers (API versioning, content negotiation)</li>
-                        </ul>
-
-                        <h3 id="multi-worker-architecture">Multi-Worker Architecture</h3>
-                        <p>Large applications benefit from splitting functionality across multiple Workers. This approach improves maintainability, enables independent deployments, and allows for better resource allocation.</p>
-
-                        <h4>Worker Composition Patterns</h4>
-                        <ul>
-                            <li><strong>Microservices:</strong> Each Worker handles a specific business domain</li>
-                            <li><strong>Layered architecture:</strong> Separate authentication, business logic, and data access layers</li>
-                            <li><strong>Plugin architecture:</strong> Modular Workers that can be combined for different use cases</li>
-                        </ul>
-
-                        <h2 id="performance-optimization">Cloudflare Workers Performance Optimization</h2>
-                        <p>Optimizing Cloudflare Workers performance requires understanding both the platform's capabilities and best practices for edge computing.</p>
-
-                        <h3 id="runtime-optimization">Runtime Optimization</h3>
-                        <p>Workers run on V8 isolates with limited CPU and memory resources. Efficient code is crucial for maintaining low latency and high throughput.</p>
-
-                        <h4>Memory Management</h4>
-                        <ul>
-                            <li><strong>Avoid memory leaks:</strong> Properly clean up event listeners and timers</li>
-                            <li><strong>Stream processing:</strong> Use streaming APIs for large data processing</li>
-                            <li><strong>Object pooling:</strong> Reuse objects to reduce garbage collection pressure</li>
-                        </ul>
-
-                        <h4>CPU Optimization</h4>
-                        <ul>
-                            <li><strong>Asynchronous operations:</strong> Use async/await for I/O operations</li>
-                            <li><strong>Efficient algorithms:</strong> Choose O(n) over O(n²) algorithms</li>
-                            <li><strong>Caching strategies:</strong> Cache expensive computations and API responses</li>
-                        </ul>
-
-                        <h3 id="network-optimization">Network Optimization</h3>
-                        <p>Since Workers run at the edge, network efficiency directly impacts performance. Minimize data transfer and optimize connection handling.</p>
-
-                        <h4>Response Optimization</h4>
-                        <ul>
-                            <li><strong>Compression:</strong> Enable gzip/brotli compression for text responses</li>
-                            <li><strong>Streaming:</strong> Stream large responses to reduce memory usage</li>
-                            <li><strong>Caching headers:</strong> Set appropriate cache-control headers</li>
-                        </ul>
-
-                        <h2 id="security-best-practices">Cloudflare Workers Security Best Practices</h2>
-                        <p>Security is paramount when deploying code to the edge. Cloudflare Workers provide several security features and best practices to protect your applications.</p>
-
-                        <h3 id="input-validation">Input Validation and Sanitization</h3>
-                        <p>All user inputs must be validated and sanitized to prevent injection attacks and malformed data processing.</p>
-
-                        <h4>Request Validation</h4>
-                        <ul>
-                            <li><strong>Schema validation:</strong> Use JSON Schema or similar for API requests</li>
-                            <li><strong>Type checking:</strong> Validate data types and ranges</li>
-                            <li><strong>Sanitization:</strong> Remove or escape potentially dangerous characters</li>
-                        </ul>
-
-                        <h3 id="authentication-authorization">Authentication and Authorization</h3>
-                        <p>Implement proper authentication and authorization mechanisms to control access to your Workers.</p>
-
-                        <h4>JWT Token Validation</h4>
-                        <ul>
-                            <li><strong>Token verification:</strong> Validate JWT signatures and expiration</li>
-                            <li><strong>Claims checking:</strong> Verify user permissions and roles</li>
-                            <li><strong>Token refresh:</strong> Handle token renewal securely</li>
-                        </ul>
-
-                        <h3 id="rate-limiting">Rate Limiting and Abuse Prevention</h3>
-                        <p>Protect your Workers from abuse using rate limiting and other protective measures.</p>
-
-                        <h4>Rate Limiting Strategies</h4>
-                        <ul>
-                            <li><strong>Request throttling:</strong> Limit requests per IP or user</li>
-                            <li><strong>Burst handling:</strong> Allow short bursts while preventing sustained abuse</li>
-                            <li><strong>Progressive delays:</strong> Implement exponential backoff for repeated violations</li>
-                        </ul>
-
-                        <h2 id="cost-optimization">Cloudflare Workers Cost Optimization</h2>
-                        <p>Understanding Cloudflare Workers pricing and optimization strategies can significantly reduce operational costs. For detailed pricing information and billing examples, visit our <a href="/pricing">pricing page</a>.</p>
-
-                        <h3 id="pricing-structure">Pricing Structure</h3>
-                        <p>Cloudflare Workers pricing is based on three main components: requests, duration, and additional services.</p>
-
-                        <h4>Cost Components</h4>
-                        <ul>
-                            <li><strong>Request costs:</strong> $0.15 per million requests (first 10 million free)</li>
-                            <li><strong>Duration costs:</strong> $0.30 per million CPU milliseconds</li>
-                            <li><strong>Additional services:</strong> KV storage, Durable Objects, etc.</li>
-                        </ul>
-
-                        <h3 id="optimization-strategies">Optimization Strategies</h3>
-                        <p>Several strategies can help minimize Cloudflare Workers costs while maintaining performance.</p>
-
-                        <h4>Request Optimization</h4>
-                        <ul>
-                            <li><strong>Caching:</strong> Use Cloudflare Cache API to reduce origin requests</li>
-                            <li><strong>CDN integration:</strong> Leverage Cloudflare's CDN for static assets</li>
-                            <li><strong>Request deduplication:</strong> Prevent duplicate requests</li>
-                        </ul>
-
-                        <h4>Duration Optimization</h4>
-                        <ul>
-                            <li><strong>Efficient algorithms:</strong> Optimize code for faster execution</li>
-                            <li><strong>Early returns:</strong> Exit early when possible</li>
-                            <li><strong>Async processing:</strong> Use background processing for non-critical tasks</li>
-                        </ul>
-
-                        <h2 id="monitoring-debugging">Cloudflare Workers Monitoring and Debugging</h2>
-                        <p>Effective monitoring and debugging are essential for maintaining reliable Cloudflare Workers applications.</p>
-
-                        <h3 id="built-in-monitoring">Built-in Monitoring</h3>
-                        <p>Cloudflare provides several monitoring tools and dashboards for Workers.</p>
-
-                        <h4>Cloudflare Dashboard</h4>
-                        <ul>
-                            <li><strong>Real-time metrics:</strong> Request volume, error rates, and performance</li>
-                            <li><strong>Logs:</strong> Request/response logs with filtering capabilities</li>
-                            <li><strong>Analytics:</strong> Performance trends and usage patterns</li>
-                        </ul>
-
-                        <h3 id="custom-monitoring">Custom Monitoring</h3>
-                        <p>Implement custom monitoring to track application-specific metrics and business KPIs.</p>
-
-                        <h4>Logging Strategies</h4>
-                        <ul>
-                            <li><strong>Structured logging:</strong> Use consistent log formats for better analysis</li>
-                            <li><strong>Error tracking:</strong> Capture and categorize errors</li>
-                            <li><strong>Performance monitoring:</strong> Track custom performance metrics</li>
-                        </ul>
-
-                        <h3 id="debugging-techniques">Debugging Techniques</h3>
-                        <p>Debugging Workers requires different approaches than traditional server-side debugging.</p>
-
-                        <h4>Debugging Tools</h4>
-                        <ul>
-                            <li><strong>Console logging:</strong> Use console.log for debugging (visible in dashboard)</li>
-                            <li><strong>Wrangler dev:</strong> Local development with debugging capabilities</li>
-                            <li><strong>Request inspection:</strong> Examine request/response data in logs</li>
-                        </ul>
-
-                        <h2 id="advanced-patterns">Advanced Cloudflare Workers Patterns</h2>
-                        <p>Beyond basic request/response handling, Cloudflare Workers support advanced patterns for complex applications.</p>
-
-                        <h3 id="middleware-pattern">Middleware Pattern</h3>
-                        <p>Implement middleware chains for cross-cutting concerns like authentication, logging, and error handling.</p>
-
-                        <h4>Middleware Implementation</h4>
-                        <ul>
-                            <li><strong>Request preprocessing:</strong> Authentication, input validation</li>
-                            <li><strong>Response postprocessing:</strong> CORS headers, compression</li>
-                            <li><strong>Error handling:</strong> Centralized error responses</li>
-                        </ul>
-
-                        <h3 id="service-worker-pattern">Service Worker Pattern</h3>
-                        <p>Use service worker patterns for caching, offline functionality, and background sync.</p>
-
-                        <h4>Service Worker Features</h4>
-                        <ul>
-                            <li><strong>Cache API:</strong> Programmatic caching of responses</li>
-                            <li><strong>Background sync:</strong> Queue operations for later execution</li>
-                            <li><strong>Push notifications:</strong> Handle push events</li>
-                        </ul>
-
-                        <h3 id="edge-computing-patterns">Edge Computing Patterns</h3>
-                        <p>Leverage edge computing for data processing, content optimization, and user personalization.</p>
-
-                        <h4>Edge Optimization</h4>
-                        <ul>
-                            <li><strong>Content personalization:</strong> Customize content based on user location</li>
-                            <li><strong>A/B testing:</strong> Run experiments at the edge</li>
-                            <li><strong>Dynamic routing:</strong> Route requests based on real-time conditions</li>
-                        </ul>
-
-                        <div class="cta-section">
-                            <h3>Ready to Build with Workers?</h3>
-                            <p>Start building powerful edge applications with Clodo Framework and Cloudflare Workers.</p>
-                            <a href="/product" class="btn btn--primary">Get Started with Clodo</a>
-                        </div>
-
-                        <!-- Social Sharing Section -->
-                        <div class="share-section">
-                            <h3>Share This Guide</h3>
-                            <p>Help other developers discover Cloudflare Workers by sharing this comprehensive guide.</p>
-                            <div class="share-buttons">
-                                <button class="share-btn twitter-share" data-url="https://clodo.dev/cloudflare-workers-guide" data-text="Master Cloudflare Workers with this comprehensive 2026 guide! Learn serverless edge computing, Wrangler CLI, AI integration & more. #CloudflareWorkers #Serverless #EdgeComputing">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
-                                    </svg>
-                                    Twitter
-                                </button>
-                                <button class="share-btn linkedin-share" data-url="https://clodo.dev/cloudflare-workers-guide" data-title="Cloudflare Workers Guide: Master Serverless Edge Computing" data-summary="Comprehensive guide to Cloudflare Workers covering serverless edge computing, Wrangler CLI development, AI integration, performance optimization, and enterprise deployment patterns.">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-                                    </svg>
-                                    LinkedIn
-                                </button>
-                                <button class="share-btn copy-link" data-url="https://clodo.dev/cloudflare-workers-guide">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
-                                    </svg>
-                                    Copy Link
-                                </button>
-                            </div>
-                        </div>
-                    </article>
-
-                    <aside class="sidebar">
-                        <div class="table-of-contents sticky-toc">
-                            <div class="toc-header">
-                                <h2>📚 Table of Contents</h2>
-                                <button class="toc-toggle" aria-label="Toggle table of contents">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M7 10l5 5 5-5z"/>
-                                    </svg>
-                                </button>
-                            </div>
-                            <nav aria-label="Table of contents" class="toc-nav">
-                                <ul class="toc-list">
-                                    <li class="toc-item">
-                                        <a href="#understanding-workers" class="toc-link">
-                                            <span class="toc-icon">🧠</span>
-                                            Understanding Cloudflare Workers
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#how-workers-work" class="toc-sublink">How Workers Work</a></li>
-                                            <li><a href="#workers-runtime" class="toc-sublink">Workers Runtime Environment</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-vs-traditional" class="toc-link">
-                                            <span class="toc-icon">⚖️</span>
-                                            Workers vs Traditional Serverless
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#building-applications" class="toc-link">
-                                            <span class="toc-icon">🏗️</span>
-                                            Building Applications with Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#deployment-development" class="toc-link">
-                                            <span class="toc-icon">🚀</span>
-                                            Deployment and Development
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#best-practices" class="toc-link">
-                                            <span class="toc-icon">✨</span>
-                                            Best Practices for Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-with-clodo" class="toc-link">
-                                            <span class="toc-icon">🎯</span>
-                                            Workers with Clodo Framework
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#ai-integration" class="toc-link">
-                                            <span class="toc-icon">🤖</span>
-                                            AI Integration with Cloudflare Workers
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#edge-ai-deployment" class="toc-sublink">Deploying AI Models at the Edge</a></li>
-                                            <li><a href="#ai-assisted-development" class="toc-sublink">AI-Assisted Development</a></li>
-                                            <li><a href="#ai-services-integration" class="toc-sublink">Integration with AI Services</a></li>
-                                            <li><a href="#ai-era-architectures" class="toc-sublink">AI-Era Architecture Patterns</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#getting-started" class="toc-link">
-                                            <span class="toc-icon">🎯</span>
-                                            Getting Started with Workers
-                                        </a>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#workers-vs-traditional-detailed" class="toc-link">
-                                            <span class="toc-icon">📊</span>
-                                            Cloudflare Workers vs Traditional Serverless
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#performance-advantages" class="toc-sublink">Performance Advantages</a></li>
-                                            <li><a href="#cold-start-elimination" class="toc-sublink">Cold Start Elimination</a></li>
-                                            <li><a href="#global-distribution" class="toc-sublink">Global Distribution</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#deployment-strategies" class="toc-link">
-                                            <span class="toc-icon">📦</span>
-                                            Cloudflare Workers Deployment Strategies
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#single-worker-architecture" class="toc-sublink">Single Worker Architecture</a></li>
-                                            <li><a href="#multi-worker-architecture" class="toc-sublink">Multi-Worker Architecture</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#performance-optimization" class="toc-link">
-                                            <span class="toc-icon">⚡</span>
-                                            Cloudflare Workers Performance Optimization
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#runtime-optimization" class="toc-sublink">Runtime Optimization</a></li>
-                                            <li><a href="#network-optimization" class="toc-sublink">Network Optimization</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#security-best-practices" class="toc-link">
-                                            <span class="toc-icon">🔒</span>
-                                            Security Best Practices
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#input-validation" class="toc-sublink">Input Validation & Sanitization</a></li>
-                                            <li><a href="#rate-limiting" class="toc-sublink">Rate Limiting</a></li>
-                                            <li><a href="#cors-security" class="toc-sublink">CORS Security</a></li>
-                                            <li><a href="#secret-management" class="toc-sublink">Secret Management</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#troubleshooting" class="toc-link">
-                                            <span class="toc-icon">🔧</span>
-                                            Troubleshooting & Debugging
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#common-errors" class="toc-sublink">Common Errors</a></li>
-                                            <li><a href="#debugging-techniques" class="toc-sublink">Debugging Techniques</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#advanced-patterns" class="toc-link">
-                                            <span class="toc-icon">🚀</span>
-                                            Advanced Cloudflare Workers Patterns
-                                        </a>
-                                        <ul class="toc-sublist">
-                                            <li><a href="#middleware-pattern" class="toc-sublink">Middleware Pattern</a></li>
-                                            <li><a href="#service-worker-pattern" class="toc-sublink">Service Worker Pattern</a></li>
-                                            <li><a href="#edge-computing-patterns" class="toc-sublink">Edge Computing Patterns</a></li>
-                                        </ul>
-                                    </li>
-                                    <li class="toc-item">
-                                        <a href="#related-content" class="toc-link">
-                                            <span class="toc-icon">📚</span>
-                                            Related Content & Resources
-                                        </a>
-                                    </li>
-                                </ul>
-                            </nav>
-                        </div>
-                    </aside>
-                </div>
-            </div>
-        </section>
+<span class="c">  // Messages from a queue</span>
+  async queue(batch, env, ctx) {
+    for (const message of batch.messages) message.ack();
+  },
+};</code></pre></figure>
+                    <ul class="ck-list">
+                        <li><code>env</code> holds your bindings: databases, buckets, queues, variables and secrets.</li>
+                        <li><code>ctx.waitUntil()</code> keeps the Worker running for work that should finish after the response is sent.</li>
+                    </ul>
+                </section>
+                <section id="runtime">
+                    <h2>The runtime</h2>
+                    <p>Workers run in V8 isolates, not containers. One isolate serves many requests, often at the same time. Two habits follow from that:</p>
+                    <ul class="ck-list">
+                        <li><strong>Do not keep request data in global variables.</strong> The next request may belong to another user and see it.</li>
+                        <li><strong>Do not rely on a global being there later.</strong> Isolates come and go. Use one as a cache, never as storage.</li>
+                    </ul>
+                    <p>The APIs are the web's own: <code>fetch</code>, <code>Request</code>, <code>URL</code>, streams and Web Crypto. Most Node.js modules work too. From compatibility date <code>2026-08-04</code> they are on by default. With an earlier date, add the <code>nodejs_compat</code> flag.</p>
+                </section>
+                <section id="storage">
+                    <h2>Pick a storage product</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Storage and messaging products you can bind to a Worker."><table><caption>Storage and messaging products you can bind to a Worker.</caption><thead><tr><th scope="col">You need to store</th><th scope="col">Use</th><th scope="col">Remember</th></tr></thead><tbody>
+<tr><th scope="row">Relational data you query with SQL</th><td>D1</td><td>10 GB per database. Writes go to one primary location</td></tr>
+<tr><th scope="row">Values read often and changed rarely</th><td>KV</td><td>A change can take 60 seconds or more to show everywhere. One write a second per key</td></tr>
+<tr><th scope="row">Files and large objects</th><td>R2</td><td>No charge for data sent out</td></tr>
+<tr><th scope="row">One current value that many requests share</th><td>Durable Objects</td><td>Each object runs in one place and handles its requests in order</td></tr>
+<tr><th scope="row">Work to do later</th><td>Queues</td><td>A message can arrive more than once, so make handlers safe to repeat</td></tr>
+<tr><th scope="row">An existing Postgres or MySQL database</th><td>Hyperdrive</td><td>Pools connections close to the database</td></tr>
+</tbody></table></div>
+                </section>
+                <section id="limits">
+                    <h2>Limits that shape a design</h2>
+                    <div class="ck-table" tabindex="0" role="region" aria-label="Workers limits, checked in December 2026."><table><caption>Workers limits, checked in December 2026.</caption><thead><tr><td></td><th scope="col">Workers Free</th><th scope="col">Workers Paid</th></tr></thead><tbody>
+<tr><th scope="row">Requests</th><td>100,000 a day</td><td>No limit</td></tr>
+<tr><th scope="row">CPU time per request</th><td>10 ms</td><td>30 seconds by default, up to 5 minutes</td></tr>
+<tr><th scope="row">Memory</th><td>128 MB</td><td>128 MB</td></tr>
+<tr><th scope="row">Subrequests per request</th><td>50</td><td>10,000</td></tr>
+<tr><th scope="row">Connections open at once</th><td>6</td><td>6</td></tr>
+<tr><th scope="row">Startup time</th><td>1 second</td><td>1 second</td></tr>
+</tbody></table></div>
+                    <p>CPU time does not include waiting. A Worker that waits 2 seconds for an API and works for 3 ms has used 3 ms.</p>
+                </section>
+                <section id="security">
+                    <h2>Secure it</h2>
+                    <ul class="ck-list">
+                        <li>Store keys with <code>npx wrangler secret put NAME</code>, never in <code>vars</code>, which is plain text.</li>
+                        <li>Check every input: type, length and format. Bind values to SQL with <code>?</code> instead of building strings.</li>
+                        <li>Allow specific origins in CORS headers. <code>*</code> lets any site read your public responses.</li>
+                        <li>Put a rate limit in front of login, search and anything that costs money.</li>
+                    </ul>
+                    <p>The <a href="/cloudflare-workers-auth">authentication guide</a> has working code for sessions, tokens and API keys.</p>
+                </section>
+                <section id="ai">
+                    <h2>Use AI models</h2>
+                    <p>Workers AI runs open models on Cloudflare's GPUs. Bind it as <code>AI</code> and call it like any other service:</p>
+                    <figure class="ck-code"><figcaption>src/index.js</figcaption><pre tabindex="0"><code>export default {
+  async fetch(request, env) {
+    const { text } = await request.json();
+    const result = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', {
+      messages: [
+        { role: 'system', content: 'Summarise the text in one sentence.' },
+        { role: 'user', content: text.slice(0, 8000) },
+      ],
+    });
+    return Response.json(result);
+  },
+};</code></pre></figure>
+                    <p>To call a hosted model from another provider, use <code>fetch</code> and stream the response through. Keep the provider's key in a secret, and set a rate limit: each call costs you money.</p>
+                </section>
+                <section id="ship">
+                    <h2>Before you go live</h2>
+                    <ol>
+                        <li>Set <code>observability.enabled</code> to <code>true</code>, so errors are kept and can be searched. Logs are stored for up to 7 days.</li>
+                        <li>Use separate environments for staging and production, each with its own database.</li>
+                        <li>Test in the Workers runtime rather than in Node.js. See <a href="/cloudflare-workers-development-guide#test">how to test</a>.</li>
+                        <li>Send a new version to a small share of traffic first. See <a href="/development-deployment-guide#gradual">gradual deployments</a>.</li>
+                        <li>Practise a rollback before you need one: <code>npx wrangler rollback</code>.</li>
+                    </ol>
+                </section>
+                <section id="clodo">
+                    <h2>Where Clodo helps</h2>
+                    <p>None of this needs Clodo. It is useful when you want a project set up with routes, environments, tests and CI in one go, when you want checks that run before each deploy, or when you have <a href="/docs/d1-fleet-migrations">many D1 databases to migrate</a>. See the <a href="/docs">documentation</a>.</p>
+                </section>
+            </article>
+        </div>
     </main>
+
     <!--#include file="../templates/footer.html" -->
 
-
-    <!-- Defer JavaScript - load after LCP for better performance -->
-    <script src="js/init-systems.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/announcements-manager.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    <script src="js/config/features.js" nonce="N0Nc3Cl0d0"></script>
-    <script type="module" src="js/main.js" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Lazy load below-the-fold CSS to improve LCP -->
-    <script src="js/defer-css.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-<!-- Interactive features for enhanced user experience -->
-    <script src="js/pages/cloudflare-workers-guide.js" defer="" nonce="N0Nc3Cl0d0"></script>
-    
-    <!-- Professional analytics: Loads after LCP with zero impact on Core Web Vitals -->
-    <!-- This replaces Cloudflare auto-injection with optimized manual control -->
-    <script src="js/analytics.js" defer="" nonce="N0Nc3Cl0d0"></script>
-
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
 </body>
 </html>
-
-
-

@@ -148,11 +148,13 @@ function hashScriptPaths(content, assetManifest) {
             { name: 'init-systems.js',                    key: 'js/init-systems.js' },
             { name: 'announcements-manager.js',           key: 'js/announcements-manager.js' },
             { name: 'main.js',                            key: 'js/main.js' },
+            { name: 'site.js',                            key: 'js/site.js' },
             { name: 'analytics.js',                       key: 'js/analytics.js' },
             { name: 'defer-css.js',                       key: 'js/defer-css.js' },
             { name: 'config/features.js',                 key: 'js/config/features.js' },
             { name: 'ui/navigation-component.js',         key: 'js/ui/navigation-component.js' },
             { name: 'pages/cloudflare-workers-guide.js',  key: 'js/pages/cloudflare-workers-guide.js' },
+            { name: 'pages/cost-calculator.js',            key: 'js/pages/cost-calculator.js' },
             { name: 'pages/cloudflare-framework.js',      key: 'js/pages/cloudflare-framework.js' },
             { name: 'pages/workers-boilerplate.js',       key: 'js/workers-boilerplate.js',
               fallbackKey: 'js/pages/workers-boilerplate.js' },
@@ -395,7 +397,6 @@ export function processTemplatedHtml(assetManifest = {}) {
         }
 
         // ── 10. CSS inlining & bundle replacement ───────────────────
-        const initPreloadJs = assetManifest['js/init-preload.js'] || 'js/init-preload.js';
         const pageBundle = resolvePageCssBundle(file);
         const origCssFile = pageBundle === 'common' ? 'styles.css' : `styles-${pageBundle}.css`;
         const cssFile = assetManifest[origCssFile] || origCssFile;
@@ -414,35 +415,15 @@ export function processTemplatedHtml(assetManifest = {}) {
             if (criticalCssLength < maxInlineSize) {
                 const criticalCssInline = `<style>${criticalCss}</style>`;
 
-                if (file === 'index.html' || fileName.includes('guide') || fileName === 'cloudflare-framework') {
-                    // LCP-optimised: separate preload (head) + apply (footer)
-                    const manifestScript = `<script nonce="N0Nc3Cl0d0">window.__assetManifest__=${JSON.stringify(assetManifest)};</script>`;
-                    const headInjection = `${criticalCssInline}\n    ${manifestScript}\n    <link rel="preload" href="/${commonCssFile}" as="style">\n    <link rel="preload" href="/${cssFile}" as="style">\n    <script src="/${initPreloadJs}"></script>`;
-                    const footerInjection = `<link rel="stylesheet" href="/${commonCssFile}">\n    <link rel="stylesheet" href="/${cssFile}">`;
+                // Standard: inline critical + synchronous common + page CSS
+                const commonCss = `<link rel="stylesheet" href="/${commonCssFile}">`;
+                const pageCss = pageBundle !== 'common' ? `\n    <link rel="stylesheet" href="/${cssFile}">` : '';
+                const cssLinks = commonCss + pageCss;
 
-                    if (content.includes('href="styles.css"') || content.includes('href="../styles.css"')) {
-                        content = content.match(cssLinkPatternMultiple)
-                            ? content.replace(cssLinkPatternMultiple, headInjection)
-                            : content.replace(cssLinkPatternSingle, headInjection);
-                    }
-                    content = content.replace('</body>', `    ${footerInjection}\n</body>`);
-
-                    if (pageBundle !== 'common') {
-                        const asyncPattern = new RegExp(`<link[^>]*media="print"[^>]*onload="this.media='all'"[^>]*(?:href="[^"]*${pageBundle}[^"]*"|href="[^"]*css/pages/${pageBundle}[^"]*")[^>]*>|<link[^>]*(?:href="[^"]*${pageBundle}[^"]*"|href="[^"]*css/pages/${pageBundle}[^"]*")[^>]*media="print"[^>]*onload="this.media='all'"[^>]*>`, 'gi');
-                        content = content.replace(asyncPattern, '');
-                        console.log(`   ✅ Removed defer CSS link for synchronous loading: ${pageBundle}`);
-                    }
-                } else {
-                    // Standard: inline critical + synchronous common + page CSS
-                    const commonCss = `<link rel="stylesheet" href="/${commonCssFile}">`;
-                    const pageCss = pageBundle !== 'common' ? `\n    <link rel="stylesheet" href="/${cssFile}">` : '';
-                    const cssLinks = commonCss + pageCss;
-
-                    if ((content.includes('href="styles.css"') || content.includes('href="../styles.css"')) && content.match(cssLinkPatternMultiple)) {
-                        content = content.replace(cssLinkPatternMultiple, criticalCssInline + '\n    ' + cssLinks + '\n    ');
-                    } else if (content.includes('href="styles.css"') || content.includes('href="../styles.css"')) {
-                        content = content.replace(cssLinkPatternSingle, criticalCssInline + '\n    ' + cssLinks);
-                    }
+                if ((content.includes('href="styles.css"') || content.includes('href="../styles.css"')) && content.match(cssLinkPatternMultiple)) {
+                    content = content.replace(cssLinkPatternMultiple, criticalCssInline + '\n    ' + cssLinks + '\n    ');
+                } else if (content.includes('href="styles.css"') || content.includes('href="../styles.css"')) {
+                    content = content.replace(cssLinkPatternSingle, criticalCssInline + '\n    ' + cssLinks);
                 }
                 console.log('   ✅ Critical CSS inlined (< 50KB)');
             } else {

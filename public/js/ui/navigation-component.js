@@ -15,7 +15,7 @@
  * Navigation component configuration
  */
 const config = {
-    debug: true, // Debug mode ENABLED for diagnosis
+    debug: false,
     mobileBreakpoint: 768,
     dropdownDelay: 200, // ms
     animationDuration: 300, // ms
@@ -84,7 +84,7 @@ function isMobile() {
  * Toggle mobile menu
  */
 function toggleMobileMenu(forceState = null) {
-    console.log('toggleMobileMenu called with forceState:', forceState);
+    log('toggleMobileMenu called with forceState:', forceState);
     const toggle = document.querySelector(config.selectors.toggle);
     const menu = document.querySelector(config.selectors.menu);
     
@@ -94,18 +94,18 @@ function toggleMobileMenu(forceState = null) {
     }
     
     const isOpen = forceState !== null ? forceState : !state.mobileMenuOpen;
-    console.log('toggleMobileMenu: current state.mobileMenuOpen:', state.mobileMenuOpen, 'new isOpen:', isOpen);
+    log('toggleMobileMenu: current state.mobileMenuOpen:', state.mobileMenuOpen, 'new isOpen:', isOpen);
     
     state.mobileMenuOpen = isOpen;
-    console.log('toggleMobileMenu: Setting aria-expanded to:', String(isOpen));
+    log('toggleMobileMenu: Setting aria-expanded to:', String(isOpen));
     toggle.setAttribute('aria-expanded', String(isOpen));
-    console.log('toggleMobileMenu: Setting data-visible to:', String(isOpen));
+    log('toggleMobileMenu: Setting data-visible to:', String(isOpen));
     menu.setAttribute('data-visible', String(isOpen));
     
     // Verify attributes were set
     const ariaAfter = toggle.getAttribute('aria-expanded');
     const dataAfter = menu.getAttribute('data-visible');
-    console.log('toggleMobileMenu: Verification - aria-expanded:', ariaAfter, 'data-visible:', dataAfter);
+    log('toggleMobileMenu: Verification - aria-expanded:', ariaAfter, 'data-visible:', dataAfter);
     
     // Emit event
     window.dispatchEvent(new CustomEvent('nav:mobile-toggle', {
@@ -139,7 +139,7 @@ function openDropdown(dropdown) {
     }
     
     state.activeDropdown = dropdown;
-    console.log('openDropdown: Setting aria-expanded="true" on toggle');
+    log('openDropdown: Setting aria-expanded="true" on toggle');
     toggle.setAttribute('aria-expanded', 'true');
     dropdown.classList.add(config.classes.open);
     
@@ -177,16 +177,16 @@ function closeAllDropdowns() {
  * Handle mobile menu toggle click
  */
 function handleToggleClick(event) {
-    console.log('handleToggleClick called', { type: event.type, target: event.target, currentTarget: event.currentTarget });
+    log('handleToggleClick called', { type: event.type, target: event.target, currentTarget: event.currentTarget });
     log('handleToggleClick called', { type: event.type, target: event.target });
     event.stopPropagation();
     // Prevent default for touch events to avoid double firing
     if (event.type === 'touchstart') {
         event.preventDefault();
     }
-    console.log('About to call toggleMobileMenu()');
+    log('About to call toggleMobileMenu()');
     toggleMobileMenu();
-    console.log('toggleMobileMenu() completed');
+    log('toggleMobileMenu() completed');
 }
 
 /**
@@ -203,30 +203,30 @@ function handleMenuLinkClick() {
 function handleDropdownToggleClick(event) {
     const toggle = event.currentTarget;
     const dropdown = toggle.closest(config.selectors.dropdown);
-    
-    if (isMobile()) {
-        // On mobile, toggle on click
-        event.preventDefault();
-        const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
-        
-        if (isExpanded) {
-            closeDropdown(dropdown);
-        } else {
-            openDropdown(dropdown);
-        }
+    // A toggle that is a link still has somewhere to go on desktop
+    if (toggle.tagName === 'A' && !isMobile()) return;
+
+    event.preventDefault();
+    // Hover has usually opened the menu before the click lands. Treat that first
+    // click as "keep it open", so a mouse click does not close what it points at.
+    const openedByHover = dropdown.dataset.hover === 'true';
+    delete dropdown.dataset.hover;
+    if (toggle.getAttribute('aria-expanded') === 'true' && !openedByHover) {
+        closeDropdown(dropdown);
+    } else {
+        openDropdown(dropdown);
     }
-    // On desktop, let hover handle it
 }
 
 /**
  * Handle dropdown mouse enter (desktop only)
  */
 function handleDropdownMouseEnter(event) {
-    console.log('handleDropdownMouseEnter called, isMobile:', isMobile());
+    log('handleDropdownMouseEnter called, isMobile:', isMobile());
     if (isMobile()) return;
     
     const dropdown = event.currentTarget;
-    console.log('handleDropdownMouseEnter: Opening dropdown');
+    log('handleDropdownMouseEnter: Opening dropdown');
     
     // Clear any pending close timer
     const timer = state.dropdownTimers.get(dropdown);
@@ -235,6 +235,7 @@ function handleDropdownMouseEnter(event) {
         state.dropdownTimers.delete(dropdown);
     }
     
+    if (state.activeDropdown !== dropdown) dropdown.dataset.hover = 'true';
     openDropdown(dropdown);
 }
 
@@ -288,14 +289,13 @@ function handleDocumentClick(event) {
 function handleKeyDown(event) {
     // Escape key closes menu and dropdowns
     if (event.key === 'Escape') {
+        // Return focus to whatever opened the menu, and only if one was open
+        const opener = state.activeDropdown
+            ? state.activeDropdown.querySelector(config.selectors.dropdownToggle)
+            : state.mobileMenuOpen && document.querySelector(config.selectors.toggle);
         closeMobileMenu();
         closeAllDropdowns();
-        
-        // Return focus to toggle button
-        const toggle = document.querySelector(config.selectors.toggle);
-        if (toggle) {
-            toggle.focus();
-        }
+        if (opener) opener.focus();
     }
     
     // Tab key handling for dropdown navigation
@@ -367,25 +367,25 @@ function setupMobileMenu() {
  */
 function setupDropdowns() {
     const dropdowns = document.querySelectorAll(config.selectors.dropdown);
-    console.log('setupDropdowns: Found', dropdowns.length, 'dropdowns');
-    console.log('setupDropdowns: selector used:', config.selectors.dropdown);
+    log('setupDropdowns: Found', dropdowns.length, 'dropdowns');
+    log('setupDropdowns: selector used:', config.selectors.dropdown);
     
     if (dropdowns.length === 0) {
-        console.error('%c❌ NO DROPDOWNS FOUND! Navigation dropdowns not initialized!', 'color: red; font-size: 14px; font-weight: bold;');
+        log('No dropdowns on this page');
         log('No dropdown elements found');
         // DIAGNOSTIC: List all elements with "dropdown" in their class
         const allElements = document.querySelectorAll('[class*="dropdown"]');
-        console.log('setupDropdowns: Elements with "dropdown" in class:', allElements.length);
+        log('setupDropdowns: Elements with "dropdown" in class:', allElements.length);
         allElements.forEach((el, idx) => {
-            console.log('setupDropdowns: Element', idx, ':', el.tagName, el.className);
+            log('setupDropdowns: Element', idx, ':', el.tagName, el.className);
         });
         return;
     }
     
-    console.log('%c✓ Found dropdowns, setting up event listeners', 'color: green; font-size: 14px;');
+    log('%c✓ Found dropdowns, setting up event listeners', 'color: green; font-size: 14px;');
     dropdowns.forEach((dropdown, idx) => {
         const toggle = dropdown.querySelector(config.selectors.dropdownToggle);
-        console.log('setupDropdowns: Dropdown', idx, 'has toggle:', !!toggle);
+        log('setupDropdowns: Dropdown', idx, 'has toggle:', !!toggle);
         if (!toggle) return;
         
         // Click handler for mobile
@@ -427,7 +427,7 @@ function setupGlobalListeners() {
  * Initialize navigation component
  */
 function init(options = {}) {
-    console.log('Navigation init() called with options:', options);
+    log('Navigation init() called with options:', options);
     if (state.initialized) {
         log('Already initialized');
         return;
@@ -448,18 +448,18 @@ function init(options = {}) {
         state.initialized = true;
         
         // Mark navigation as initialized
-        console.log('About to set data-nav-init attribute on document.body');
+        log('About to set data-nav-init attribute on document.body');
         document.body.setAttribute('data-nav-init', 'true');
-        console.log('Set data-nav-init attribute');
+        log('Set data-nav-init attribute');
         
         // Debug: Check if attribute was set
         const attrValue = document.body.getAttribute('data-nav-init');
-        console.log('Attribute check after setting:', attrValue);
+        log('Attribute check after setting:', attrValue);
         
         if (attrValue !== 'true') {
             console.error('ERROR: Attribute was not set correctly! Expected "true", got:', attrValue);
         } else {
-            console.log('SUCCESS: Attribute set correctly to "true"');
+            log('SUCCESS: Attribute set correctly to "true"');
         }
         
         // Emit ready event
@@ -791,19 +791,19 @@ export { NavigationComponentAPI as default, init, destroy, toggleMobileMenu, clo
 
 // Auto-initialize when loaded as ES module (for pages that load this directly)
 if (typeof document !== 'undefined') {
-    console.log('Navigation component module loaded, checking DOM state:', document.readyState);
+    log('Navigation component module loaded, checking DOM state:', document.readyState);
     
     if (document.readyState === 'loading') {
-        console.log('Navigation component: DOM loading, adding DOMContentLoaded listener');
+        log('Navigation component: DOM loading, adding DOMContentLoaded listener');
         document.addEventListener('DOMContentLoaded', () => {
-            console.log('Navigation component: DOMContentLoaded fired, calling init()');
+            log('Navigation component: DOMContentLoaded fired, calling init()');
             init();
         });
     } else {
         // DOM already loaded
-        console.log('Navigation component: DOM already loaded, calling init() immediately');
+        log('Navigation component: DOM already loaded, calling init() immediately');
         init();
     }
 } else {
-    console.log('Navigation component: document is undefined, skipping auto-init');
+    log('Navigation component: document is undefined, skipping auto-init');
 }

@@ -15,6 +15,8 @@ try {
   // page-config not available in this environment - validator will be conservative
 }
 
+const seoPages = JSON.parse(readFileSync('data/seo/page-meta.json', 'utf8')).pages ?? {};
+
 // Optional allowlist: load from data/schemas/validator-allowlist.json or pageConfig.validatorAllowList
 let validatorAllowList = [];
 try {
@@ -145,7 +147,9 @@ function findHtmlFiles(dir) {
   const entries = readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const e of entries) {
-    const p = join(dir, e.name);
+    // Forward slashes on Windows too. Otherwise no file matches its entry in
+    // page-config, and the required types are checked in CI but not locally
+    const p = join(dir, e.name).replace(/\\/g, '/');
     if (e.isDirectory()) files.push(...findHtmlFiles(p));
     else if (e.isFile() && (extname(e.name) === '.html' || extname(e.name) === '.htm')) files.push(p);
   }
@@ -275,6 +279,12 @@ function expectedForFile(filePath, html) {
   } catch (e) {
     // noop on any error
   }
+
+  // Pages in data/seo/page-meta.json get their JSON-LD from build/steps/page-seo.js. There,
+  // SoftwareApplication is only on pages about the software, not on each article
+  const seoPath = '/' + normalizedRelFor(filePath).replace(/(^|\/)index\.html$/i, '').replace(/\.html$/i, '');
+  const seoPage = seoPages[seoPath];
+  if (seoPage && !seoPage.software && seoPage.kind !== 'home') expected.delete('SoftwareApplication');
 
   return Array.from(expected);
 }

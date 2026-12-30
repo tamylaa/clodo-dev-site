@@ -43,11 +43,20 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      - name: Test build steps
+        run: npm run test:build
+
+      - name: Check sitemap, feed and llms.txt are up to date
+        run: npm run seo:files -- --check
+
       - name: Build
         run: npm run build
         env:
           # Skip bundle analysis in CI for faster builds
           CI: true
+
+      - name: Check page quality
+        run: npm run validate:pages
 
       - name: Cache build artifacts
         uses: actions/cache@v4
