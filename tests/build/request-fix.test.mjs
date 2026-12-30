@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, test } from 'node:test';
 import { onRequestPost, siteUrl } from '../../functions/request-fix.js';
 
@@ -70,4 +71,17 @@ test('accepts the ways people write an address, and only public websites', () =>
     assert.equal(siteUrl(' Example.com '), 'https://example.com/');
     assert.equal(siteUrl('http://example.com/shop?x=1'), 'http://example.com/shop');
     for (const bad of ['', 'javascript:alert(1)', 'ftp://example.com', 'https://user:pw@example.com', '127.0.0.1', 'localhost']) assert.equal(siteUrl(bad), null, bad);
+});
+
+// Cloudflare answers 405 for a function that is missing from this list, so every request would be lost
+test('_routes.json sends every function its requests', () => {
+    const root = new URL('../../', import.meta.url);
+    const { include } = JSON.parse(readFileSync(new URL('public/_routes.json', root), 'utf8'));
+    const paths = readdirSync(new URL('functions/', root), { recursive: true })
+        .map(file => file.replaceAll('\\', '/'))
+        .filter(file => file.endsWith('.js'))
+        .map(file => `/${file.slice(0, -3)}`);
+    assert.ok(paths.includes('/request-fix'));
+    const routed = path => include.some(rule => (rule.endsWith('*') ? path.startsWith(rule.slice(0, -1)) : path === rule));
+    assert.deepEqual(paths.filter(path => !routed(path)), []);
 });
