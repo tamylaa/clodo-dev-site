@@ -549,7 +549,13 @@ export function generateBlogPostSchemas(htmlFilename, config, locale = 'en') {
   // Organization + contextual schemas for blog post
   schemas.push(wrapSchemaTag(generateOrganizationSchema(locale)));
   schemas.push(wrapSchemaTag(generateWebSiteSchema(locale)));
-  schemas.push(wrapSchemaTag(generateSoftwareApplicationSchema(locale)));
+  // A post can leave out the sitewide ratings and reviews
+  const softwareSchema = generateSoftwareApplicationSchema(locale);
+  if (config.includeSoftwareRatings === false) {
+    delete softwareSchema.aggregateRating;
+    delete softwareSchema.review;
+  }
+  schemas.push(wrapSchemaTag(softwareSchema));
 
   // TechArticle schema from config + author data
   const author = blogData.authors?.[config.author];

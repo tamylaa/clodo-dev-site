@@ -1,5 +1,20 @@
 {
   "blogPosts": {
+    "d1-fleet-migrations.html": {
+      "title": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
+      "headline": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
+      "author": "tamyla",
+      "published": "2026-12-30",
+      "updated": "2026-12-30",
+      "url": "https://www.clodo.dev/blog/d1-fleet-migrations",
+      "description": "D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. The three ways to fan a migration across them, and the six failure modes that report success.",
+      "section": "Technical Deep-Dive",
+      "proficiencyLevel": "Advanced",
+      "dependencies": "Cloudflare D1, wrangler CLI, SQL migrations, CI/CD experience",
+      "keywords": ["d1 migrations", "cloudflare d1 multi-tenant", "database per tenant", "wrangler d1 migrations apply", "d1 backup"],
+      "includeSoftwareRatings": false,
+      "requiredSchemas": ["BlogPosting", "BreadcrumbList"]
+    },
     "cloudflare-infrastructure-myth.html": {
       "title": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
       "headline": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",

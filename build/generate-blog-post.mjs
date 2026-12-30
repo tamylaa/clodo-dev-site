@@ -97,7 +97,11 @@ export function validatePost(post, filePath) {
     // Check date is not in future (relative to Dec 12, 2025)
     if (post.publishedDate) {
         const pubDate = new Date(post.publishedDate);
-        const today = new Date('2025-12-12');
+        // Compare against the end of the current UTC day so a post dated today passes
+        // regardless of the builder's timezone. A hardcoded date here silently blocked
+        // every post published after it.
+        const today = new Date();
+        today.setUTCHours(23, 59, 59, 999);
         if (pubDate > today) {
             errors.push(`publishedDate ${post.publishedDate} is in the future`);
         }
