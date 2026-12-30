@@ -21,6 +21,9 @@ const rootDir = join(__dirname, '..');
 export default defineConfig({
   testDir: join(rootDir, 'tests'),
   testMatch: ['**/*.spec.js', '**/integration/**/*.js'],
+  // A Vitest spec, not a Playwright one. Importing it aborts collection, so the
+  // whole E2E run exited having executed zero tests.
+  testIgnore: ['**/manifest-consistency.spec.js'],
   
   // Timeout settings
   timeout: 30000,

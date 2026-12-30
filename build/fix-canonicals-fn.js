@@ -29,7 +29,7 @@ function getAllHtmlFiles(dir, rel = '') {
 function toCanonicalUrl(filePath, baseUrl) {
   // Special handling for AMP files: map AMP path -> non-AMP canonical
   // Examples:
-  // - amp/en/blog/index.amp.html     -> https://www.clodo.dev/blog/
+  // - amp/en/blog/index.amp.html     -> https://www.clodo.dev/blog
   // - amp/en/blog/slug.amp.html      -> https://www.clodo.dev/blog/slug
   // - amp/it/blog/slug.amp.html      -> https://www.clodo.dev/i18n/it/blog/slug
   if (filePath.startsWith('amp/')) {
@@ -40,8 +40,8 @@ function toCanonicalUrl(filePath, baseUrl) {
     // Strip AMP-specific extension
     const withoutExt = rest.replace(/\.amp\.html$/, ''); // e.g. 'blog/index' or 'blog/slug'
 
-    // Normalize index pages to trailing-slash folder style
-    const normalized = withoutExt.replace(/\/index$/, '/');
+    // Index pages are canonical without a trailing slash (see below)
+    const normalized = withoutExt.replace(/\/index$/, '');
 
     if (locale === 'en') {
       return baseUrl + '/' + normalized.replace(/^\//, '');
@@ -54,8 +54,10 @@ function toCanonicalUrl(filePath, baseUrl) {
   // Non-AMP (existing behavior)
   if (filePath === 'index.html') return baseUrl + '/';
   if (filePath.endsWith('/index.html')) {
-    // e.g. case-studies/index.html -> /case-studies/
-    return baseUrl + '/' + filePath.replace(/index\.html$/, '').replace(/^\//, '');
+    // e.g. case-studies/index.html -> /case-studies
+    // No trailing slash: _redirects 301s /dir/ to /dir, so a slash here makes the
+    // page declare a canonical that redirects straight back to itself.
+    return baseUrl + '/' + filePath.replace(/\/index\.html$/, '').replace(/^\//, '');
   }
   // remove .html extension
   return baseUrl + '/' + filePath.replace(/\.html$/, '').replace(/^\//, '');
