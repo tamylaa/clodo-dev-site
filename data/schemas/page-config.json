@@ -12,6 +12,7 @@
       "proficiencyLevel": "Advanced",
       "dependencies": "Cloudflare D1, wrangler CLI, SQL migrations, CI/CD experience",
       "keywords": ["d1 migrations", "cloudflare d1 multi-tenant", "database per tenant", "wrangler d1 migrations apply", "d1 backup"],
+      "includeSoftwareRatings": false,
       "requiredSchemas": ["BlogPosting", "BreadcrumbList"]
     },
     "cloudflare-infrastructure-myth.html": {
