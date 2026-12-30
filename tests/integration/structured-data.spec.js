@@ -398,6 +398,15 @@ test.describe('Structured Data Hub Tests', () => {
         for (const slot of slots) expect(slot.alt, `slot ${slot.id} needs an image with alt text`).toBeTruthy();
     });
 
+    test('should keep the case studies hero inside a phone-width screen', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 800 });
+        await page.goto('/saas-product-startups-cloudflare-case-studies.html');
+        // The section hides its overflow, so page scroll width cannot show this
+        const widest = await page.$$eval('.hero-grid > *', columns =>
+            Math.max(...columns.map(column => column.getBoundingClientRect().right)));
+        expect(widest).toBeLessThanOrEqual(390);
+    });
+
     test('should work across different pages', async ({ page }) => {
         // Only test pages that have init-systems.js loaded
         const pages = [

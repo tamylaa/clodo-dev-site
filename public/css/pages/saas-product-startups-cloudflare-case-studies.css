@@ -1791,7 +1791,7 @@
 /* Responsive Design */
 @media (max-width: 1024px) {
   .hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* let the code sample scroll instead of widening the page */
     gap: 3rem;
   }
 
