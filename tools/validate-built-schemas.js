@@ -147,7 +147,9 @@ function findHtmlFiles(dir) {
   const entries = readdirSync(dir, { withFileTypes: true });
   const files = [];
   for (const e of entries) {
-    const p = join(dir, e.name);
+    // Forward slashes on Windows too. Otherwise no file matches its entry in
+    // page-config, and the required types are checked in CI but not locally
+    const p = join(dir, e.name).replace(/\\/g, '/');
     if (e.isDirectory()) files.push(...findHtmlFiles(p));
     else if (e.isFile() && (extname(e.name) === '.html' || extname(e.name) === '.htm')) files.push(p);
   }

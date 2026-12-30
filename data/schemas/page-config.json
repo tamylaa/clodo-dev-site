@@ -351,9 +351,9 @@
       "educationalLevel": "Intermediate to Advanced"
     },
     "about": {
-      "type": "Article",
+      "type": "AboutPage",
       "requiredSchemas": [
-        "Article",
+        "AboutPage",
         "BreadcrumbList"
       ]
     },
@@ -396,9 +396,9 @@
       ]
     },
     "examples": {
-      "type": "Article",
+      "type": "WebPage",
       "requiredSchemas": [
-        "Article",
+        "WebPage",
         "BreadcrumbList"
       ]
     },

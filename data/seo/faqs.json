@@ -1,5 +1,17 @@
 {
   "$comment": "Answers may contain inline HTML. The build shows these on the page and puts the same text in FAQPage schema, so the two cannot disagree.",
+  "docs": [
+    { "q": "Do I need to start a new project to use Clodo?", "a": "No. You can install it in a Worker project you already have and use only the commands you need. See <a href=\"/how-to-migrate-from-wrangler\">adding Clodo to an existing project</a>." },
+    { "q": "Which of the two packages do I install?", "a": "Install <code>@tamyla/clodo-framework</code> as a dev dependency for the command-line tool. If you only want the router, middleware and storage helpers in your Worker, <code>@tamyla/clodo-runtime</code> has those and no Node.js code." },
+    { "q": "Can I keep deploying with Wrangler?", "a": "Yes. A generated service is a normal Wrangler project, so <code>npx wrangler deploy</code> works on it." },
+    { "q": "How do I undo a deployment?", "a": "Run <code>npx wrangler rollback</code> to return to an earlier version of the code. It does not undo database changes. For those, use the SQL backup or D1 Time Travel." }
+  ],
+  "notes-guide": [
+    { "q": "Does this guide cost anything?", "a": "Clodo is free and MIT licensed, and the notes API fits in Cloudflare's free plan, which allows 100,000 Worker requests a day. The one thing you may have to pay for is a domain." },
+    { "q": "Can I use a database other than D1?", "a": "Yes, from your own code. Cloudflare Hyperdrive lets a Worker use an existing Postgres or MySQL database. Clodo's migration command works with D1 only." },
+    { "q": "Can I move an Express app to Clodo?", "a": "Not without changes. Express is built on the Node.js HTTP server, so you rewrite the routes for a Worker router. The business logic in your handlers can often stay as it is." },
+    { "q": "Is Clodo ready for production?", "a": "The fleet migration command is tested. The rest is still changing between releases, and there is no automatic rollback of a deployment, so pin the version you test with and start with a dry run." }
+  ],
   "workers": [
     { "q": "Is Cloudflare Workers free?", "a": "There is a free plan with 100,000 requests a day and 10 ms of CPU time per request. The paid plan starts at $5 a month and includes 10 million requests and 30 million CPU milliseconds." },
     { "q": "What languages can I use with Workers?", "a": "JavaScript and TypeScript are the usual choice. Rust and other languages work by compiling to WebAssembly, and Cloudflare also supports Python." },
