@@ -81,35 +81,23 @@ test.describe('Structured Data Hub Tests', () => {
         }
     });
 
-    test('SoftwareApplication should include reviews when available', async ({ page }) => {
-        const schemas = await page.$$eval(
-            'script[type="application/ld+json"]',
-            scripts => scripts.map(s => JSON.parse(s.textContent))
-        );
-        const softwareSchema = schemas.find(s => s['@type'] === 'SoftwareApplication');
-        expect(softwareSchema).toBeDefined();
-        if (softwareSchema) {
-            // If reviews were generated from testimonials, they should appear as an array
-            if (softwareSchema.review) {
-                expect(Array.isArray(softwareSchema.review)).toBe(true);
-                expect(softwareSchema.review.length).toBeGreaterThan(0);
-                console.log('SoftwareApplication reviews:', softwareSchema.review.length);
-            } else {
-                console.log('No reviews present in SoftwareApplication schema (might be intentional)');
+    // Nothing collects ratings for this project, so any rating markup is made up.
+    // Change this only alongside a real, checkable source of reviews.
+    for (const path of ['/', '/product.html', '/blog/cloudflare-infrastructure-myth.html', '/blog/v8-isolates-comprehensive-guide.html']) {
+        test(`should not publish ratings or reviews without a source on ${path}`, async ({ page }) => {
+            await page.goto(path);
+            await page.waitForLoadState('domcontentloaded');
+            const schemas = await page.$$eval(
+                'script[type="application/ld+json"]',
+                scripts => scripts.map(s => s.textContent)
+            );
+            expect(schemas.length).toBeGreaterThan(0);
+            for (const schema of schemas) {
+                expect(schema).not.toMatch(/"aggregateRating"|"reviewRating"|"@type":\s*"Review"/);
             }
-        }
-    });
-
-    test('Microdata Reviews should include itemReviewed', async ({ page }) => {
-        await page.goto('/blog/cloudflare-infrastructure-myth.html');
-        await page.waitForLoadState('domcontentloaded');
-        const reviewBlocks = await page.$$('[itemscope][itemtype="https://schema.org/Review"]');
-        expect(reviewBlocks.length).toBeGreaterThan(0);
-        for (const block of reviewBlocks) {
-            const hasItemReviewed = await block.$('[itemprop="itemReviewed"]');
-            expect(hasItemReviewed).toBeTruthy();
-        }
-    });
+            await expect(page.locator('[itemtype$="schema.org/Review"], [itemtype$="schema.org/Rating"]')).toHaveCount(0);
+        });
+    }
 
     test('should inject FAQPage schema on docs page', async ({ page }) => {
         await page.goto('/docs.html');

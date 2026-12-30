@@ -17,6 +17,8 @@
 /* ===== INDEX HEADER ===== */
 
 .blog-index__header {
+    /* The global `header` rule is sticky; without this the title pins over the list */
+    position: static;
     text-align: center;
     margin-bottom: 3rem;
 

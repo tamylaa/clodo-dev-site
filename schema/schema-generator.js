@@ -143,16 +143,6 @@ export function generateWebSiteSchema(locale = 'en') {
  */
 export function generateSoftwareApplicationSchema(locale = 'en') {
   const localeConfig = getLocaleConfig(locale);
-  const { blogData } = loadData();
-
-  // Build small review objects from blogData testimonials (if available)
-  const reviewsSource = blogData?.testimonials?.['cloudflare-workers'] || [];
-  const reviews = reviewsSource.slice(0, 5).map(t => ({
-    '@type': 'Review',
-    'author': { '@type': 'Person', 'name': t.author },
-    'reviewBody': t.quote,
-    ...(t.rating ? { 'reviewRating': { '@type': 'Rating', 'ratingValue': String(t.rating), 'bestRating': '5', 'worstRating': '1' } } : {})
-  }));
 
   // Use buildLocaleUrl for consistency
   const baseUrl = buildLocaleUrl('', locale);
@@ -167,15 +157,8 @@ export function generateSoftwareApplicationSchema(locale = 'en') {
     'applicationCategory': 'DeveloperApplication',
     'inLanguage': localeConfig.locale || 'en-US',
 
-    // 🆕 Critical: Star ratings for CTR improvement (20-30% increase)
-    'aggregateRating': {
-      '@type': 'AggregateRating',
-      'ratingValue': '4.8',
-      'ratingCount': '1974',
-      'reviewCount': '127',
-      'bestRating': '5',
-      'worstRating': '1'
-    },
+    // No aggregateRating or review here: nothing collects ratings for this
+    // project. Only add them with a real, checkable source.
 
     // 🆕 Pricing & availability info
     'offers': {
@@ -214,8 +197,6 @@ export function generateSoftwareApplicationSchema(locale = 'en') {
       }
     }
   };
-
-  if (reviews.length) schema.review = reviews;
 
   return schema;
 }
@@ -549,13 +530,7 @@ export function generateBlogPostSchemas(htmlFilename, config, locale = 'en') {
   // Organization + contextual schemas for blog post
   schemas.push(wrapSchemaTag(generateOrganizationSchema(locale)));
   schemas.push(wrapSchemaTag(generateWebSiteSchema(locale)));
-  // A post can leave out the sitewide ratings and reviews
-  const softwareSchema = generateSoftwareApplicationSchema(locale);
-  if (config.includeSoftwareRatings === false) {
-    delete softwareSchema.aggregateRating;
-    delete softwareSchema.review;
-  }
-  schemas.push(wrapSchemaTag(softwareSchema));
+  schemas.push(wrapSchemaTag(generateSoftwareApplicationSchema(locale)));
 
   // TechArticle schema from config + author data
   const author = blogData.authors?.[config.author];
