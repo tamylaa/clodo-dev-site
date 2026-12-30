@@ -30,7 +30,7 @@
     "fix-canonicals": "node build/fix-canonicals.js",
     "pretest": "npm run lint",
     "test": "cd tests && npm test",
-    "test:build": "node --test tests/build/seo.test.mjs",
+    "test:build": "node --test tests/build/seo.test.mjs tests/build/request-fix.test.mjs",
     "test:unit": "cd tests && npm run test:unit",
     "test:accessibility": "cd tests && npm run test:accessibility",
     "test:performance": "cd tests && npm run test:performance",

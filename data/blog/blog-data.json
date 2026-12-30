@@ -30,48 +30,7 @@
       "bio": "7+ years building production systems on Cloudflare Workers. Creator of Clodo Framework. Previously architected edge infrastructure at scale."
     }
   },
-  "testimonials": {
-    "cloudflare-workers": [
-      {
-        "id": "sarah-k",
-        "quote": "Migrated our auth service from Lambda in a weekend. Cold starts went from 800ms to literally zero. Our users in Australia finally stopped complaining.",
-        "author": "Sarah K.",
-        "role": "Senior Engineer",
-        "company": "Series B SaaS Startup",
-        "rating": 5,
-        "topic": "Cloudflare Workers"
-      },
-      {
-        "id": "marcus-t",
-        "quote": "The billing model alone saved us $4k/month. We were paying Lambda to wait on OpenAI API calls. Workers only charge for actual compute. Game changer.",
-        "author": "Marcus T.",
-        "role": "CTO",
-        "company": "AI-first Startup",
-        "rating": 5,
-        "topic": "Cloudflare Workers"
-      },
-      {
-        "id": "dev-r",
-        "quote": "Honestly skeptical at first—sounded too good. But after running both in parallel for 3 months, we're all-in on Workers. The DX with Clodo Framework sealed the deal.",
-        "author": "Dev R.",
-        "role": "Platform Lead",
-        "company": "E-commerce Platform",
-        "rating": 5,
-        "topic": "Cloudflare Workers"
-      }
-    ],
-    "developer-experience": [
-      {
-        "id": "alex-m",
-        "quote": "The instant 'Try Now' button changed everything. I evaluated 5 frameworks in an hour because Clodo let me start coding immediately.",
-        "author": "Alex M.",
-        "role": "Full Stack Developer",
-        "company": "Freelance",
-        "rating": 5,
-        "topic": "Developer Experience"
-      }
-    ]
-  },
+  "testimonials": {},
   "relatedArticles": {
     "cloudflare-workers": [
       {
@@ -109,14 +68,38 @@
     ]
   },
   "tags": {
-    "infrastructure": { "label": "Infrastructure", "color": "#4f46e5" },
-    "cloudflare-workers": { "label": "Cloudflare Workers", "color": "#f38020" },
-    "edge-computing": { "label": "Edge Computing", "color": "#10b981" },
-    "serverless": { "label": "Serverless", "color": "#8b5cf6" },
-    "developer-experience": { "label": "Developer Experience", "color": "#ec4899" },
-    "debugging": { "label": "Debugging", "color": "#ef4444" },
-    "community": { "label": "Community", "color": "#06b6d4" },
-    "technical": { "label": "Technical Deep-Dive", "color": "#6366f1" }
+    "infrastructure": {
+      "label": "Infrastructure",
+      "color": "#4f46e5"
+    },
+    "cloudflare-workers": {
+      "label": "Cloudflare Workers",
+      "color": "#f38020"
+    },
+    "edge-computing": {
+      "label": "Edge Computing",
+      "color": "#10b981"
+    },
+    "serverless": {
+      "label": "Serverless",
+      "color": "#8b5cf6"
+    },
+    "developer-experience": {
+      "label": "Developer Experience",
+      "color": "#ec4899"
+    },
+    "debugging": {
+      "label": "Debugging",
+      "color": "#ef4444"
+    },
+    "community": {
+      "label": "Community",
+      "color": "#06b6d4"
+    },
+    "technical": {
+      "label": "Technical Deep-Dive",
+      "color": "#6366f1"
+    }
   },
   "sources": {
     "shopify-cloudflare": {

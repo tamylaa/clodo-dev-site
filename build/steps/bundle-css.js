@@ -42,12 +42,6 @@ const pageBundles = {
         'css/pages/subscribe/testimonials.css',
     ],
     'case-studies': ['css/pages/case-studies.css'],
-    'cloudflare-top-10-saas-edge-computing-workers-case-study-docs': [
-        'css/components-hero-shared.css',
-        'css/components-animations-shared.css',
-        'css/components-shared-utilities.css',
-        'css/pages/cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css',
-    ],
 };
 
 

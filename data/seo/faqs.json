@@ -12,6 +12,12 @@
     { "q": "Can I move an Express app to Clodo?", "a": "Not without changes. Express is built on the Node.js HTTP server, so you rewrite the routes for a Worker router. The business logic in your handlers can often stay as it is." },
     { "q": "Is Clodo ready for production?", "a": "The fleet migration command is tested. The rest is still changing between releases, and there is no automatic rollback of a deployment, so pin the version you test with and start with a dry run." }
   ],
+  "fix-up": [
+    { "q": "Which websites can you work on?", "a": "Most of them: WordPress, Shopify, Webflow, static sites and custom code. We need an account that can edit the site, or a place to send the changes. If we cannot work on yours, we tell you before we start." },
+    { "q": "When do I pay?", "a": "After the work. You see the scores from before and after, and then we send an invoice for $149. If the scores did not improve, there is nothing to pay." },
+    { "q": "Will I rank higher on Google?", "a": "Nobody can promise that. We fix the technical problems that make a site harder to read for search engines, AI assistants and people. Rankings also depend on your content and your competitors." },
+    { "q": "What happens afterwards?", "a": "Nothing you did not ask for. If you want to keep an eye on the site, <a href=\"https://visibility.clodo.dev/pricing\">Clodo Visibility</a> watches your search data and tells you what to do next. It has a free plan." }
+  ],
   "workers": [
     { "q": "Is Cloudflare Workers free?", "a": "There is a free plan with 100,000 requests a day and 10 ms of CPU time per request. The paid plan starts at $5 a month and includes 10 million requests and 30 million CPU milliseconds." },
     { "q": "What languages can I use with Workers?", "a": "JavaScript and TypeScript are the usual choice. Rust and other languages work by compiling to WebAssembly, and Cloudflare also supports Python." },

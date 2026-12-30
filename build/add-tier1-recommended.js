@@ -16,7 +16,6 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const tier1 = [
   '/cloud-vs-edge',
   '/cloudflare-d1-errors',
-  '/cloudflare-top-10-saas-edge-computing-workers-case-study-docs',
   '/cloudflare-workers-auth',
   '/cloudflare-workers-cold-start-optimization',
   '/cloudflare-workers-development-guide',

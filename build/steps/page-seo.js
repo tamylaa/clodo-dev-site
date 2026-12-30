@@ -220,12 +220,26 @@ function visibleHowTo(html, existing) {
     return shown[0] && { ...shown[0], '@context': 'https://schema.org' };
 }
 
+/** Something the reader can buy, with its price. `service` in page-meta.json */
+function service(url, meta) {
+    return {
+        '@context': 'https://schema.org',
+        '@type': 'Service',
+        '@id': `${url}#service`,
+        name: meta.service.name,
+        description: meta.description,
+        provider: { '@id': `${SITE}/#organization` },
+        offers: { '@type': 'Offer', price: String(meta.service.price), priceCurrency: 'USD', url },
+    };
+}
+
 /** The full, de-duplicated list of blocks for a page */
 export function buildSchemas(path, meta, html, existing, data) {
     const url = pageUrl(path);
     /** @type {Record<string, any>[]} */
     const out = [organization(), website()];
     if (meta.software || meta.kind === 'home') out.push(softwareApplication(data.product));
+    if (meta.service) out.push(service(url, meta));
     if (path !== '/') out.push(breadcrumbList(trailFor(path, data.pages)));
     out.push(mainEntity(path, meta, existing, data));
 

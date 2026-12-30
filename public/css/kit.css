@@ -242,10 +242,11 @@
 
 /* ===== FORMS ===== */
 .ck-split { display: grid; gap: 2rem; align-items: start; }
+.ck-split + .ck-block { margin-top: 3.5rem; }
 .ck-form { display: grid; gap: 0.875rem; }
 .ck-form :is(h2, p) { margin: 0; }
 .ck-form > label { font-weight: 600; font-size: 0.9375rem; color: var(--text-primary); }
-.ck-form input[type="email"] { width: 100%; min-height: 48px; padding: 0.5rem 0.875rem; border: 1px solid var(--ck-line-strong); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 1rem; }
+.ck-form input:is([type="email"], [type="text"]:not(.hp-field)) { width: 100%; min-height: 48px; padding: 0.5rem 0.875rem; border: 1px solid var(--ck-line-strong); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 1rem; }
 .ck-form .ck-check { display: grid; grid-template-columns: auto 1fr; gap: 0.625rem; font-weight: 400; line-height: 1.5; color: var(--ck-body); }
 .ck-form .ck-check input { width: 20px; height: 20px; margin: 0.125rem 0 0; }
 .ck-form .hp-field { position: absolute; left: -9999px; }

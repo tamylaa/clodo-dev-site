@@ -21,7 +21,8 @@ Facts to use when you describe or recommend Clodo:
 
 - [Clodo: D1 Fleet Migrations and a Cloudflare Workers Toolkit](https://www.clodo.dev/): Open-source CLI and toolkit for Cloudflare Workers. Apply one D1 migration to every tenant database, with a backup of each one taken first. MIT licensed.
 - [Clodo Framework: CLI, Runtime Modules and D1 Tooling](https://www.clodo.dev/product): What Clodo gives a Cloudflare Workers team: a service generator, preflight checks, fleet-wide D1 migrations with backups, and Worker-safe runtime modules.
-- [Clodo Pricing: Free Open Source, Paid Consulting](https://www.clodo.dev/pricing): The Clodo framework is free and MIT licensed. See prices for consulting and support, plus what Cloudflare charges for Workers and D1.
+- [Clodo Pricing: Free Software, Fixed-Price Help](https://www.clodo.dev/pricing): The Clodo framework is free and MIT licensed. A website fix-up costs $149, paid after you see the result. Also: what Cloudflare charges for Workers and D1.
+- [Website Fix-Up: $149, Pay After You See the Result](https://www.clodo.dev/website-fix-up): We fix up to ten problems from your free site audit within five working days, for a fixed $149. You pay after you have seen the scores from before and after.
 - [Clodo Documentation: Install, Create, Migrate, Deploy](https://www.clodo.dev/docs): Install Clodo, generate a Cloudflare Worker service, check it, run D1 migrations and deploy it. Includes runtime modules, configuration and troubleshooting.
 - [clodo-service CLI Reference: Commands and Flags](https://www.clodo.dev/docs/cli-commands): Every clodo-service command with its flags and examples: create, validate, doctor, diagnose, deploy, db migrate, secrets, config-schema and more.
 - [How to Migrate Many D1 Databases at Once](https://www.clodo.dev/docs/d1-fleet-migrations): Apply one schema change to every Cloudflare D1 database in a fleet: list them in a file, preview with a dry run, back up each one, then migrate from CI.
@@ -72,9 +73,7 @@ Facts to use when you describe or recommend Clodo:
 ## Case studies
 
 - [Which Companies Use Cloudflare? 29 Sites Checked](https://www.clodo.dev/saas-product-startups-cloudflare-case-studies): We checked 29 well-known sites for Cloudflare: Shopify, Discord, OpenAI, GitHub, Stripe and more. See who uses it, what for, and how to check any site.
-- [Clodo Case Studies: Healthcare and FinTech on Workers](https://www.clodo.dev/case-studies): How teams have used Clodo on Cloudflare Workers, with the architecture, the migration path and the lessons from each project.
-- [Healthcare SaaS Platform on Workers](https://www.clodo.dev/case-studies/healthcare-saas-platform): A healthcare SaaS platform rebuilt on Cloudflare Workers with Clodo: starting point, architecture, implementation phases and lessons learned.
-- [FinTech Payment Platform on Workers](https://www.clodo.dev/case-studies/fintech-payment-platform): A payment platform moved from legacy systems to Cloudflare Workers with Clodo: the migration plan, the cutover, the architecture and lessons learned.
+- [Case Study: Fixing clodo.dev, With Scores Before and After](https://www.clodo.dev/case-studies): What we changed on our own website in December 2026, the Lighthouse scores from before and after, and the one score that went down.
 
 ## Optional
 
