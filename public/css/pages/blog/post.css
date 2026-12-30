@@ -19,6 +19,8 @@
 /* ===== POST HEADER ===== */
 
 .blog-post__header {
+    /* The global `header` rule is sticky; without this the title pins over the text */
+    position: static;
     max-width: 800px;
 
     /* Optimal reading width: 45-75ch */

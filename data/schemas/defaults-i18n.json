@@ -201,12 +201,7 @@
       "downloads": 1974,
       "versions": 79,
       "testCoverage": "98.9%",
-      "testsPassing": 463,
-      "rating": {
-        "value": 4.8,
-        "count": 1974,
-        "reviews": 127
-      }
+      "testsPassing": 463
     }
   }
 }

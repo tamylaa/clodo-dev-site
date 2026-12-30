@@ -1,0 +1,498 @@
+<!doctype html>
+<html ⚡ lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>D1 Fleet Migrations: One Schema Change, Every Tenant Database | Clodo Framework Blog</title>
+  <link rel="canonical" href="https://www.clodo.dev/blog/d1-fleet-migrations">
+  <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1">
+  <meta name="description" content="Cloudflare D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. wrangler d1 migrations apply takes one database name. Here are the three ways to fan that out, and the six things that go wrong.">
+  <style amp-boilerplate>body{-webkit-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-moz-animation:-amp-start 8s steps(1,end) 0s 1 normal both;-ms-animation:-amp-start 8s steps(1,end) 0s 1 normal both;animation:-amp-start 8s steps(1,end) 0s 1 normal both}@-webkit-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-moz-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-ms-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@-o-keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}@keyframes -amp-start{from{visibility:hidden}to{visibility:visible}}</style><noscript><style amp-boilerplate>body{-webkit-animation:none;-moz-animation:none;-ms-animation:none;animation:none}</style></noscript>
+  <script async src="https://cdn.ampproject.org/v0.js"></script>
+  <script async custom-element="amp-social-share" src="https://cdn.ampproject.org/v0/amp-social-share-0.1.js"></script>
+  <script async custom-element="amp-accordion" src="https://cdn.ampproject.org/v0/amp-accordion-0.1.js"></script>
+  <script async custom-element="amp-analytics" src="https://cdn.ampproject.org/v0/amp-analytics-0.1.js"></script>
+  <style amp-custom>
+    
+    /* Essential blog content styles */
+    body {
+      font-family: var(--font-family-base, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+      line-height: var(--line-height-base, 1.6);
+      color: var(--text-color, #333);
+      background: var(--bg-color, #fff);
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+      color: var(--heading-color, #1a1a1a);
+      font-weight: var(--font-weight-bold, 600);
+      line-height: var(--heading-line-height, 1.2);
+      margin-top: var(--spacing-xl, 2rem);
+      margin-bottom: var(--spacing-md, 1rem);
+    }
+
+    p {
+      margin-bottom: var(--spacing-md, 1rem);
+      color: var(--text-color, #333);
+    }
+
+    a {
+      color: var(--link-color, #0066cc);
+      text-decoration: var(--link-decoration, none);
+    }
+
+    a:hover {
+      color: var(--link-hover-color, #004499);
+    }
+
+    code {
+      font-family: var(--font-family-mono, 'SF Mono', Monaco, 'Cascadia Code', monospace);
+      background: var(--code-bg, #f5f5f5);
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-size: 0.9em;
+    }
+
+    pre {
+      background: var(--code-bg, #f5f5f5);
+      padding: var(--spacing-md, 1rem);
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: var(--font-family-mono, 'SF Mono', Monaco, 'Cascadia Code', monospace);
+    }
+
+    blockquote {
+      border-left: 4px solid var(--primary-color, #0066cc);
+      padding-left: var(--spacing-md, 1rem);
+      margin: var(--spacing-lg, 1.5rem) 0;
+      font-style: italic;
+      color: var(--text-muted, #666);
+    }
+
+    /* AMP-specific overrides */
+    .touch-target { min-height: 44px; min-width: 44px; }
+    .amp-social-share { margin: 10px; }
+
+    /* Mobile-first responsive adjustments */
+    @media (max-width: 768px) {
+      body { padding: 15px; }
+      h1 { font-size: 1.8em; }
+      h2 { font-size: 1.5em; }
+      h3 { font-size: 1.3em; }
+    }
+  
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="/">Clodo</a></h1>
+    <nav>
+      <a href="/blog" class="touch-target">Blog</a>
+      <a href="/docs" class="touch-target">Docs</a>
+      <a href="/community" class="touch-target">Community</a>
+    </nav>
+  </header>
+
+  <main>
+    
+        <article class="container" itemscope="" itemtype="https://schema.org/Article">
+            <!-- Breadcrumb Navigation -->
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+                <ol itemscope="" itemtype="https://schema.org/BreadcrumbList">
+                    <li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem">
+                        <a href="/" itemprop="item"><span itemprop="name">Home</span></a>
+                        <meta itemprop="position" content="1">
+                    </li>
+                    <li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem">
+                        <a href="/blog" itemprop="item"><span itemprop="name">Blog</span></a>
+                        <meta itemprop="position" content="2">
+                    </li>
+                    <li itemprop="itemListElement" itemscope="" itemtype="https://schema.org/ListItem">
+                        <span itemprop="name">D1 Fleet Migrations</span>
+                        <meta itemprop="position" content="3">
+                    </li>
+                </ol>
+            </nav>
+
+            <header class="blog-post__header blog-post__header--compact">
+                <div class="blog-post__meta">
+                    <time datetime="2026-12-30" itemprop="datePublished">December 30, 2026</time>
+                    <span class="blog-post__reading-time">12 min read</span>
+                    <span class="blog-post__category">Technical Deep-Dive</span>
+                    <span class="blog-post__byline">By <a href="#author-bio">Tamyla</a></span>
+                </div>
+                <h1 itemprop="headline">D1 Fleet Migrations: One Schema Change, Every Tenant Database</h1>
+                <p class="blog-post__subtitle" itemprop="description">wrangler migrates one database at a time. Here is what it takes to migrate two hundred of them safely.</p>
+            </header>
+
+            <!-- Table of Contents -->
+            <nav class="table-of-contents" aria-label="Table of Contents">
+                <h2>Quick Navigation</h2>
+                <ol>
+                    <li><a href="#why-many-databases">Why you end up with a database per tenant</a></li>
+                    <li><a href="#what-wrangler-gives-you">What wrangler actually gives you</a></li>
+                    <li><a href="#three-approaches">Three ways to fan a migration out</a></li>
+                    <li><a href="#six-failure-modes">Six things that go wrong</a></li>
+                    <li><a href="#backup-first">Why backup-before-migrate is the whole argument</a></li>
+                    <li><a href="#which-tool">Which tool do you actually need?</a></li>
+                    <li><a href="#checklist">A pre-flight checklist</a></li>
+                    <li><a href="#faq">Frequently asked questions</a></li>
+                </ol>
+            </nav>
+
+            <section class="blog-post__content" itemprop="articleBody">
+
+                <div class="opinion-callout opinion-callout--strong">
+                    <p><strong>Hot take:</strong> a fleet migration tool that does not back up before it
+                    migrates is a tool for destroying every tenant at once instead of one at a time.
+                    Fan-out is the easy half. The hard half is what happens on database 94 of 200.</p>
+                </div>
+
+                <h2 id="why-many-databases">Why you end up with a database per tenant</h2>
+
+                <p>Most multi-tenant services start with one database and a <code>tenant_id</code> column.
+                That is the right default and it survives a long time. What ends it is usually not
+                architecture taste, it is a hard number.</p>
+
+                <p>Cloudflare D1 caps a single database at <strong>10&nbsp;GB on the Workers Paid plan,
+                and that limit cannot be raised</strong>. The free plan stops at 500&nbsp;MB. Those are
+                not soft quotas you can email someone about; they are documented maximums. Meanwhile an
+                account may hold up to <strong>1,000,000 databases</strong>, with the first 100,000
+                included on a paid plan, against a 1&nbsp;TB total storage allowance.</p>
+
+                <p>Read those two numbers together and D1 is telling you something fairly plainly: the
+                documented route past 10&nbsp;GB is <em>more databases</em>, not a bigger one. If your
+                shared database is heading for the cap, a database per tenant is not an exotic choice.
+                It is the supported one.</p>
+
+                <p>It also buys things that are awkward in a shared schema. Per-tenant export and delete
+                become a single operation rather than a careful <code>DELETE</code> with a
+                <code>WHERE</code> clause you have to get right. A runaway tenant cannot exhaust another
+                tenant's storage. Point-in-time restore, which D1 calls Time Travel and retains for 30 days on the paid plan and 7 on the free plan, applies to one tenant rather than all of them at once.</p>
+
+                <p>The bill for all of that arrives the first time you need to change the schema.</p>
+
+                <h2 id="what-wrangler-gives-you">What wrangler actually gives you</h2>
+
+                <p>wrangler has a real migration system and it works well. You create a migration, it
+                lands in a directory, and you apply it:</p>
+
+                <pre><code>wrangler d1 migrations create my-db add_billing_column
+wrangler d1 migrations apply my-db --remote</code></pre>
+
+                <p>wrangler tracks what it has applied in a <code>d1_migrations</code> table inside the
+                database itself, so re-running is safe and partially-migrated databases catch up. For one
+                database this is genuinely all you need.</p>
+
+                <p>Two properties matter once there is more than one database.</p>
+
+                <p><strong>First, <code>apply</code> takes exactly one database.</strong> A name or a
+                binding, singular. There is no <code>--all</code>, no fleet concept, and nothing that
+                reports which databases succeeded and which did not. Fanning out is left to you.</p>
+
+                <p><strong>Second, and more subtly, wrangler records an applied migration by
+                filename.</strong> Not by content hash. If you edit a migration after it has run
+                somewhere — to fix a typo, to add a column you forgot — wrangler will not
+                notice. Databases migrated before the edit and databases migrated after it now have
+                different schemas, both report themselves fully migrated, and nothing anywhere flags a
+                problem. On one database you will probably get away with this. Across two hundred, with
+                an edit somewhere in the middle of a rollout, you have a silent schema fork.</p>
+
+                <p>If that second property is your main worry, there is a tool that addresses it
+                directly, and it is not ours. More on that <a href="#which-tool">below</a>.</p>
+
+                <h2 id="three-approaches">Three ways to fan a migration out</h2>
+
+                <h3>1. The shell loop</h3>
+
+                <p>Everybody writes this one first, and for a fleet of five it is the correct answer:</p>
+
+                <pre><code>for db in $(cat databases.txt); do
+  wrangler d1 migrations apply "$db" --remote
+done</code></pre>
+
+                <p>It is honest, obvious, and reviewable. It also stops being adequate at a predictable
+                point: the first time one database in the middle fails. The loop keeps going or stops
+                dead depending on your shell flags, you get no summary of which tenants are now on which
+                schema, and you have no backup to fall back to. Re-running is safe thanks to the
+                <code>d1_migrations</code> table, which is what saves most people most of the time.</p>
+
+                <h3>2. Migrate lazily, from inside the Worker</h3>
+
+                <p>If tenants are created continuously — a signup provisions a database —
+                there is no moment at which "the fleet" is a fixed list. A database that did not exist
+                when your pipeline ran still needs the schema before its first request.</p>
+
+                <p>The answer there is to migrate on demand, inside the Worker, at the point a tenant's
+                database is first touched. This is a genuinely different shape of solution: it needs the
+                migration files available at runtime, it needs to be cheap enough to check on a hot path,
+                and it must be safe under concurrency when two requests for a new tenant arrive at once.</p>
+
+                <h3>3. A deliberate, backed-up fleet run</h3>
+
+                <p>The third shape assumes the opposite: you know the fleet, the change is significant,
+                and you want it to happen at a time you choose, with a way back. That means a plan you can
+                read before anything executes, a backup of each database taken before it is touched, and a
+                report at the end saying exactly which databases succeeded, which failed and which were
+                skipped.</p>
+
+                <p>This is the shape we built, and the rest of this article is mostly about the ways we
+                got it wrong, because those generalise better than the ways we got it right.</p>
+
+                <h2 id="six-failure-modes">Six things that go wrong</h2>
+
+                <p>Every one of these was a real defect in our own fleet migrator, found by running it
+                rather than by reading it. If you
+                build this yourself, these are the six to check first.</p>
+
+                <h3>1. The API token ends up in the command string — and in your logs</h3>
+
+                <p>The natural way to pass credentials to a child process is to prefix the command:</p>
+
+                <pre><code>// Don't do this
+command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name}`;</code></pre>
+
+                <p>Ours did exactly that, and separately logged the command it was about to run. The net
+                effect was that every migration printed the account's D1 API token to stdout, once per
+                database, into whatever collects CI logs. The same line is also POSIX-only, so it never
+                worked on Windows.</p>
+
+                <p>Pass credentials in the child process environment instead, and never interpolate a
+                secret into a string that anything might log.</p>
+
+                <h3>2. Database names are interpolated into a shell command unchecked</h3>
+
+                <p>Parameter binding protects values in SQL. It does nothing for a database name being
+                pasted into a command line. Ours took names straight from a config file into three
+                separate command builders with no validation at all.</p>
+
+                <p>The fix is small: allowlist a strict name pattern and reject anything else before the name reaches a command or an API call. Which leads to the
+                sharper version of this bug — we <em>added</em> validation, shipped it, and found
+                the check ran <em>after</em> the Cloudflare API lookup, so an invalid name still caused a
+                network call first. On a dry run the names were never checked at all.</p>
+
+                <h3>3. <code>continueOnError</code> that never reaches the loop</h3>
+
+                <p>The flag existed, it was documented, it was passed by the caller, and it did nothing.
+                The caller passed three arguments; the function signature declared two. The options object
+                landed in no parameter at all, and the per-database <code>catch</code> rethrew
+                unconditionally. One failing tenant aborted the run for every tenant after it.</p>
+
+                <p>This is worth a test rather than a read-through, because the code looks correct in
+                both places. Only the arity mismatch between them is wrong.</p>
+
+                <h3>4. The dry run is not dry</h3>
+
+                <p>A <code>--dry-run</code> that writes to disk is not a dry run. Ours created
+                <code>backups/</code>, <code>migrations/</code> and <code>logs/</code>, and appended to an audit log.</p>
+
+                <p>We fixed it, shipped, and it was still wrong — because the directories were
+                created in the <em>constructor</em>, which the dry-run guard in the migration method never
+                reached. Verify this one the only way that actually works: run the dry run in an empty
+                directory and list the directory afterwards.</p>
+
+                <h3>5. The backup that backed nothing up, and said it succeeded</h3>
+
+                <p>This is the expensive one. Our production path required a backup before migrating, and
+                the backup routine looped over the fleet looking for <code>dbConfig.id</code>. The
+                documented fleet config format does not produce an <code>id</code>; it produces a
+                <code>name</code>. So the loop matched nothing, backed up zero databases, and printed a
+                tick and <em>"Environment backup completed"</em>.</p>
+
+                <p>The migration then proceeded, gated on a backup that did not exist. Nothing failed.
+                Nothing warned. The only way to catch this class of bug is to assert on the artifact
+                — that a file exists and has a plausible size — rather than on the absence of
+                a thrown error.</p>
+
+                <h3>6. Permanent failures retried three times</h3>
+
+                <p>A retry loop that does not classify errors will cheerfully retry a malformed SQL
+                statement or an authentication failure, three times, with backoff between each. It turns a
+                fast clear failure into a slow confusing one. Ours had a perfectly good retry policy
+                module whose own documentation claimed it had replaced the ad-hoc loops; it had not been
+                wired into this one.</p>
+
+                <h3>The pattern underneath all six</h3>
+
+                <p>The worst of these did not look like failures. The token leak, the writing dry run and the empty backup all sat behind output that looked normal. That is why the useful check is often not "does it throw" but "what artifact did it
+                leave behind".</p>
+
+                <p>Our test suite was no help, and the reason is worth repeating. The test named
+                <em>"writes nothing in dry-run mode"</em> passed while the published package wrote six
+                paths, because the test stubbed <code>fs/promises</code> and then asserted that
+                <code>writeFile</code> had not been called — on the module object it had replaced
+                itself. It was testing the stub. The test that caught the real bug installs the package
+                into an empty directory, runs it, and lists the directory.</p>
+
+                <h2 id="backup-first">Why backup-before-migrate is the whole argument</h2>
+
+                <p>wrangler is not careless here. Cloudflare documents that <code>migrations apply</code> captures a backup <em>after</em> applying, and that a migration which errors is rolled back while earlier ones stay applied. What that does not cover is a migration that succeeds and turns out to be wrong.</p>
+
+                <p>For that there is D1 Time Travel: point-in-time restore per database, for 30 days on the paid plan and 7 on the free plan. It is excellent. It is also the thing you reach for <em>after</em> you know something went
+                wrong, one database at a time, which is an awkward position to be in at scale.</p>
+
+                <p>An explicit export before the migration gives you something different: a file, on
+                disk, in a known place, taken at a known moment, for every database in the run. You can
+                diff it. You can restore it somewhere else and test against it. You can hand it to
+                somebody. And crucially you can <em>check it exists</em> before you let the migration
+                proceed — which, as failure mode 5 above shows, is a check worth actually making
+                rather than assuming.</p>
+
+                <pre><code>wrangler d1 export my-db --remote --output ./backups/my-db-20261230.sql</code></pre>
+
+                <p>The cost is honest: this is sequential, it takes real time across a large fleet, and
+                for very large databases the export itself is slow. That is the trade. If your change is
+                additive and reversible, skipping it is reasonable. If your change drops or rewrites a
+                column, the export is the difference between an incident and an inconvenience.</p>
+
+                <h2 id="which-tool">Which tool do you actually need?</h2>
+
+                <p>There is more than one tool for this now, and they are not substitutes. The honest
+                comparison matters more than the pitch:</p>
+
+                <table class="cmp-table">
+                    <caption>Verified against each project's published documentation, December 2026.</caption>
+                    <thead>
+                        <tr>
+                            <th>If you need…</th>
+                            <th>Use</th>
+                            <th>Why</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>To migrate a handful of databases, occasionally</td>
+                            <td>A shell loop over <code>wrangler</code></td>
+                            <td>Obvious, reviewable, no dependency. Re-running is safe.</td>
+                        </tr>
+                        <tr>
+                            <td>Tenants created continuously, each migrated before first use</td>
+                            <td><a href="https://www.npmjs.com/package/@rivi-software/d1-migrations" rel="noopener">@rivi-software/d1-migrations</a></td>
+                            <td>Runs inside the Worker, against databases the app creates at runtime. A scheduled pipeline cannot migrate a database that did not exist when it ran.</td>
+                        </tr>
+                        <tr>
+                            <td>To be sure no migration was edited after it ran</td>
+                            <td><a href="https://www.npmjs.com/package/@rivi-software/d1-migrations" rel="noopener">@rivi-software/d1-migrations</a></td>
+                            <td>Keeps a SHA-256 per migration and fails CI when a recorded migration changes. This closes the filename-only gap described above, and it is the cleanest answer to it.</td>
+                        </tr>
+                        <tr>
+                            <td>A known fleet, migrated deliberately, with a backup of each database first</td>
+                            <td><a href="https://www.npmjs.com/package/@tamyla/clodo-framework" rel="noopener">@tamyla/clodo-framework</a></td>
+                            <td>For production, exports the databases before migrating by default (<code>--skip-backup</code> turns that off), reports per-database success, failure and skip, and has a dry run that genuinely writes nothing.</td>
+                        </tr>
+                        <tr>
+                            <td>Point-in-time recovery for one database after the fact</td>
+                            <td>D1 Time Travel</td>
+                            <td>Built in, 30 days on the paid plan (7 on free), no tooling required. Reach for this when you already know what broke.</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p>If you are choosing between the two packages: <strong>rivi is the better default for
+                the continuous case</strong>, and if your tenants arrive by the hour you should probably
+                stop reading here and use it. Ours is for the case where the fleet is known, the change is
+                significant, and you want a backup and a report more than you want immediacy. They can
+                reasonably coexist — lazy migration for new tenants, a deliberate backed-up run for
+                breaking changes.</p>
+
+                <p>For completeness, the command in our case looks like this:</p>
+
+                <pre><code>npx -p @tamyla/clodo-framework clodo-service db migrate --config fleet.json --env production --dry-run</code></pre>
+
+                <p>It shells out to <code>npx wrangler</code>, so it runs in CI or on a laptop, and
+                deliberately not inside a Worker.</p>
+
+                <h2 id="checklist">A pre-flight checklist</h2>
+
+                <p>Whatever you use, including something you wrote yourself:</p>
+
+                <ol>
+                    <li><strong>Run the dry run in an empty directory and then list that directory.</strong>
+                    Not "does it print the right thing" — what did it write?</li>
+                    <li><strong>Grep your own logs for the token.</strong> Run a migration, capture stdout,
+                    search it for the credential. Do this before you trust any tool, including this one.</li>
+                    <li><strong>Feed it a deliberately invalid database name</strong> and confirm it is
+                    rejected <em>before</em> any network call, and on dry runs too.</li>
+                    <li><strong>Make one database fail on purpose</strong> — point an entry at a
+                    database that does not exist — and check both that the run continues when you
+                    asked it to and that the summary counts it as failed.</li>
+                    <li><strong>Assert the backups exist.</strong> Count the files and check the sizes. Do
+                    not accept a success message as evidence that a backup happened.</li>
+                    <li><strong>Check the exit code.</strong> A fleet run that fails on 3 of 200 databases
+                    must not exit 0, or CI will tell you it worked.</li>
+                    <li><strong>Hash your migration files in CI</strong> and fail the build when a recorded
+                    migration changes, since wrangler will not do this for you.</li>
+                </ol>
+
+                <p>None of these needs a cloud account to rehearse. All of them need you to look at an
+                artifact rather than a message.</p>
+
+                <h2 id="faq">Frequently asked questions</h2>
+
+                <h3>Can a single Cloudflare D1 database be larger than 10 GB?</h3>
+                <p>No. On the Workers Paid plan the maximum database size is 10&nbsp;GB and it cannot be
+                raised; the free plan caps at 500&nbsp;MB. An account can hold up to 1,000,000 databases,
+                so the documented path past 10&nbsp;GB is more databases, not a bigger one.</p>
+
+                <h3>Does <code>wrangler d1 migrations apply</code> accept more than one database?</h3>
+                <p>No. It takes a single database name or binding, so migrating a fleet means invoking it
+                once per database and handling partial failure yourself. Nothing in wrangler coordinates a
+                run across several databases or reports which ones succeeded.</p>
+
+                <h3>Will wrangler notice if I edit a migration after it has been applied?</h3>
+                <p>No. wrangler records an applied migration by filename in the <code>d1_migrations</code>
+                table, not by content hash. If you edit a migration after it has run somewhere, databases
+                migrated either side of that edit end up with different schemas and nothing reports a
+                problem.</p>
+
+                <h3>Should I migrate tenant databases from inside a Worker or from CI?</h3>
+                <p>From inside a Worker when tenants arrive continuously and each database must be current
+                before its first request. From CI on a deliberate schedule when you have a known fleet and
+                want a backup, a reviewable plan and a per-database report before anything is written.</p>
+
+                <h2>Further reading</h2>
+                <ul>
+                    <li><a href="https://developers.cloudflare.com/d1/platform/limits/" rel="noopener">Cloudflare D1 — Platform limits</a>, the source for every number quoted above.</li>
+                    <li><a href="https://developers.cloudflare.com/d1/reference/migrations/" rel="noopener">Cloudflare D1 — Migrations</a>, including the <code>d1_migrations</code> table.</li>
+                    <li><a href="https://developers.cloudflare.com/d1/reference/time-travel/" rel="noopener">Cloudflare D1 — Time Travel</a>.</li>
+                </ul>
+
+            </section>
+
+            <aside class="author-bio-box" id="author-bio" itemprop="author" itemscope="" itemtype="https://schema.org/Person">
+                <h2>About the author</h2>
+                <p><strong itemprop="name">Tamyla</strong> — <span itemprop="description">builds
+                Cloudflare Workers and D1 tooling, and writes up what breaks. The nine defects behind this
+                article are documented with file and line in the
+                <a href="https://github.com/tamylaa/clodo-framework" rel="noopener" itemprop="url">clodo-framework</a>
+                repository.</span></p>
+            </aside>
+
+        </article>
+    
+  </main>
+
+  <footer>
+    <amp-social-share type="twitter" width="60" height="44" data-param-text="D1 Fleet Migrations: One Schema Change, Every Tenant Database | Clodo Framework Blog" data-param-url="https://www.clodo.dev/blog/d1-fleet-migrations"></amp-social-share>
+    <amp-social-share type="linkedin" width="60" height="44" data-param-url="https://www.clodo.dev/blog/d1-fleet-migrations"></amp-social-share>
+    <amp-social-share type="facebook" width="60" height="44" data-param-url="https://www.clodo.dev/blog/d1-fleet-migrations"></amp-social-share>
+    <p>&copy; 2025 Clodo. All rights reserved.</p>
+  </footer>
+
+  <amp-analytics type="googleanalytics">
+    <script type="application/json">
+    {
+      "vars": {
+        "account": "UA-XXXXX-Y"
+      },
+      "triggers": {
+        "trackPageview": {
+          "on": "visible",
+          "request": "pageview"
+        }
+      }
+    }
+    </script>
+  </amp-analytics>
+</body>
+</html>

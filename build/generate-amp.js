@@ -184,7 +184,6 @@ function convertToAMP(canonicalPath, ampPath, locale = 'en') {
     canonicalUrl = canonicalUrl.replace('https://clodo.dev', 'https://www.clodo.dev');
   }
   
-  const ampUrl = ampPath.replace(/\\/g, '/').replace('public/', '/');
 
   // Extract main content (assuming it's in <main> or <article>)
   const mainContent = document.querySelector('main') || document.querySelector('article') || document.body;
@@ -247,9 +246,9 @@ function convertToAMP(canonicalPath, ampPath, locale = 'en') {
   </main>
 
   <footer>
-    <amp-social-share type="twitter" width="60" height="44" data-param-text="${title}" data-param-url="${ampUrl}"></amp-social-share>
-    <amp-social-share type="linkedin" width="60" height="44" data-param-url="${ampUrl}"></amp-social-share>
-    <amp-social-share type="facebook" width="60" height="44" data-param-url="${ampUrl}"></amp-social-share>
+    <amp-social-share type="twitter" width="60" height="44" data-param-text="${title}" data-param-url="${canonicalUrl}"></amp-social-share>
+    <amp-social-share type="linkedin" width="60" height="44" data-param-url="${canonicalUrl}"></amp-social-share>
+    <amp-social-share type="facebook" width="60" height="44" data-param-url="${canonicalUrl}"></amp-social-share>
     <p>&copy; 2025 Clodo. All rights reserved.</p>
   </footer>
 
