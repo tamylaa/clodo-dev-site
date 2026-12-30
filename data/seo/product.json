@@ -1,0 +1,15 @@
+{
+  "$comment": "Facts about the published package. Run `npm run seo:product` to refresh the version from the npm registry.",
+  "package": "@tamyla/clodo-framework",
+  "version": "4.8.5",
+  "requirements": "Node.js 22.19 or later",
+  "description": "Open-source CLI and toolkit for Cloudflare Workers and D1. Applies one D1 migration to many databases with a backup of each, generates Worker services, and runs preflight checks before a deploy.",
+  "features": [
+    "Apply D1 migrations to every database listed in a fleet file",
+    "Export a backup of each database before migrating it",
+    "Generate Cloudflare Worker services from templates",
+    "Preflight checks before deployment",
+    "Secret scanning",
+    "Worker-safe helpers for KV, R2, Queues, D1 and Workers AI"
+  ]
+}

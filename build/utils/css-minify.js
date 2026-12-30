@@ -17,7 +17,9 @@ export function minifyCssContent(css) {
         // Minify spacing while preserving important syntax
         .replace(/\s*{\s*/g, '{')
         .replace(/\s*}\s*/g, '}')
-        .replace(/\s*:\s*/g, ':')
+        // Only after a colon: in ".footer :is(h2, h3)" the space before it is the
+        // descendant combinator, and removing it changes what the rule matches
+        .replace(/:\s+/g, ':')
         .replace(/\s*;\s*/g, ';')
         .replace(/\s*,\s*/g, ',')
         .replace(/;\s*}/g, '}')

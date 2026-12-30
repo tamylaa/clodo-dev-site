@@ -21,6 +21,8 @@ const BASE_URL = process.argv[2] || 'https://www.clodo.dev';
 
 // Determine if we're in development mode
 const IS_DEVELOPMENT = BASE_URL.includes('localhost') || BASE_URL.includes('127.0.0.1');
+/** Pages to load at the same time */
+const CONCURRENCY = 6;
 const PRODUCTION_DOMAIN = 'https://www.clodo.dev';
 
 const results = {
@@ -80,7 +82,6 @@ async function checkPage(browser, url, filePath) {
         // Check status
         if (status !== 200) {
             results.failed.push({ url, file: filePath, reason: `HTTP ${status}`, finalUrl });
-            await context.close();
             return;
         }
 
@@ -88,12 +89,12 @@ async function checkPage(browser, url, filePath) {
         const bodyText = await page.locator('body').textContent();
         if (!bodyText || bodyText.trim().length === 0) {
             results.failed.push({ url, file: filePath, reason: 'Empty or no content', finalUrl });
-            await context.close();
             return;
         }
 
         // Check canonical
-        const canonical = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+        // Not a locator: that waits 30 seconds for a tag that a page may simply not have
+        const canonical = await page.evaluate(() => document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null);
         if (canonical) {
             let expectedCanonical;
             if (IS_DEVELOPMENT) {
@@ -119,7 +120,6 @@ async function checkPage(browser, url, filePath) {
         if (sheetCount === 0 && !hasStylesheetLink && preloadStyles.length > 0) {
             // likely CSS was not applied because preload pattern depends on inline onload which may be blocked by CSP
             results.failed.push({ url: finalUrl, file: filePath, reason: 'No stylesheet applied (preload present but no stylesheet)', details: { preloadStyles } });
-            await context.close();
             return;
         }
 
@@ -141,6 +141,7 @@ async function checkPage(browser, url, filePath) {
         } else {
             results.failed.push({ url, file: filePath, reason: errMsg });
         }
+    } finally {
         await context.close();
     }
 }
@@ -154,12 +155,16 @@ async function main() {
 
     const browser = await chromium.launch();
 
-    for (const file of htmlFiles) {
-        const url = getUrlForFile(file);
-        console.log(`Checking: ${url} (${file})`);
-        await checkPage(browser, url, file);
-        results.total++;
-    }
+    // Each page gets its own tab, so several can load at once
+    const queue = [...htmlFiles];
+    await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
+        for (let file = queue.shift(); file; file = queue.shift()) {
+            const url = getUrlForFile(file);
+            console.log(`Checking: ${url} (${file})`);
+            await checkPage(browser, url, file);
+            results.total++;
+        }
+    }));
 
     await browser.close();
 
@@ -198,4 +203,7 @@ async function main() {
     }
 }
 
-main().catch(console.error);
+main().catch(error => {
+    console.error(error);
+    process.exit(1);
+});

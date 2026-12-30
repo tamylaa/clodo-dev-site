@@ -1,0 +1,75 @@
+{
+  "$comment": "Answers may contain inline HTML. The build shows these on the page and puts the same text in FAQPage schema, so the two cannot disagree.",
+  "workers": [
+    { "q": "Is Cloudflare Workers free?", "a": "There is a free plan with 100,000 requests a day and 10 ms of CPU time per request. The paid plan starts at $5 a month and includes 10 million requests and 30 million CPU milliseconds." },
+    { "q": "What languages can I use with Workers?", "a": "JavaScript and TypeScript are the usual choice. Rust and other languages work by compiling to WebAssembly, and Cloudflare also supports Python." },
+    { "q": "How long can a Worker run?", "a": "The limit is on CPU time, not on waiting. A request on the paid plan gets 30 seconds of CPU by default and can be raised to 5 minutes. Time spent waiting for a fetch or a database does not count." },
+    { "q": "Do Workers run Node.js?", "a": "No. They run on V8 with web-standard APIs. The <code>nodejs_compat</code> flag adds many Node.js APIs, but packages that need child processes or native addons will not work." }
+  ],
+  "workers-build": [
+    { "q": "How much memory does a Worker have?", "a": "128 MB per isolate. One isolate can serve many requests at once, so stream large bodies instead of reading them into memory." },
+    { "q": "Which storage product should I use with Workers?", "a": "Use D1 for relational data, KV for values you read often and change rarely, R2 for files, and Durable Objects when requests must agree on one current value." },
+    { "q": "Can I use Express with Workers?", "a": "Express is built on the Node.js HTTP server, so a router made for Workers is a better fit. Hono, itty-router and Clodo's EnhancedRouter all work directly with the fetch handler." },
+    { "q": "How do I run a Worker locally?", "a": "Run <code>npx wrangler dev</code>. It starts your Worker on your machine with local versions of KV, D1 and R2, so you do not touch production data." }
+  ],
+  "workers-dev": [
+    { "q": "Does wrangler dev use my production database?", "a": "No. It uses a local copy by default. D1 commands also act locally unless you add <code>--remote</code>." },
+    { "q": "How do I keep staging and production apart?", "a": "Define an environment for each in your Wrangler config, give each its own bindings, and deploy with <code>npx wrangler deploy --env staging</code> or <code>--env production</code>." },
+    { "q": "Where do I put API keys?", "a": "Use <code>npx wrangler secret put NAME</code> for deployed Workers and a <code>.dev.vars</code> file for local work. Keep <code>.dev.vars</code> out of git." },
+    { "q": "How do I see logs from a live Worker?", "a": "Run <code>npx wrangler tail</code> to stream them to your terminal, or turn on Workers Logs in the Cloudflare dashboard to keep and search them." }
+  ],
+  "deploy": [
+    { "q": "Should migrations run before or after the deploy?", "a": "Run additive changes, such as a new nullable column, before the deploy so old and new code both work. Remove columns in a later release, once no running code reads them." },
+    { "q": "How do I roll back a Worker?", "a": "Run <code>npx wrangler rollback</code> to return to an earlier version of the code. It does not undo database changes, so plan those separately." },
+    { "q": "How do I restore a D1 database?", "a": "D1 Time Travel can restore a database to any minute in the last 30 days on the paid plan, or 7 days on the free plan. An exported SQL file is useful when you need a copy you hold yourself." }
+  ],
+  "edge": [
+    { "q": "Is edge computing the same as a CDN?", "a": "No. A CDN keeps copies of files near users. Edge computing runs your code there, so it can make decisions, change responses and call other services." },
+    { "q": "Is the edge always faster?", "a": "No. If each request makes several round trips to a database in one distant region, running the code near the user can make it slower. Keep the data close too, or run the Worker near the database with Smart Placement." },
+    { "q": "What should not run at the edge?", "a": "Long CPU-heavy jobs, work that needs more than 128 MB of memory, and code that depends on native binaries or a full operating system." }
+  ],
+  "auth": [
+    { "q": "Can I use bcrypt on Cloudflare Workers?", "a": "The native bcrypt package will not run, and pure JavaScript versions use a lot of CPU time. Web Crypto includes PBKDF2, which works on Workers without a dependency." },
+    { "q": "Should I store sessions in KV or D1?", "a": "KV is fast to read, but a deleted session can keep working for up to a minute or so in some places. Use D1 or a Durable Object if logging out must take effect at once." },
+    { "q": "JWT or server-side sessions?", "a": "A JWT can be checked without a database read, but it is hard to revoke before it expires. Sessions need a read on each request and can be ended at any time. Many apps use short-lived JWTs with a refresh token kept on the server." },
+    { "q": "Does Clodo include authentication?", "a": "It includes middleware for bearer tokens and API keys, <code>createBearerAuth</code> and <code>createApiKeyAuth</code>. It is not a user directory or an OAuth provider." }
+  ],
+  "coldstart": [
+    { "q": "Does Cloudflare Workers have cold starts?", "a": "Yes, but they are small, because a new isolate starts inside a process that is already running. The part you control is your own startup code: the size of the bundle and the work done outside the handler." },
+    { "q": "How long may a Worker take to start?", "a": "Cloudflare rejects a deploy if the global scope takes more than 1 second to run. Aim for a small fraction of that." },
+    { "q": "Do I need to ping a Worker to keep it warm?", "a": "No. Requests are spread over many machines and locations, so a ping warms only one of them. Making startup cheaper helps every request." }
+  ],
+  "enterprise": [
+    { "q": "Is Cloudflare SOC 2 compliant?", "a": "Cloudflare publishes SOC 2 Type II, ISO 27001 and PCI DSS reports for its platform on its Trust Hub. They cover Cloudflare's own controls. Your application needs its own assessment." },
+    { "q": "Does using Clodo make my application compliant?", "a": "No. Clodo is an open-source toolkit and holds no certifications. It can help with parts of the work, such as secret scanning and repeatable deploys." },
+    { "q": "How do I isolate customers from each other?", "a": "A separate D1 database for each customer gives a clear boundary: a missing <code>WHERE tenant_id</code> cannot leak another customer's rows. The cost is that every schema change has to reach every database." }
+  ],
+  "lambda": [
+    { "q": "Is Cloudflare Workers cheaper than AWS Lambda?", "a": "Often, for short requests that spend most of their time waiting, because Workers bills CPU time and Lambda bills the whole duration. Memory-heavy or CPU-heavy jobs can cost less on Lambda. Work it out with your own request count and CPU time." },
+    { "q": "What can Lambda do that Workers cannot?", "a": "Lambda allows up to 10 GB of memory and 30 minutes per run, supports container images and native binaries, and connects directly to services inside a VPC." },
+    { "q": "Can I use both?", "a": "Yes. A common split is Workers for routing, auth and caching near the user, and Lambda for heavy jobs that sit next to data in AWS." }
+  ],
+  "tutorial": [
+    { "q": "Do I need a credit card to try Workers?", "a": "No. The free plan is enough for this tutorial. It includes 100,000 requests a day." },
+    { "q": "Do I need my own domain?", "a": "No. Cloudflare gives each Worker an address on <code>workers.dev</code>. You can attach your own domain later." },
+    { "q": "What should I learn after this?", "a": "Add a D1 database so your API can store data, then add authentication. The <a href=\"/cloudflare-workers-guide\">Cloudflare Workers guide</a> covers both." }
+  ],
+  "product": [
+    {
+      "q": "Does Clodo replace Wrangler?",
+      "a": "No. Clodo runs Wrangler for you when it deploys or migrates a database. The projects it creates are normal Wrangler projects, so every Wrangler command still works."
+    },
+    {
+      "q": "Can I use only the D1 migration command?",
+      "a": "Yes. <code>clodo-service db migrate</code> needs a list of databases, a folder with migrations and an API token. The rest of your project can be built with anything."
+    },
+    {
+      "q": "Does Clodo add code to my Worker?",
+      "a": "Only if you import it. The runtime modules, such as the router, are separate from the command-line tool, and you can use them, replace them or leave them out."
+    },
+    {
+      "q": "What do I need to run it?",
+      "a": "A Cloudflare account and Node.js 22.19 or later, which current versions of Wrangler require."
+    }
+  ]
+}

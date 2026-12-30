@@ -49,6 +49,12 @@ jobs:
       - name: Check internal links
         run: npm run check-links
 
+      - name: Test build steps
+        run: npm run test:build
+
+      - name: Check sitemap, feed and llms.txt are up to date
+        run: npm run seo:files -- --check
+
       - name: Build site
         run: node build/build.js
         env:
@@ -59,6 +65,9 @@ jobs:
 
       - name: Post-build normalize
         run: npm run normalize
+
+      - name: Check page quality
+        run: npm run validate:pages
 
       - name: Validate built schemas (non-blocking)
         continue-on-error: true

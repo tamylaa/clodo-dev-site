@@ -11,8 +11,17 @@
       "section": "Technical Deep-Dive",
       "proficiencyLevel": "Advanced",
       "dependencies": "Cloudflare D1, wrangler CLI, SQL migrations, CI/CD experience",
-      "keywords": ["d1 migrations", "cloudflare d1 multi-tenant", "database per tenant", "wrangler d1 migrations apply", "d1 backup"],
-      "requiredSchemas": ["BlogPosting", "BreadcrumbList"]
+      "keywords": [
+        "d1 migrations",
+        "cloudflare d1 multi-tenant",
+        "database per tenant",
+        "wrangler d1 migrations apply",
+        "d1 backup"
+      ],
+      "requiredSchemas": [
+        "BlogPosting",
+        "BreadcrumbList"
+      ]
     },
     "cloudflare-infrastructure-myth.html": {
       "title": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
@@ -177,109 +186,6 @@
         }
       ]
     },
-    "saas-product-startups-cloudflare-case-studies.html": {
-      "title": "Top 10 Brands Achieving Super Fast, Secure Page Loads with Cloudflare",
-      "headline": "Top 10 Brands Achieving Super Fast, Secure Page Loads with Cloudflare",
-      "url": "https://clodo.dev/saas-product-startups-cloudflare-case-studies",
-      "image": "/images/seo/optimized/hero-cloudflare-collab-1200x630.png",
-      "imageAlt": "Cloudflare collaboration overview with logos of Discord, Shopify and GitHub.",
-      "ogImageWidth": 1200,
-      "ogImageHeight": 630,
-      "description": "Discover Top 10 SaaS Brands achieving super fast, secure page loads with Cloudflare. Case studies from Discord, Shopify & GitHub on frontend platforms for speed, security, collaboration.",
-      "industry": "Enterprise SaaS Case Studies",
-      "images": [
-        "hero-collab",
-        "architecture-cloudflare-collab"
-      ],
-      "metrics": [
-        {
-          "name": "Average Edge Delivery",
-          "description": "Percentage of requests processed at Cloudflare edge",
-          "value": 60,
-          "unitText": "percent"
-        },
-        {
-          "name": "Cloudflare Workers Adoption",
-          "description": "Companies using Cloudflare Workers for serverless functions",
-          "value": 4,
-          "unitText": "of 10 companies"
-        },
-        {
-          "name": "Security Uptime",
-          "description": "Average DDoS mitigation and security enhancement",
-          "value": 99.99,
-          "unitText": "percent uptime"
-        },
-        {
-          "name": "Performance Gain",
-          "description": "Average latency reduction for edge assets",
-          "value": 45,
-          "unitText": "percent faster"
-        },
-        {
-          "name": "Cost Efficiency",
-          "description": "Infrastructure cost reduction vs traditional hosting",
-          "value": 55,
-          "unitText": "percent savings"
-        }
-      ],
-      "requiredSchemas": [
-        "CollectionPage",
-        "BreadcrumbList",
-        "FAQPage",
-        "HowTo"
-      ],
-      "faqs": [
-        {
-          "name": "How do brands achieve super fast page loads with Cloudflare?",
-          "acceptedAnswer": "Brands use Cloudflare's CDN, edge computing, and optimization features to deliver content closer to users, reducing latency by up to 45% while maintaining security."
-        },
-        {
-          "name": "What security features does Cloudflare provide for high-traffic sites?",
-          "acceptedAnswer": "Cloudflare offers WAF, DDoS protection, bot management, and SSL/TLS encryption, achieving 99.99% uptime for secure, high-performance web applications."
-        },
-        {
-          "name": "How does Cloudflare help with frontend platform collaboration?",
-          "acceptedAnswer": "Cloudflare's edge network enables real-time collaboration features, API request volume handling, and deployment previews for seamless team workflows."
-        }
-      ],
-      "howTo": {
-        "name": "How to Achieve Super Fast Page Loads with Cloudflare Security",
-        "description": "Step-by-step guide to implementing Cloudflare for fast, secure web performance",
-        "totalTime": "PT30M",
-        "supply": [
-          "Cloudflare account",
-          "Website domain"
-        ],
-        "tool": [
-          "Cloudflare Dashboard",
-          "DNS management access"
-        ],
-        "step": [
-          {
-            "name": "Sign up for Cloudflare",
-            "text": "Create a free Cloudflare account and add your website domain.",
-            "url": "https://www.cloudflare.com/sign-up/"
-          },
-          {
-            "name": "Enable CDN and Edge Computing",
-            "text": "Activate Cloudflare's CDN to cache content at edge locations for faster delivery."
-          },
-          {
-            "name": "Configure Security Features",
-            "text": "Set up WAF, DDoS protection, and SSL/TLS for secure, fast performance."
-          },
-          {
-            "name": "Optimize Performance",
-            "text": "Use features like image optimization, minification, and bot management."
-          },
-          {
-            "name": "Monitor and Test",
-            "text": "Use Cloudflare analytics to track improvements in speed and security."
-          }
-        ]
-      }
-    },
     "healthcare-saas-platform.html": {
       "title": "Healthcare SaaS Platform: 67% Cost Reduction with Clodo Framework",
       "headline": "Healthcare SaaS Platform: 67% Cost Reduction with Clodo Framework",
@@ -403,7 +309,7 @@
       "faqs": [
         {
           "name": "How do I install Clodo Framework?",
-          "acceptedAnswer": "Install via npm: `npm install @tamyla/clodo-framework`. Use the quickstart to scaffold a service with `npx create-clodo-service my-app --type data-service`."
+          "acceptedAnswer": "Install via npm: `npm install @tamyla/clodo-framework`. Use the quickstart to scaffold a service with `npx -p @tamyla/clodo-framework clodo-service create`."
         },
         {
           "name": "Does Clodo integrate with Cloudflare Wrangler and D1?",
@@ -419,21 +325,9 @@
       "type": "Article",
       "requiredSchemas": [
         "Article",
-        "HowTo"
-      ],
-      "howTo": {
-        "name": "Migration playbook — 6 steps",
-        "description": "A practical, research-backed 6-step migration playbook for moving latency-sensitive paths to an edge-first or hybrid architecture.",
-        "totalTime": "P2W",
-        "steps": [
-          { "name": "Assess", "text": "Map latency targets, data gravity, regulatory constraints, and cost sensitivity." },
-          { "name": "Prototype", "text": "Build a narrow-edge pilot for the most latency-sensitive path." },
-          { "name": "Evaluate", "text": "Compare P95/P99 latency, error rates, and cost vs cloud baseline." },
-          { "name": "Pilot", "text": "Run a 2–4 week A/B test with representative traffic." },
-          { "name": "Migrate", "text": "Roll out phased migration with feature flags, blue/green or canary deploys." },
-          { "name": "Operate", "text": "Add distributed tracing, edge-aware observability, and runbook for incident response." }
-        ]
-      }
+        "BreadcrumbList",
+        "FAQPage"
+      ]
     },
     "cloudflare-framework": {
       "type": "Article",
@@ -665,14 +559,6 @@
       "requiredSchemas": [
         "Article",
         "BreadcrumbList"
-      ]
-    },
-    "edge-vs-cloud-computing": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
       ]
     },
     "how-to-migrate-from-wrangler-variant-a": {
@@ -1071,88 +957,79 @@
       ],
       "schema": {
         "type": "TechArticle",
-        "headline": "Cloudflare: What Is Edge Computing — Deep Developer Guide",
-        "description": "A developer-focused deep dive into edge computing, tied to Clodo Framework implementation examples and benchmarks.",
+        "headline": "What Is Edge Computing? A Developer's Explanation",
+        "description": "What edge computing is, why distance sets a floor on response time, what to run at the edge and what to keep in a central region.",
         "url": "https://www.clodo.dev/what-is-edge-computing",
         "datePublished": "2026-02-08",
         "author": "Clodo Framework",
-        "keywords": ["cloudflare","edge computing","clodo framework","serverless","cloudflare workers"],
+        "keywords": [
+          "cloudflare",
+          "edge computing",
+          "clodo framework",
+          "serverless",
+          "cloudflare workers"
+        ],
         "citation": [
           "https://en.wikipedia.org/wiki/Edge_computing",
           "https://www.cloudflare.com/learning/serverless/what-is-edge-computing/",
-          "https://doi.org/10.1109/JIOT.2016.2579198", 
-          "https://ieeexplore.ieee.org/document/" 
+          "https://developers.cloudflare.com/workers/reference/how-workers-works/"
         ],
         "metrics": [
           {
-            "name": "Median response time — Edge (Cloudflare Workers)",
-            "description": "Synthetic median RTT measured for a small edge function (sample), representing typical real-world response times at the edge.",
-            "value": 25,
+            "name": "Minimum round trip over 100 km",
+            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+            "value": 1,
             "unitText": "ms"
           },
           {
-            "name": "Median response time — Cloud-only",
-            "description": "Synthetic median RTT for a comparable cloud-hosted endpoint (sample), representative of centralized cloud latencies.",
-            "value": 150,
+            "name": "Minimum round trip over 1,000 km",
+            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+            "value": 10,
             "unitText": "ms"
           },
           {
-            "name": "Cache hit latency (P95)",
-            "description": "Cache hit 95th percentile latency for edge cache hits (sample).",
-            "value": 8,
+            "name": "Minimum round trip over 5,600 km",
+            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+            "value": 56,
+            "unitText": "ms"
+          },
+          {
+            "name": "Minimum round trip over 17,000 km",
+            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+            "value": 170,
             "unitText": "ms"
           }
         ],
-        "wordCount": 2200
+        "wordCount": 670
       },
-      "faqs": [
-        {
-          "name": "What is the difference between edge computing and cloud computing?",
-          "acceptedAnswer": "Edge computing processes data near users for lower latency and reduced bandwidth, while cloud computing uses centralized data centers for heavy processing and storage."
-        },
-        {
-          "name": "How does Cloudflare implement edge computing?",
-          "acceptedAnswer": "Cloudflare runs Workers and caches at global edge locations so code and content execute close to users for better performance and reliability."
-        },
-        {
-          "name": "When should I use edge computing?",
-          "acceptedAnswer": "Use edge computing for latency-sensitive features, real-time personalization, streaming, and IoT data processing where responsiveness matters."
-        },
-        {
-          "name": "How do I get started as a developer?",
-          "acceptedAnswer": "Build small edge functions, measure latency gains, and progressively move logic to the edge while monitoring performance and cost."
-        }
-      ],
       "howTo": {
-        "name": "Deploy a Clodo service to the edge (quick start)",
-        "description": "Scaffold, test, and deploy a Clodo service to Cloudflare Workers and observe latency gains.",
+        "name": "Put a service on the edge in 5 steps",
+        "description": "Generate a Cloudflare Workers service with Clodo, check it and deploy it.",
         "totalTime": "PT15M",
         "steps": [
           {
-            "name": "Install Clodo Framework",
-            "text": "Install Clodo Framework with `npm install @tamyla/clodo-framework` or add it to your project dependencies."
+            "name": "Generate a service",
+            "text": "Run `npx -p @tamyla/clodo-framework clodo-service create` and answer the questions about name, type and domain."
           },
           {
-            "name": "Scaffold a service",
-            "text": "Run `npx create-clodo-service my-edge-service --type data-service` to generate a Workers-ready starter project.",
-            "url": "https://www.clodo.dev/examples"
+            "name": "Install its packages",
+            "text": "Go into the new folder and run `npm install`."
           },
           {
-            "name": "Configure Workers & D1",
-            "text": "Add D1 bindings, environment variables and `wrangler.toml` settings for routes, accounts and secrets."
+            "name": "Run it on your machine",
+            "text": "Start it with `npx wrangler dev` and open the address it prints."
           },
           {
-            "name": "Test & benchmark",
-            "text": "Run locally (e.g., `npm run dev` or `wrangler dev`) and measure latency improvements compared to a cloud-based variant."
+            "name": "Check the project",
+            "text": "Run `npx clodo-service doctor` to find missing files and settings."
           },
           {
-            "name": "Deploy & monitor",
-            "text": "Deploy to Cloudflare, run synthetic latency tests, and use monitoring/logs to verify performance and reliability."
+            "name": "Deploy it",
+            "text": "Run `npx wrangler deploy`. The service is live in every location within seconds."
           }
         ]
       }
     },
-
     "worker-scaffolding-tools.html": {
       "type": "WebPage",
       "requiredSchemas": [

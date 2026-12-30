@@ -1,0 +1,15 @@
+{
+  "how-workers": { "title": "How Workers works (Cloudflare docs)", "url": "https://developers.cloudflare.com/workers/reference/how-workers-works/" },
+  "workers-limits": { "title": "Workers limits (Cloudflare docs)", "url": "https://developers.cloudflare.com/workers/platform/limits/" },
+  "workers-pricing": { "title": "Workers pricing (Cloudflare docs)", "url": "https://developers.cloudflare.com/workers/platform/pricing/" },
+  "d1-limits": { "title": "D1 limits (Cloudflare docs)", "url": "https://developers.cloudflare.com/d1/platform/limits/" },
+  "do-limits": { "title": "Durable Objects limits (Cloudflare docs)", "url": "https://developers.cloudflare.com/durable-objects/platform/limits/" },
+  "d1-pricing": { "title": "D1 pricing (Cloudflare docs)", "url": "https://developers.cloudflare.com/d1/platform/pricing/" },
+  "d1-migrations": { "title": "D1 migrations (Cloudflare docs)", "url": "https://developers.cloudflare.com/d1/reference/migrations/" },
+  "d1-timetravel": { "title": "D1 Time Travel and backups (Cloudflare docs)", "url": "https://developers.cloudflare.com/d1/reference/time-travel/" },
+  "d1-debug": { "title": "Debug D1: error list (Cloudflare docs)", "url": "https://developers.cloudflare.com/d1/observability/debug-d1/" },
+  "stream-pricing": { "title": "Stream pricing (Cloudflare docs)", "url": "https://developers.cloudflare.com/stream/pricing/" },
+  "network": { "title": "Cloudflare network map", "url": "https://www.cloudflare.com/network/" },
+  "trust-hub": { "title": "Cloudflare Trust Hub: certifications", "url": "https://www.cloudflare.com/trust-hub/" },
+  "lambda-pricing": { "title": "AWS Lambda pricing", "url": "https://aws.amazon.com/lambda/pricing/" }
+}

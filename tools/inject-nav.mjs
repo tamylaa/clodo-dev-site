@@ -34,7 +34,8 @@ async function getHtmlFiles(dir) {
 async function injectNavInto(filePath, navHtml) {
   try {
     let content = await fs.readFile(filePath, 'utf8');
-    if (content.includes('<nav class="navbar"')) {
+    // A page with the include gets its nav from the build. Injecting as well would show two
+    if (content.includes('<nav class="navbar"') || content.includes('templates/nav-main.html')) {
       return false;
     }
 

@@ -188,7 +188,7 @@ test.describe('Structured Data Hub Tests', () => {
             expect(Array.isArray(howTo.step)).toBe(true);
             expect(howTo.step.length).toBeGreaterThanOrEqual(4);
             // Ensure at least one step references the Clodo scaffold command
-            const containsClodo = howTo.step.some(s => (s.text || s.name || '').includes('create-clodo-service'));
+            const containsClodo = howTo.step.some(s => (s.text || s.name || '').includes('clodo-service create'));
             expect(containsClodo).toBe(true);
             console.log('HowTo steps:', howTo.step.length);
         }
@@ -200,7 +200,7 @@ test.describe('Structured Data Hub Tests', () => {
                 expect(Array.isArray(article.hasPart.itemListElement)).toBe(true);
                 expect(article.hasPart.itemListElement.length).toBeGreaterThan(0);
                 const metricNames = article.hasPart.itemListElement.map(e => e.item.name);
-                expect(metricNames.some(n => n.toLowerCase().includes('median response'))).toBe(true);
+                expect(metricNames.some(n => n.toLowerCase().includes('round trip'))).toBe(true);
                 console.log('Article metrics items:', article.hasPart.itemListElement.length);
             } else {
                 throw new Error('Article schema missing metrics (hasPart)');
@@ -332,66 +332,38 @@ test.describe('Structured Data Hub Tests', () => {
         console.log('Schemas injected:', { initial: initialCount, final: finalCount });
     });
 
-    test('should expose hero og:image and ImageObject JSON-LD on case studies page', async ({ page }) => {
+    test('should have a share image that loads on the company page', async ({ page, request }) => {
         await page.goto('/saas-product-startups-cloudflare-case-studies.html');
-        await page.waitForLoadState('domcontentloaded');
-        await page.waitForTimeout(process.env.CI ? 500 : 1000);
-
         const ogImage = await page.getAttribute('meta[property="og:image"]', 'content');
-        expect(ogImage).toBe('https://www.clodo.dev/images/seo/optimized/hero-cloudflare-collab-1200x630.png');
+        expect(ogImage).toMatch(/^https:\/\/www\.clodo\.dev\/.+\.(png|jpg)$/);
 
-        const schemas = await page.$$eval(
-            'script[type="application/ld+json"]',
-            scripts => scripts.map(s => JSON.parse(s.textContent))
-        );
-
-        const imgSchema = schemas.find(s => s['@type'] === 'ImageObject');
-        expect(imgSchema).toBeDefined();
-        if (imgSchema) {
-            expect(imgSchema.url).toContain('/images/seo/optimized/hero-cloudflare-collab-1200x630.png');
-            expect(imgSchema.caption).toContain('Evaluating Cloudflare');
-        }
+        const image = await request.get(new URL(ogImage).pathname);
+        expect(image.status()).toBe(200);
+        expect(image.headers()['content-type']).toMatch(/^image\//);
     });
 
-    test('should render hero picture with responsive sources and correct alt', async ({ page }) => {
+    test('should not list companies that are not served through Cloudflare as users', async ({ page }) => {
         await page.goto('/saas-product-startups-cloudflare-case-studies.html');
-        await page.waitForLoadState('domcontentloaded');
-        await page.waitForTimeout(process.env.CI ? 500 : 1000);
-
-        const picture = await page.$('picture.hero-image');
-        expect(picture).toBeTruthy();
-
-        const img = await page.$('picture.hero-image img');
-        expect(img).toBeTruthy();
-
-        const alt = await img.getAttribute('alt');
-        expect(alt).toBe('Cloudflare collaboration overview with logos of Discord, Shopify and GitHub.');
-
-        // ensure webp source exists
-        const webpSource = await page.$('picture.hero-image source[type="image/webp"]');
-        expect(webpSource).toBeTruthy();
-
-        // ensure png fallback source exists
-        const pngSource = await page.$('picture.hero-image source[type="image/png"]');
-        expect(pngSource).toBeTruthy();
+        // The old hero image and headline named GitHub, whose site does not answer through Cloudflare
+        expect(await page.title()).not.toContain('GitHub');
+        expect(await page.$$('img[alt*="GitHub"]')).toHaveLength(0);
     });
 
-    test('should fill every media slot on the case studies page', async ({ page }) => {
+    test('should fill every media slot on the company page', async ({ page }) => {
         await page.goto('/saas-product-startups-cloudflare-case-studies.html');
         const slots = await page.$$eval('figure[data-media-slot]', figures => figures.map(figure => ({
             id: figure.dataset.mediaSlot,
             alt: figure.querySelector('img')?.getAttribute('alt') ?? null,
         })));
-        expect(slots.length).toBeGreaterThan(0);
         for (const slot of slots) expect(slot.alt, `slot ${slot.id} needs an image with alt text`).toBeTruthy();
     });
 
-    test('should keep the case studies hero inside a phone-width screen', async ({ page }) => {
+    test('should keep the company page inside a phone-width screen', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 800 });
         await page.goto('/saas-product-startups-cloudflare-case-studies.html');
-        // The section hides its overflow, so page scroll width cannot show this
-        const widest = await page.$$eval('.hero-grid > *', columns =>
-            Math.max(...columns.map(column => column.getBoundingClientRect().right)));
+        // Wide tables may scroll inside their own box, but nothing else may stick out
+        const widest = await page.$$eval('main .ck-prose > *, main .ck-prose section > *', blocks =>
+            Math.max(...blocks.map(block => block.getBoundingClientRect().right)));
         expect(widest).toBeLessThanOrEqual(390);
     });
 

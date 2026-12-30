@@ -5,6 +5,7 @@
 import { existsSync, copyFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { copyRecursive } from '../utils/fs-helpers.js';
+import { versionImportsIn } from '../utils/js-version.js';
 
 export function copyAssets() {
     console.log('[ASSETS] Copying assets...');
@@ -19,7 +20,7 @@ export function copyAssets() {
      'favicon.svg', 'favicon.ico', '_redirects', '_headers', '_routes.json', '404.html',
      // llms.txt is requested by AI crawlers; og-image*.png back the og:image tags
      // that 40+ pages already declare. Both 404'd before they were listed here.
-     'llms.txt', 'og-image.png', 'og-image-pricing.png', 'og-image-calculator.png',
+     'llms.txt', 'feed.xml', 'og-image.png', 'og-image-pricing.png', 'og-image-calculator.png',
      'og-image-workers-guide.png'
     ].forEach(file => {
         const src = join('public', file);
@@ -28,10 +29,11 @@ export function copyAssets() {
 
     // Standard directories – full recursive copy
     // assets/ holds the latency calculator linked from /edge-vs-cloud-computing
-    ['icons', 'js', 'demo', 'assets'].forEach(dir => {
+    ['icons', 'js', 'demo', 'assets', 'fonts'].forEach(dir => {
         const src = join('public', dir);
         if (existsSync(src)) copyRecursive(src, join('dist', dir));
     });
+    versionImportsIn(join('dist', 'js'));
 
     // Page-specific and global CSS must be available in dist for deferred loading
     // (the build previously only handled images/js but not css/pages)

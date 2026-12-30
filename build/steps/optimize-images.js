@@ -1,5 +1,6 @@
-import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'fs';
+import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'fs';
 import { join, relative, dirname } from 'path';
+import { createHash } from 'crypto';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 let sharp = null;
@@ -11,6 +12,26 @@ function walk(dir, cb) {
         const stat = statSync(p);
         if (stat.isDirectory()) walk(p, cb); else cb(p);
     }
+}
+
+// Encoding every AVIF/WebP variant dominates build time, and the inputs rarely
+// change. Variants are cached by source bytes + sharp and libvips version +
+// encoder settings, so changing any of them encodes again. Safe to delete.
+const CACHE_DIR = join('node_modules', '.cache', 'clodo-image-variants');
+
+async function encodeVariant(source, sourceHash, format, options, width) {
+    const key = createHash('sha256')
+        .update([sourceHash, sharp.versions.sharp, sharp.versions.vips, format, JSON.stringify(options), width].join('|'))
+        .digest('hex');
+    const cached = join(CACHE_DIR, `${key}.${format}`);
+    if (existsSync(cached)) return readFileSync(cached);
+
+    const buf = await sharp(source).resize({ width })[format](options).toBuffer();
+    // Write then rename, so an interrupted build cannot leave a truncated entry.
+    const partial = `${cached}.${process.pid}.tmp`;
+    writeFileSync(partial, buf);
+    renameSync(partial, cached);
+    return buf;
 }
 
 /**
@@ -30,6 +51,7 @@ export async function optimizeImages() {
     if (!existsSync(src)) { console.log('   ℹ️  No public/images directory found. Skipping image optimization.'); return; }
 
     mkdirSync(dest, { recursive: true });
+    if (sharp) mkdirSync(CACHE_DIR, { recursive: true });
 
     const tasks = [];
     walk(src, (filePath) => {
@@ -44,6 +66,8 @@ export async function optimizeImages() {
         try { writeFileSync(join(dest, rel), readFileSync(filePath)); } catch (e) { console.warn('   ⚠️  Failed to copy image', filePath, e.message); }
 
         if (!sharp) return;
+        const source = readFileSync(filePath);
+        const sourceHash = createHash('sha256').update(source).digest('hex');
 
         // Generate two widths (1x and 2x) as avif + webp
         const widths = [800, 1600];
@@ -52,7 +76,7 @@ export async function optimizeImages() {
                 try {
                     // AVIF first
                     try {
-                        const avifBuf = await sharp(filePath).resize({ width: w }).avif({ quality: 50 }).toBuffer();
+                        const avifBuf = await encodeVariant(source, sourceHash, 'avif', { quality: 50 }, w);
                         const avifName = rel.replace(/(\.[^.]+)$/, `-${w}w.avif`);
                         const avifOut = join(dest, avifName);
                         mkdirSync(dirname(avifOut), { recursive: true });
@@ -63,7 +87,7 @@ export async function optimizeImages() {
                     }
 
                     // WebP fallback
-                    const buf = await sharp(filePath).resize({ width: w }).webp({ quality: 80 }).toBuffer();
+                    const buf = await encodeVariant(source, sourceHash, 'webp', { quality: 80 }, w);
                     const name = rel.replace(/(\.[^.]+)$/, `-${w}w.webp`);
                     const out = join(dest, name);
                     mkdirSync(dirname(out), { recursive: true });
