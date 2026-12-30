@@ -1,0 +1,110 @@
+{
+  "slug": "d1-fleet-migrations",
+  "title": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
+  "subtitle": "wrangler migrates one database at a time. Here is what it takes to migrate two hundred of them safely.",
+  "description": "Cloudflare D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. wrangler d1 migrations apply takes one database name. Here are the three ways to fan that out, and the six things that go wrong.",
+  "author": "tamyla",
+  "authorCredential": "Shipped and broke a D1 fleet migrator; nine defects documented with file and line",
+  "publishedDate": "2026-12-30",
+  "modifiedDate": "2026-12-30",
+  "category": "Technical Deep-Dive",
+  "tags": [
+    "D1",
+    "Cloudflare Workers",
+    "Migrations",
+    "Multi-Tenant",
+    "SQLite",
+    "wrangler"
+  ],
+  "readingTime": 18,
+  "schemas": {
+    "article": true,
+    "faq": true,
+    "howTo": false,
+    "breadcrumb": true
+  },
+  "content": {
+    "opinionStatement": {
+      "emoji": "🔥",
+      "label": "Hot Take:",
+      "text": "A fleet migration tool that does not back up before it migrates is a tool for destroying every tenant at once instead of one at a time. Fan-out is the easy half; the hard half is what happens on database 94 of 200.",
+      "style": "strong"
+    },
+    "sections": [
+      {
+        "id": "why-many-databases",
+        "title": "Why you end up with a database per tenant"
+      },
+      {
+        "id": "what-wrangler-gives-you",
+        "title": "What wrangler actually gives you"
+      },
+      {
+        "id": "three-approaches",
+        "title": "Three ways to fan a migration out"
+      },
+      {
+        "id": "six-failure-modes",
+        "title": "Six things that go wrong, and how each one looks"
+      },
+      {
+        "id": "backup-first",
+        "title": "Why backup-before-migrate is the whole argument"
+      },
+      {
+        "id": "which-tool",
+        "title": "Which tool do you actually need?"
+      },
+      {
+        "id": "checklist",
+        "title": "A pre-flight checklist"
+      }
+    ],
+    "ourResults": {
+      "enabled": false
+    }
+  },
+  "faq": [
+    {
+      "question": "Can a single Cloudflare D1 database be larger than 10 GB?",
+      "answer": "No. On the Workers Paid plan the maximum database size is 10 GB and it cannot be raised; the free plan caps at 500 MB. An account can hold up to 1,000,000 databases, so the documented path past 10 GB is more databases, not a bigger one."
+    },
+    {
+      "question": "Does wrangler d1 migrations apply accept more than one database?",
+      "answer": "No. It takes a single database name or binding, so migrating a fleet means invoking it once per database and handling partial failure yourself. Nothing in wrangler coordinates a run across several databases or reports which ones succeeded."
+    },
+    {
+      "question": "Will wrangler notice if I edit a migration after it has been applied?",
+      "answer": "No. wrangler records an applied migration by filename in the d1_migrations table, not by content hash. If you edit a migration after it has run somewhere, databases migrated either side of that edit end up with different schemas and nothing reports a problem."
+    },
+    {
+      "question": "Should I migrate tenant databases from inside a Worker or from CI?",
+      "answer": "From inside a Worker when tenants arrive continuously and each database must be current before its first request. From CI on a deliberate schedule when you have a known fleet and want a backup, a reviewable plan and a per-database report before anything is written."
+    }
+  ],
+  "sources": [],
+  "seo": {
+    "canonicalUrl": "https://www.clodo.dev/blog/d1-fleet-migrations",
+    "noIndex": false,
+    "keywords": [
+      "d1 migrations",
+      "cloudflare d1 multi-tenant",
+      "database per tenant",
+      "wrangler d1 migrations apply",
+      "d1 10gb limit",
+      "d1 backup"
+    ],
+    "twitterCard": "summary_large_image"
+  },
+  "ctas": {
+    "midArticle": false,
+    "footer": true,
+    "product": true
+  },
+  "changelog": [
+    {
+      "date": "2026-12-30",
+      "description": "First published."
+    }
+  ]
+}
