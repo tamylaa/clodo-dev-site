@@ -19,7 +19,7 @@ const urls = [
   '/',
   '/docs.html',
   '/case-studies',
-  '/case-studies/healthcare-saas-platform',
+  '/website-fix-up',
   '/blog/building-developer-communities',
   '/migrate'
 ];

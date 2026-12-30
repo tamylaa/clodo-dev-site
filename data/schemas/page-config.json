@@ -1,1048 +1,914 @@
 {
-  "blogPosts": {
-    "d1-fleet-migrations.html": {
-      "title": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
-      "headline": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
-      "author": "tamyla",
-      "published": "2026-12-30",
-      "updated": "2026-12-30",
-      "url": "https://www.clodo.dev/blog/d1-fleet-migrations",
-      "description": "D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. The three ways to fan a migration across them, and the six failure modes that report success.",
-      "section": "Technical Deep-Dive",
-      "proficiencyLevel": "Advanced",
-      "dependencies": "Cloudflare D1, wrangler CLI, SQL migrations, CI/CD experience",
-      "keywords": [
-        "d1 migrations",
-        "cloudflare d1 multi-tenant",
-        "database per tenant",
-        "wrangler d1 migrations apply",
-        "d1 backup"
-      ],
-      "requiredSchemas": [
-        "BlogPosting",
-        "BreadcrumbList"
-      ]
+    "blogPosts": {
+        "d1-fleet-migrations.html": {
+            "title": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
+            "headline": "D1 Fleet Migrations: One Schema Change, Every Tenant Database",
+            "author": "tamyla",
+            "published": "2026-12-30",
+            "updated": "2026-12-30",
+            "url": "https://www.clodo.dev/blog/d1-fleet-migrations",
+            "description": "D1 caps a single database at 10 GB and will not raise it, so multi-tenant services end up with a database per tenant. The three ways to fan a migration across them, and the six failure modes that report success.",
+            "section": "Technical Deep-Dive",
+            "proficiencyLevel": "Advanced",
+            "dependencies": "Cloudflare D1, wrangler CLI, SQL migrations, CI/CD experience",
+            "keywords": [
+                "d1 migrations",
+                "cloudflare d1 multi-tenant",
+                "database per tenant",
+                "wrangler d1 migrations apply",
+                "d1 backup"
+            ],
+            "requiredSchemas": [
+                "BlogPosting",
+                "BreadcrumbList"
+            ]
+        },
+        "cloudflare-infrastructure-myth.html": {
+            "title": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
+            "headline": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
+            "author": "tamyla",
+            "published": "2024-11-28",
+            "updated": "2024-11-28",
+            "url": "https://clodo.dev/blog/cloudflare-infrastructure-myth",
+            "description": "Dispel myths about Cloudflare Workers and edge computing. Learn the real costs, latency benefits, and architecture advantages of edge deployment.",
+            "section": "Technical",
+            "proficiencyLevel": "Intermediate",
+            "dependencies": "Cloudflare account, Node.js 18+, Wrangler CLI",
+            "keywords": [
+                "edge computing",
+                "Cloudflare Workers",
+                "serverless",
+                "latency",
+                "cost optimization"
+            ],
+            "requiredSchemas": [
+                "BlogPosting",
+                "BreadcrumbList"
+            ]
+        },
+        "stackblitz-integration-journey.html": {
+            "title": "Building an Instant Try Now Experience: Our StackBlitz Integration Journey",
+            "headline": "Building an Instant Try Now Experience: Our StackBlitz Integration Journey",
+            "author": "tamyla",
+            "published": "2024-11-15",
+            "updated": "2024-11-28",
+            "url": "https://clodo.dev/blog/stackblitz-integration-journey",
+            "description": "How we built a one-click coding environment using StackBlitz, npm packages, and smart cache-busting.",
+            "section": "Technical",
+            "proficiencyLevel": "Intermediate",
+            "dependencies": "StackBlitz account, npm packages, Node.js 18+",
+            "keywords": [
+                "StackBlitz",
+                "developer experience",
+                "npm",
+                "ESM",
+                "cache busting"
+            ]
+        },
+        "v8-isolates-comprehensive-guide.html": {
+            "title": "V8 Isolates: From Concept to Production – Building Efficient Architectures That Scale",
+            "headline": "V8 Isolates: From Concept to Production – Building Efficient Architectures That Scale",
+            "author": "tamyla",
+            "published": "2025-12-26",
+            "updated": "2025-12-26",
+            "url": "https://clodo.dev/blog/v8-isolates-comprehensive-guide",
+            "description": "Comprehensive guide covering V8 isolates for serverless architecture with 63% cost reduction and 96% latency improvement.",
+            "section": "Architecture",
+            "proficiencyLevel": "Intermediate",
+            "dependencies": "JavaScript, Cloudflare account",
+            "keywords": [
+                "V8 isolates",
+                "Cloudflare Workers",
+                "serverless efficiency",
+                "edge computing"
+            ],
+            "wordCount": 4500
+        },
+        "debugging-silent-build-failures.html": {
+            "title": "Debugging Production: When Git Submodules Fail Silently",
+            "headline": "Debugging Production: When Git Submodules Fail Silently",
+            "author": "tamyla",
+            "published": "2024-11-15",
+            "updated": "2024-11-28",
+            "url": "https://clodo.dev/blog/debugging-silent-build-failures",
+            "description": "Forensic analysis of how a broken git submodule caused silent Cloudflare Pages builds to fail without error messages.",
+            "section": "Technical Deep-Dive",
+            "proficiencyLevel": "Advanced",
+            "dependencies": "Git knowledge, Cloudflare Pages, CI/CD experience",
+            "keywords": [
+                "git submodules",
+                "debugging",
+                "Cloudflare Pages",
+                "deployment"
+            ]
+        },
+        "instant-try-it-impact.html": {
+            "title": "30x Faster Developer Onboarding: The Impact of Instant Try-It Experiences",
+            "headline": "30x Faster Developer Onboarding: The Impact of Instant Try-It Experiences",
+            "author": "tamyla",
+            "published": "2024-11-15",
+            "updated": "2024-11-28",
+            "url": "https://clodo.dev/blog/instant-try-it-impact",
+            "description": "How reducing time-to-first-code from 30 minutes to 60 seconds transformed developer engagement and conversion rates.",
+            "section": "Impact Analysis",
+            "proficiencyLevel": "Beginner",
+            "dependencies": "Basic understanding of developer tools",
+            "keywords": [
+                "developer experience",
+                "onboarding",
+                "conversion rate",
+                "metrics"
+            ],
+            "wordCount": 2400
+        },
+        "building-developer-communities.html": {
+            "title": "Building Developer Communities: From Code to Culture",
+            "headline": "Building Developer Communities: From Code to Culture",
+            "author": "tamyla",
+            "published": "2024-11-20",
+            "updated": "2024-11-28",
+            "url": "https://clodo.dev/blog/building-developer-communities",
+            "description": "How successful open source projects build thriving communities. Lessons from Clodo Framework's 500+ developer community.",
+            "section": "Community",
+            "proficiencyLevel": "Intermediate",
+            "dependencies": "Open source experience, community management interest",
+            "keywords": [
+                "developer community",
+                "open source",
+                "community building"
+            ],
+            "wordCount": 2100
+        }
     },
-    "cloudflare-infrastructure-myth.html": {
-      "title": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
-      "headline": "The Myth of Cloudflare Infrastructure: Understanding Edge Computing Reality",
-      "author": "tamyla",
-      "published": "2024-11-28",
-      "updated": "2024-11-28",
-      "url": "https://clodo.dev/blog/cloudflare-infrastructure-myth",
-      "description": "Dispel myths about Cloudflare Workers and edge computing. Learn the real costs, latency benefits, and architecture advantages of edge deployment.",
-      "section": "Technical",
-      "proficiencyLevel": "Intermediate",
-      "dependencies": "Cloudflare account, Node.js 18+, Wrangler CLI",
-      "keywords": [
-        "edge computing",
-        "Cloudflare Workers",
-        "serverless",
-        "latency",
-        "cost optimization"
-      ],
-      "requiredSchemas": [
-        "BlogPosting",
-        "BreadcrumbList"
-      ]
+    "caseStudies": {},
+    "validatorAllowList": [
+        "404.html",
+        "amp/en/*",
+        "blog/enterprise-software-guide.html",
+        "blog/index.html",
+        "case-studies/index.html",
+        "community/welcome.html",
+        "i18n/*",
+        "index.html",
+        "multi-tenant-saas.html",
+        "pricing.html",
+        "serverless-framework-comparison.html",
+        "subscribe.html",
+        "what-is-cloudflare-workers.html",
+        "what-is-edge-computing.html",
+        "worker-scaffolding-tools.html",
+        "wrangler-to-clodo-migration.html"
+    ],
+    "validatorAllowListLocalized": [],
+    "pages": {
+        "pricing": {
+            "type": "Product",
+            "requiredSchemas": [
+                "FAQPage",
+                "BreadcrumbList",
+                "SoftwareApplication",
+                "Offer"
+            ],
+            "schema": {
+                "type": "Product",
+                "name": "Clodo Framework Pricing",
+                "description": "Pricing plans for Clodo Framework including free open-source offering and enterprise support",
+                "url": "https://clodo.dev/pricing",
+                "offers": [
+                    {
+                        "name": "Free",
+                        "price": "0",
+                        "priceCurrency": "USD",
+                        "availability": "https://schema.org/InStock",
+                        "description": "Open source with community support"
+                    },
+                    {
+                        "name": "Enterprise",
+                        "price": "5000",
+                        "priceCurrency": "USD",
+                        "availability": "https://schema.org/InStock",
+                        "description": "Enterprise support and SLA options"
+                    }
+                ]
+            },
+            "faqs": [
+                {
+                    "name": "Is Clodo Framework really free?",
+                    "acceptedAnswer": "Yes, Clodo Framework is completely free and open source under the MIT License. You can use it for personal projects, startups, and enterprise applications without any licensing fees."
+                },
+                {
+                    "name": "How much can I save compared to AWS Lambda?",
+                    "acceptedAnswer": "Most applications see 80-90% cost reduction. For example, a SaaS with 100K monthly active users typically pays $25/month on Cloudflare Workers vs $125+/month on AWS Lambda."
+                }
+            ]
+        },
+        "product": {
+            "type": "FAQPage",
+            "requiredSchemas": [
+                "FAQPage",
+                "BreadcrumbList",
+                "SoftwareApplication"
+            ],
+            "faqs": [
+                {
+                    "name": "How do I install Clodo Framework?",
+                    "acceptedAnswer": "Install via npm: `npm install @tamyla/clodo-framework`. Use the quickstart to scaffold a service with `npx -p @tamyla/clodo-framework clodo-service create`."
+                },
+                {
+                    "name": "Does Clodo integrate with Cloudflare Wrangler and D1?",
+                    "acceptedAnswer": "Yes. Clodo provides Wrangler automation for deployments and built-in helpers to run D1 migrations as part of CI and deployment workflows."
+                },
+                {
+                    "name": "Is Clodo Framework free for production use?",
+                    "acceptedAnswer": "Yes. Clodo Framework is open source under the MIT License. You only pay for Cloudflare usage (Workers, D1, and any other paid services)."
+                }
+            ]
+        },
+        "edge-vs-cloud-computing": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-framework": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage",
+                "SoftwareApplication"
+            ]
+        },
+        "docs": {
+            "type": "LearningResource",
+            "requiredSchemas": [
+                "BreadcrumbList",
+                "WebSite",
+                "FAQPage"
+            ],
+            "name": "Clodo Framework Documentation Hub",
+            "description": "Complete guide to building enterprise SaaS applications on Cloudflare Workers with Clodo Framework",
+            "url": "https://clodo.dev/docs",
+            "educationalLevel": "Intermediate to Advanced"
+        },
+        "about": {
+            "type": "AboutPage",
+            "requiredSchemas": [
+                "AboutPage",
+                "BreadcrumbList"
+            ]
+        },
+        "edge-computing-guide": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "quick-start": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "framework-comparison": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "how-to-migrate-from-wrangler": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "serverless-architecture-best-practices": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "examples": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebPage",
+                "BreadcrumbList"
+            ]
+        },
+        "advanced-cloudflare-workers-tutorial": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-enterprise-roi": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-tutorial-beginners": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "clodo-cloud-service": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-api-simplification": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-guide": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "clodo-framework-promise-to-reality": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-vs-lambda": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "cloudflare-d1-errors": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-stream-complete-guide": {
+            "type": "TechArticle",
+            "requiredSchemas": [
+                "TechArticle",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-auth": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-cold-start-optimization": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-development-guide": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-enterprise-features": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "cloudflare-workers-guide": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "components": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "content-performance-monitoring": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "development-deployment-guide": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "cli-commands": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "how-to-migrate-from-wrangler-variant-a": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "how-to-migrate-from-wrangler-variant-b": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "faq": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "serverless-framework-comparison": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "what-is-cloudflare-workers": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "worker-scaffolding-tools": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "workers-vs-lambda": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "wrangler-to-clodo-migration": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "workers-boilerplate": {
+            "type": "Article",
+            "requiredSchemas": [
+                "Article",
+                "BreadcrumbList"
+            ]
+        },
+        "building-developer-communities.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "clodo-framework-enterprise-roi.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-infrastructure-myth.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-workers-tutorial-beginners.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "debugging-silent-build-failures.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "index.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "instant-try-it-impact.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "stackblitz-integration-journey.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "v8-isolates-comprehensive-guide.amp": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "building-developer-communities": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "cloudflare-infrastructure-myth": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "debugging-silent-build-failures": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "instant-try-it-impact": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "stackblitz-integration-journey": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "v8-isolates-comprehensive-guide": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "welcome": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-api-simplification-variant-a": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-api-simplification-variant-b": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-promise-to-reality-variant-a": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "clodo-framework-promise-to-reality-variant-b": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "migrate": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "multi-tenant-saas": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "performance-dashboard": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "privacy": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "saas-product-startups-cloudflare-case-studies": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "structured-data": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "thanks": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "subscribe": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "what-is-edge-computing": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        }
     },
-    "stackblitz-integration-journey.html": {
-      "title": "Building an Instant Try Now Experience: Our StackBlitz Integration Journey",
-      "headline": "Building an Instant Try Now Experience: Our StackBlitz Integration Journey",
-      "author": "tamyla",
-      "published": "2024-11-15",
-      "updated": "2024-11-28",
-      "url": "https://clodo.dev/blog/stackblitz-integration-journey",
-      "description": "How we built a one-click coding environment using StackBlitz, npm packages, and smart cache-busting.",
-      "section": "Technical",
-      "proficiencyLevel": "Intermediate",
-      "dependencies": "StackBlitz account, npm packages, Node.js 18+",
-      "keywords": [
-        "StackBlitz",
-        "developer experience",
-        "npm",
-        "ESM",
-        "cache busting"
-      ]
-    },
-    "v8-isolates-comprehensive-guide.html": {
-      "title": "V8 Isolates: From Concept to Production – Building Efficient Architectures That Scale",
-      "headline": "V8 Isolates: From Concept to Production – Building Efficient Architectures That Scale",
-      "author": "tamyla",
-      "published": "2025-12-26",
-      "updated": "2025-12-26",
-      "url": "https://clodo.dev/blog/v8-isolates-comprehensive-guide",
-      "description": "Comprehensive guide covering V8 isolates for serverless architecture with 63% cost reduction and 96% latency improvement.",
-      "section": "Architecture",
-      "proficiencyLevel": "Intermediate",
-      "dependencies": "JavaScript, Cloudflare account",
-      "keywords": [
-        "V8 isolates",
-        "Cloudflare Workers",
-        "serverless efficiency",
-        "edge computing"
-      ],
-      "wordCount": 4500
-    },
-    "debugging-silent-build-failures.html": {
-      "title": "Debugging Production: When Git Submodules Fail Silently",
-      "headline": "Debugging Production: When Git Submodules Fail Silently",
-      "author": "tamyla",
-      "published": "2024-11-15",
-      "updated": "2024-11-28",
-      "url": "https://clodo.dev/blog/debugging-silent-build-failures",
-      "description": "Forensic analysis of how a broken git submodule caused silent Cloudflare Pages builds to fail without error messages.",
-      "section": "Technical Deep-Dive",
-      "proficiencyLevel": "Advanced",
-      "dependencies": "Git knowledge, Cloudflare Pages, CI/CD experience",
-      "keywords": [
-        "git submodules",
-        "debugging",
-        "Cloudflare Pages",
-        "deployment"
-      ]
-    },
-    "instant-try-it-impact.html": {
-      "title": "30x Faster Developer Onboarding: The Impact of Instant Try-It Experiences",
-      "headline": "30x Faster Developer Onboarding: The Impact of Instant Try-It Experiences",
-      "author": "tamyla",
-      "published": "2024-11-15",
-      "updated": "2024-11-28",
-      "url": "https://clodo.dev/blog/instant-try-it-impact",
-      "description": "How reducing time-to-first-code from 30 minutes to 60 seconds transformed developer engagement and conversion rates.",
-      "section": "Impact Analysis",
-      "proficiencyLevel": "Beginner",
-      "dependencies": "Basic understanding of developer tools",
-      "keywords": [
-        "developer experience",
-        "onboarding",
-        "conversion rate",
-        "metrics"
-      ],
-      "wordCount": 2400
-    },
-    "building-developer-communities.html": {
-      "title": "Building Developer Communities: From Code to Culture",
-      "headline": "Building Developer Communities: From Code to Culture",
-      "author": "tamyla",
-      "published": "2024-11-20",
-      "updated": "2024-11-28",
-      "url": "https://clodo.dev/blog/building-developer-communities",
-      "description": "How successful open source projects build thriving communities. Lessons from Clodo Framework's 500+ developer community.",
-      "section": "Community",
-      "proficiencyLevel": "Intermediate",
-      "dependencies": "Open source experience, community management interest",
-      "keywords": [
-        "developer community",
-        "open source",
-        "community building"
-      ],
-      "wordCount": 2100
+    "pagesByPath": {
+        "blog/index.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "case-studies/index.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "community/welcome.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "index.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ],
+            "faqs": [
+                {
+                    "name": "What is Clodo Company?",
+                    "acceptedAnswer": "Clodo Company is a leading developer productivity tooling startup to accelerate cloudflare worker services based serverless application development for startup & enterprise SaaS development"
+                },
+                {
+                    "name": "How does Clodo cloud framework` work?",
+                    "acceptedAnswer": "Our cloud suite is a productivity toolkit for service providers that offers an instant serverless application and worker services. It provides a pre-built scaffolding capability for Cloudflare development teams to build production SaaS applications 10x faster with built-in security, multi-tenancy, and cost optimization."
+                }
+            ]
+        },
+        "multi-tenant-saas.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "pricing.html": {
+            "type": "FAQPage",
+            "requiredSchemas": [
+                "FAQPage",
+                "BreadcrumbList",
+                "SoftwareApplication",
+                "Article"
+            ]
+        },
+        "serverless-framework-comparison.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "subscribe.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "what-is-cloudflare-workers.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage"
+            ]
+        },
+        "what-is-edge-computing.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList",
+                "FAQPage",
+                "Article"
+            ],
+            "schema": {
+                "type": "TechArticle",
+                "headline": "What Is Edge Computing? A Developer's Explanation",
+                "description": "What edge computing is, why distance sets a floor on response time, what to run at the edge and what to keep in a central region.",
+                "url": "https://www.clodo.dev/what-is-edge-computing",
+                "datePublished": "2026-02-08",
+                "author": "Clodo Framework",
+                "keywords": [
+                    "cloudflare",
+                    "edge computing",
+                    "clodo framework",
+                    "serverless",
+                    "cloudflare workers"
+                ],
+                "citation": [
+                    "https://en.wikipedia.org/wiki/Edge_computing",
+                    "https://www.cloudflare.com/learning/serverless/what-is-edge-computing/",
+                    "https://developers.cloudflare.com/workers/reference/how-workers-works/"
+                ],
+                "metrics": [
+                    {
+                        "name": "Minimum round trip over 100 km",
+                        "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+                        "value": 1,
+                        "unitText": "ms"
+                    },
+                    {
+                        "name": "Minimum round trip over 1,000 km",
+                        "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+                        "value": 10,
+                        "unitText": "ms"
+                    },
+                    {
+                        "name": "Minimum round trip over 5,600 km",
+                        "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+                        "value": 56,
+                        "unitText": "ms"
+                    },
+                    {
+                        "name": "Minimum round trip over 17,000 km",
+                        "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
+                        "value": 170,
+                        "unitText": "ms"
+                    }
+                ],
+                "wordCount": 670
+            },
+            "howTo": {
+                "name": "Put a service on the edge in 5 steps",
+                "description": "Generate a Cloudflare Workers service with Clodo, check it and deploy it.",
+                "totalTime": "PT15M",
+                "steps": [
+                    {
+                        "name": "Generate a service",
+                        "text": "Run `npx -p @tamyla/clodo-framework clodo-service create` and answer the questions about name, type and domain."
+                    },
+                    {
+                        "name": "Install its packages",
+                        "text": "Go into the new folder and run `npm install`."
+                    },
+                    {
+                        "name": "Run it on your machine",
+                        "text": "Start it with `npx wrangler dev` and open the address it prints."
+                    },
+                    {
+                        "name": "Check the project",
+                        "text": "Run `npx clodo-service doctor` to find missing files and settings."
+                    },
+                    {
+                        "name": "Deploy it",
+                        "text": "Run `npx wrangler deploy`. The service is live in every location within seconds."
+                    }
+                ]
+            }
+        },
+        "worker-scaffolding-tools.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        },
+        "wrangler-to-clodo-migration.html": {
+            "type": "WebPage",
+            "requiredSchemas": [
+                "WebSite",
+                "BreadcrumbList"
+            ]
+        }
     }
-  },
-  "caseStudies": {
-    "fintech-payment-platform.html": {
-      "title": "FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration",
-      "headline": "FinTech Payment Platform: 80% Cost Reduction & Zero Downtime Migration",
-      "url": "https://clodo.dev/case-studies/fintech-payment-platform",
-      "description": "How a regional bank migrated legacy payment systems to Clodo Framework, achieving 80% cost reduction and zero-downtime deployment.",
-      "industry": "Financial Technology",
-      "metrics": [
-        {
-          "name": "Cost Reduction",
-          "description": "Annual operational cost reduction from legacy infrastructure migration",
-          "value": 80,
-          "unitText": "percent"
-        },
-        {
-          "name": "Downtime During Migration",
-          "description": "Zero-downtime migration with full rollback capability",
-          "value": 0,
-          "unitText": "hours"
-        },
-        {
-          "name": "Performance Improvement",
-          "description": "Response time acceleration for transaction processing",
-          "value": 10,
-          "unitText": "times faster"
-        },
-        {
-          "name": "Daily Transactions",
-          "description": "Volume handled by migrated platform",
-          "value": 10000000,
-          "unitText": "transactions per day"
-        },
-        {
-          "name": "Migration Timeline",
-          "description": "Duration of complete migration from planning to legacy decommissioning",
-          "value": 6,
-          "unitText": "weeks"
-        },
-        {
-          "name": "Annual Cost Savings",
-          "description": "Calculated annual savings from cost reduction percentage",
-          "value": 4320000,
-          "unitText": "USD"
-        }
-      ]
-    },
-    "healthcare-saas-platform.html": {
-      "title": "Healthcare SaaS Platform: 67% Cost Reduction with Clodo Framework",
-      "headline": "Healthcare SaaS Platform: 67% Cost Reduction with Clodo Framework",
-      "url": "https://clodo.dev/case-studies/healthcare-saas-platform",
-      "description": "How a Fortune 500 healthcare company reduced custom software development costs by 67% using Clodo Framework.",
-      "industry": "Healthcare Technology",
-      "metrics": [
-        {
-          "name": "Development Cost Reduction",
-          "description": "Reduction in custom software development costs from legacy approach",
-          "value": 67,
-          "unitText": "percent"
-        },
-        {
-          "name": "Previous Annual Cost",
-          "description": "Annual development costs before Clodo Framework adoption",
-          "value": 180000,
-          "unitText": "USD"
-        },
-        {
-          "name": "New Annual Cost",
-          "description": "Annual development costs after Clodo Framework implementation",
-          "value": 60000,
-          "unitText": "USD"
-        },
-        {
-          "name": "Annual Savings",
-          "description": "Total annual savings achieved through framework adoption",
-          "value": 120000,
-          "unitText": "USD"
-        },
-        {
-          "name": "Development Time Reduction",
-          "description": "Average time reduction per feature implementation",
-          "value": 60,
-          "unitText": "percent"
-        },
-        {
-          "name": "User Base Scaling",
-          "description": "Organization's user base after implementation",
-          "value": 500000,
-          "unitText": "active users"
-        },
-        {
-          "name": "System Uptime",
-          "description": "Achieved service availability after migration",
-          "value": 99.99,
-          "unitText": "percent"
-        }
-      ]
-    }
-  },
-  "validatorAllowList": [
-    "404.html",
-    "amp/en/*",
-    "blog/enterprise-software-guide.html",
-    "blog/index.html",
-    "case-studies/index.html",
-    "community/welcome.html",
-    "i18n/*",
-    "index.html",
-    "multi-tenant-saas.html",
-    "pricing.html",
-    "serverless-framework-comparison.html",
-    "subscribe.html",
-    "what-is-cloudflare-workers.html",
-    "what-is-edge-computing.html",
-    "worker-scaffolding-tools.html",
-    "wrangler-to-clodo-migration.html"
-  ],
-  "validatorAllowListLocalized": [],
-  "pages": {
-    "pricing": {
-      "type": "Product",
-      "requiredSchemas": [
-        "FAQPage",
-        "BreadcrumbList",
-        "SoftwareApplication",
-        "Offer"
-      ],
-      "schema": {
-        "type": "Product",
-        "name": "Clodo Framework Pricing",
-        "description": "Pricing plans for Clodo Framework including free open-source offering and enterprise support",
-        "url": "https://clodo.dev/pricing",
-        "offers": [
-          {
-            "name": "Free",
-            "price": "0",
-            "priceCurrency": "USD",
-            "availability": "https://schema.org/InStock",
-            "description": "Open source with community support"
-          },
-          {
-            "name": "Enterprise",
-            "price": "5000",
-            "priceCurrency": "USD",
-            "availability": "https://schema.org/InStock",
-            "description": "Enterprise support and SLA options"
-          }
-        ]
-      },
-      "faqs": [
-        {
-          "name": "Is Clodo Framework really free?",
-          "acceptedAnswer": "Yes, Clodo Framework is completely free and open source under the MIT License. You can use it for personal projects, startups, and enterprise applications without any licensing fees."
-        },
-        {
-          "name": "How much can I save compared to AWS Lambda?",
-          "acceptedAnswer": "Most applications see 80-90% cost reduction. For example, a SaaS with 100K monthly active users typically pays $25/month on Cloudflare Workers vs $125+/month on AWS Lambda."
-        }
-      ]
-    },
-    "product": {
-      "type": "FAQPage",
-      "requiredSchemas": [
-        "FAQPage",
-        "BreadcrumbList",
-        "SoftwareApplication"
-      ],
-      "faqs": [
-        {
-          "name": "How do I install Clodo Framework?",
-          "acceptedAnswer": "Install via npm: `npm install @tamyla/clodo-framework`. Use the quickstart to scaffold a service with `npx -p @tamyla/clodo-framework clodo-service create`."
-        },
-        {
-          "name": "Does Clodo integrate with Cloudflare Wrangler and D1?",
-          "acceptedAnswer": "Yes. Clodo provides Wrangler automation for deployments and built-in helpers to run D1 migrations as part of CI and deployment workflows."
-        },
-        {
-          "name": "Is Clodo Framework free for production use?",
-          "acceptedAnswer": "Yes. Clodo Framework is open source under the MIT License. You only pay for Cloudflare usage (Workers, D1, and any other paid services)."
-        }
-      ]
-    },
-    "edge-vs-cloud-computing": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-framework": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage",
-        "SoftwareApplication"
-      ]
-    },
-    "docs": {
-      "type": "LearningResource",
-      "requiredSchemas": [
-        "BreadcrumbList",
-        "WebSite",
-        "FAQPage"
-      ],
-      "name": "Clodo Framework Documentation Hub",
-      "description": "Complete guide to building enterprise SaaS applications on Cloudflare Workers with Clodo Framework",
-      "url": "https://clodo.dev/docs",
-      "educationalLevel": "Intermediate to Advanced"
-    },
-    "about": {
-      "type": "AboutPage",
-      "requiredSchemas": [
-        "AboutPage",
-        "BreadcrumbList"
-      ]
-    },
-    "edge-computing-guide": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "quick-start": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "framework-comparison": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "how-to-migrate-from-wrangler": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "serverless-architecture-best-practices": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "examples": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebPage",
-        "BreadcrumbList"
-      ]
-    },
-    "ruby-on-rails-cloudflare-integration": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "advanced-cloudflare-workers-tutorial": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-enterprise-roi": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-tutorial-beginners": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "clodo-cloud-service": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-api-simplification": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-guide": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "clodo-framework-promise-to-reality": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-vs-lambda": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "cloudflare-d1-errors": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-top-10-saas-edge-computing-workers-case-study-docs": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-stream-complete-guide": {
-      "type": "TechArticle",
-      "requiredSchemas": [
-        "TechArticle",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-auth": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-cold-start-optimization": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-development-guide": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-enterprise-features": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "cloudflare-workers-guide": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "components": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "content-performance-monitoring": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "development-deployment-guide": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "cli-commands": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "how-to-migrate-from-wrangler-variant-a": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "how-to-migrate-from-wrangler-variant-b": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "faq": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "serverless-framework-comparison": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "what-is-cloudflare-workers": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "worker-scaffolding-tools": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "workers-vs-lambda": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "wrangler-to-clodo-migration": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "workers-boilerplate": {
-      "type": "Article",
-      "requiredSchemas": [
-        "Article",
-        "BreadcrumbList"
-      ]
-    },
-    "building-developer-communities.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "clodo-framework-enterprise-roi.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-infrastructure-myth.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-workers-tutorial-beginners.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "debugging-silent-build-failures.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "index.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "instant-try-it-impact.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "stackblitz-integration-journey.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "v8-isolates-comprehensive-guide.amp": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "building-developer-communities": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "cloudflare-infrastructure-myth": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "debugging-silent-build-failures": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "instant-try-it-impact": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "stackblitz-integration-journey": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "v8-isolates-comprehensive-guide": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "fintech-payment-platform": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "healthcare-saas-platform": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "welcome": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-api-simplification-variant-a": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-api-simplification-variant-b": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-promise-to-reality-variant-a": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "clodo-framework-promise-to-reality-variant-b": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "migrate": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "multi-tenant-saas": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "performance-dashboard": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "privacy": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "roi-calculator": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "saas-product-startups-cloudflare-case-studies": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "structured-data": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "thanks": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "subscribe": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "what-is-edge-computing": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    }
-  },
-  "pagesByPath": {
-    "blog/index.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "case-studies/index.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "community/welcome.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "index.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ],
-      "faqs": [
-        {
-          "name": "What is Clodo Company?",
-          "acceptedAnswer": "Clodo Company is a leading developer productivity tooling startup to accelerate cloudflare worker services based serverless application development for startup & enterprise SaaS development"
-        },
-        {
-          "name": "How does Clodo cloud framework` work?",
-          "acceptedAnswer": "Our cloud suite is a productivity toolkit for service providers that offers an instant serverless application and worker services. It provides a pre-built scaffolding capability for Cloudflare development teams to build production SaaS applications 10x faster with built-in security, multi-tenancy, and cost optimization."
-        }
-      ]
-    },
-    "multi-tenant-saas.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "pricing.html": {
-      "type": "FAQPage",
-      "requiredSchemas": [
-        "FAQPage",
-        "BreadcrumbList",
-        "SoftwareApplication",
-        "Article"
-      ]
-    },
-    "serverless-framework-comparison.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "subscribe.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "what-is-cloudflare-workers.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage"
-      ]
-    },
-    "what-is-edge-computing.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList",
-        "FAQPage",
-        "Article"
-      ],
-      "schema": {
-        "type": "TechArticle",
-        "headline": "What Is Edge Computing? A Developer's Explanation",
-        "description": "What edge computing is, why distance sets a floor on response time, what to run at the edge and what to keep in a central region.",
-        "url": "https://www.clodo.dev/what-is-edge-computing",
-        "datePublished": "2026-02-08",
-        "author": "Clodo Framework",
-        "keywords": [
-          "cloudflare",
-          "edge computing",
-          "clodo framework",
-          "serverless",
-          "cloudflare workers"
-        ],
-        "citation": [
-          "https://en.wikipedia.org/wiki/Edge_computing",
-          "https://www.cloudflare.com/learning/serverless/what-is-edge-computing/",
-          "https://developers.cloudflare.com/workers/reference/how-workers-works/"
-        ],
-        "metrics": [
-          {
-            "name": "Minimum round trip over 100 km",
-            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
-            "value": 1,
-            "unitText": "ms"
-          },
-          {
-            "name": "Minimum round trip over 1,000 km",
-            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
-            "value": 10,
-            "unitText": "ms"
-          },
-          {
-            "name": "Minimum round trip over 5,600 km",
-            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
-            "value": 56,
-            "unitText": "ms"
-          },
-          {
-            "name": "Minimum round trip over 17,000 km",
-            "description": "Calculated for light in optical fibre at 200,000 km a second. Real routes are longer.",
-            "value": 170,
-            "unitText": "ms"
-          }
-        ],
-        "wordCount": 670
-      },
-      "howTo": {
-        "name": "Put a service on the edge in 5 steps",
-        "description": "Generate a Cloudflare Workers service with Clodo, check it and deploy it.",
-        "totalTime": "PT15M",
-        "steps": [
-          {
-            "name": "Generate a service",
-            "text": "Run `npx -p @tamyla/clodo-framework clodo-service create` and answer the questions about name, type and domain."
-          },
-          {
-            "name": "Install its packages",
-            "text": "Go into the new folder and run `npm install`."
-          },
-          {
-            "name": "Run it on your machine",
-            "text": "Start it with `npx wrangler dev` and open the address it prints."
-          },
-          {
-            "name": "Check the project",
-            "text": "Run `npx clodo-service doctor` to find missing files and settings."
-          },
-          {
-            "name": "Deploy it",
-            "text": "Run `npx wrangler deploy`. The service is live in every location within seconds."
-          }
-        ]
-      }
-    },
-    "worker-scaffolding-tools.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    },
-    "wrangler-to-clodo-migration.html": {
-      "type": "WebPage",
-      "requiredSchemas": [
-        "WebSite",
-        "BreadcrumbList"
-      ]
-    }
-  }
 }

@@ -44,22 +44,6 @@
         "storageKey": "clodo-announcement-workers-guide-tip",
         "delayMs": 3000
       }
-    ],
-    "/pricing": [
-      {
-        "id": "pricing-discount",
-        "type": "warning",
-        "title": "Limited Time Offer",
-        "message": "Early adopters get 20% off the first year. Use code EARLY2025.",
-        "icon": "🎁",
-        "cta": {
-          "text": "Get discount",
-          "url": "/pricing#early-bird"
-        },
-        "dismissible": true,
-        "storageKey": "clodo-announcement-pricing-discount",
-        "delayMs": 2000
-      }
     ]
   },
   "types": {

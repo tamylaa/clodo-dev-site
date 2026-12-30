@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('preload -> stylesheet mapping', () => {
   test('preloaded styles become applied styles and no console syntax errors', async ({ page }) => {
-    const url = process.env.TEST_BASE_URL || 'http://localhost:8000/cloudflare-top-10-saas-edge-computing-workers-case-study-docs';
+    const url = process.env.TEST_BASE_URL || 'http://localhost:8000/blog/cloudflare-infrastructure-myth';
 
     const consoleMessages = [];
     const networkErrors = [];
@@ -50,13 +50,13 @@ test.describe('preload -> stylesheet mapping', () => {
   test('falls back to fetching external manifest when inline manifest missing', async ({ page }) => {
     // TODO: Fix flakiness caused by CSP/environment differences. Currently skipped until we can reliably simulate
     // inline manifest removal without CSP blocking local asset loads.
-    const url = process.env.TEST_BASE_URL || 'http://localhost:8000/cloudflare-top-10-saas-edge-computing-workers-case-study-docs';
+    const url = process.env.TEST_BASE_URL || 'http://localhost:8000/components';
 
     const consoleMessages = [];
     page.on('console', msg => consoleMessages.push({ type: msg.type(), text: msg.text() }));
 
     // Intercept the HTML response and strip the inline manifest script to simulate a deployment transform
-    await page.route('**/cloudflare-top-10-saas-edge-computing-workers-case-study-docs', async (route) => {
+    await page.route('**/components', async (route) => {
       const res = await route.fetch();
       let text = await res.text();
       // Remove any inline manifest script tags (match across lines)
@@ -90,10 +90,10 @@ test.describe('preload -> stylesheet mapping', () => {
     const found = consoleMessages.some(m => /Fetched asset manifest fallback|Attempting to fetch \/asset-manifest.json/i.test(m.text));
     expect(found, `Expected manifest fallback logs in console, got: ${JSON.stringify(consoleMessages)}`).toBeTruthy();
 
-    // Ensure the page-specific stylesheet was applied
+    // Ensure the site stylesheet was applied
     const styleSheetHrefs = await page.evaluate(() => Array.from(document.styleSheets || []).map(s => s.href).filter(Boolean));
-    const expectedPartial = 'styles-cloudflare-top-10-saas-edge-computing-workers-case-study-docs';
-    const hasPageCss = styleSheetHrefs.some(h => h && h.includes(expectedPartial));
-    expect(hasPageCss, `Expected page-specific CSS to be present in document.styleSheets: ${JSON.stringify(styleSheetHrefs)}`).toBeTruthy();
+    const expectedPartial = '/styles.';
+    const hasCss = styleSheetHrefs.some(h => h && h.includes(expectedPartial));
+    expect(hasCss, `Expected the site CSS to be present in document.styleSheets: ${JSON.stringify(styleSheetHrefs)}`).toBeTruthy();
   });
 });

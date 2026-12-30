@@ -44,7 +44,6 @@ class SEOTester {
         const pages = [
             '/',
             '/wrangler-to-clodo-migration',
-            '/ruby-on-rails-cloudflare-integration',
             '/serverless-framework-comparison',
             '/worker-scaffolding-tools',
             '/advanced-cloudflare-workers-tutorial'
@@ -136,8 +135,7 @@ class SEOTester {
         console.log('🌍 Testing hreflang tags...');
 
         const pages = [
-            '/wrangler-to-clodo-migration',
-            '/ruby-on-rails-cloudflare-integration'
+            '/wrangler-to-clodo-migration'
         ];
 
         const results = [];
@@ -191,7 +189,6 @@ class SEOTester {
             const expectedUrls = [
                 'https://www.clodo.dev/',
                 'https://www.clodo.dev/wrangler-to-clodo-migration',
-                'https://www.clodo.dev/ruby-on-rails-cloudflare-integration',
                 'https://www.clodo.dev/serverless-framework-comparison',
                 'https://www.clodo.dev/worker-scaffolding-tools',
                 'https://www.clodo.dev/advanced-cloudflare-workers-tutorial'
@@ -269,7 +266,6 @@ class SEOTester {
 
         const pages = [
             { path: '/wrangler-to-clodo-migration', minWords: 800 },
-            { path: '/ruby-on-rails-cloudflare-integration', minWords: 600 },
             { path: '/serverless-framework-comparison', minWords: 700 },
             { path: '/worker-scaffolding-tools', minWords: 500 },
             { path: '/advanced-cloudflare-workers-tutorial', minWords: 600 }

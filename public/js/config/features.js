@@ -121,13 +121,6 @@ const FEATURES = {
     rollout: 0,
     experimental: true,
   },
-  
-  BREVO_CHAT: {
-    enabled: true,
-    description: 'Brevo live chat widget for visitor engagement',
-    rollout: 100,
-    dependencies: ['ES6_MODULES'],
-  },
 };
 
 /**

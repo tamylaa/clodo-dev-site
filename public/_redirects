@@ -27,6 +27,10 @@
 /index.amp.html / 301
 /blog/index.amp.html /blog 301
 /case-studies/index.html /case-studies 301
+/case-studies/healthcare-saas-platform /case-studies 301
+/case-studies/healthcare-saas-platform.html /case-studies 301
+/case-studies/fintech-payment-platform /case-studies 301
+/case-studies/fintech-payment-platform.html /case-studies 301
 
 # Common misspellings and variations
 /framewrok / 301
@@ -60,6 +64,9 @@
 /serverless-architecture-best-practices /development-deployment-guide 301
 /resources/case-studies /case-studies 301
 /services/consulting /pricing 301
+/roi-calculator /pricing 301
+/ruby-on-rails-cloudflare-integration /workers-boilerplate 301
+/amp/en/cloudflare-top-10-saas-edge-computing-workers-case-study-docs.amp /saas-product-startups-cloudflare-case-studies 301
 /amp/en/cloudflare-stream-complete-guide.amp /cloudflare-stream-complete-guide 301
 /blog/enterprise-software-guide /cloudflare-workers-enterprise-features 301
 /clodo-cloud-service /product 301
@@ -108,7 +115,7 @@
 /github https://github.com/tamylaa/clodo-framework 301
 /twitter https://twitter.com/clodoframework 301
 /linkedin https://linkedin.com/company/clodo-framework 301
-/discord https://discord.gg/clodo 301
+/discord /community/welcome 301
 
 # Newsletter and contact
 /contact /about 301

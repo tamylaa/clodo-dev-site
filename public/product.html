@@ -96,24 +96,15 @@ npx clodo-service db migrate \
             </div>
         </section>
 
-        <section class="ck-section ck-section--soft" id="social-proof" aria-labelledby="proof-title">
+        <section class="ck-section ck-section--soft" id="project-status" aria-labelledby="status-title">
             <div class="ck-wrap">
-                <h2 id="proof-title">Who uses it</h2>
-                <div class="ck-grid ck-grid--3">
-                    <article class="ck-card">
-                        <h3><a class="ck-card__link" href="/case-studies/healthcare-saas-platform">Healthcare: 67% Development Cost Savings</a></h3>
-                        <p>Fortune 500 healthcare company cut custom software development costs from $180K to $60K while maintaining 99.9% uptime.</p>
-                    </article>
-                    <article class="ck-card">
-                        <h3><a class="ck-card__link" href="/case-studies/fintech-payment-platform">FinTech: payment platform migration</a></h3>
-                        <p>Regional bank migrated legacy payment systems to Clodo Framework.</p>
-                    </article>
-                    <figure class="ck-card" style="margin:0">
-                        <blockquote style="margin:0;padding:0;border:0;background:none"><p>"Migrated our auth service from Lambda in a weekend. Cold starts went from 800ms to literally zero. Our users in Australia finally stopped complaining."</p></blockquote>
-                        <figcaption class="ck-note">Senior Engineer, Series B SaaS Startup. Verified User.</figcaption>
-                    </figure>
-                </div>
-                <p class="ck-note" style="margin-top:1.5rem">500+ companies. Join thousands of developers in our community.</p>
+                <h2 id="status-title">How to judge it for yourself</h2>
+                <p>Clodo is a young project and has no customer stories to show you yet. You can check it without trusting us:</p>
+                <ul class="ck-list">
+                    <li>Run <code>db migrate --dry-run</code>. It lists what would happen and changes nothing.</li>
+                    <li>Read the <a href="https://github.com/tamylaa/clodo-framework#status--read-this-before-adopting" rel="noopener">status section</a> of the README. It says which parts are tested and which are not.</li>
+                    <li>Read the <a href="https://github.com/tamylaa/clodo-framework" rel="noopener">source code</a>. It is all public, under the MIT license.</li>
+                </ul>
             </div>
         </section>
     </main>

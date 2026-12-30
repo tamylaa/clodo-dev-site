@@ -24,7 +24,7 @@
   # Content Security Policy (CSP)
   # Note: We allow cloudflareinsights.com for beacon loading but prevent auto-injected versions
   # Note: We allow frame-src for Brevo chat widget integration
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com; script-src-elem 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com https://conversations-widget.brevo.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; frame-src https://conversations-widget.brevo.com; connect-src 'self' https://api.github.com https://api.brevo.com https://www.google-analytics.com https://www.googletagmanager.com https://static.cloudflareinsights.com https://conversations-widget.brevo.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.brevo.com;
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com; script-src-elem 'self' 'nonce-N0Nc3Cl0d0' https://static.cloudflareinsights.com https://www.googletagmanager.com https://www.google-analytics.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; frame-src 'none'; connect-src 'self' https://api.github.com https://api.brevo.com https://www.google-analytics.com https://www.googletagmanager.com https://static.cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.brevo.com;
 
   # HTTPS Enforcement
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
@@ -124,12 +124,6 @@
 
 /google1234567890abcdef
   X-Robots-Tag: noindex, nofollow
-
-/roi-calculator
-  X-Robots-Tag: noindex, follow
-
-/ruby-on-rails-cloudflare-integration
-  X-Robots-Tag: noindex, follow
 
 # Old page experiments. Each one repeats a page that is indexed
 /experiments/*
@@ -244,3 +238,6 @@
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
   Service-Worker-Allowed: /
+
+/request-received
+  X-Robots-Tag: noindex, follow

@@ -31,15 +31,17 @@ const TEXT_RULES = [
     ['broken text encoding', /Ã[\u0080-\u00BF¢©¨±³]|â€|ï¸|ðŸ|Â[·©®]|\uFFFD|📝[‘ˆ]|💺🇸/g, {}],
     ['code shown as text', /"@(?:context|type)"\s*:|^\s*["}\]]{2,},?\s|var\(--[\w-]+\)\s*;?\s*"/g, { '/what-is-edge-computing': 1 }],
     ['template placeholder', /GA_MEASUREMENT_ID|YOUR_[A-Z]+_HERE|lorem ipsum/gi, {}],
-    ['false claim: cold starts', /\b(?:zero|no|eliminat\w+) cold[- ]starts?\b|\b0 ?ms cold/gi, { '/pricing': 1, '/case-studies': 1, '/case-studies/fintech-payment-platform': 1, '/case-studies/healthcare-saas-platform': 1 }],
-    ['false claim: certification', /\b(?:SOC ?2|PCI[- ]DSS|HIPAA)[^.]{0,20}\b(?:certified|compliant)\b/gi, { '/pricing': 1, '/faq': 1, '/cloudflare-workers-enterprise-features': 1, '/case-studies': 1, '/case-studies/fintech-payment-platform': 1, '/case-studies/healthcare-saas-platform': 1 }],
+    ['false claim: cold starts', /\b(?:zero|no|eliminat\w+) cold[- ]starts?\b|\b0 ?ms cold/gi, { '/pricing': 1 }],
+    ['false claim: certification', /\b(?:SOC ?2|PCI[- ]DSS|HIPAA)[^.]{0,20}\b(?:certified|compliant)\b/gi, { '/pricing': 1, '/faq': 1, '/cloudflare-workers-enterprise-features': 1 }],
+    // Clodo has no customers to name yet. Add a path here together with the evidence
+    ['customer claim without evidence', /\b[\d,]{2,}\+ (?:\w+ )?(?:companies|developers|enterprises|teams|deployments|customers|subscribers|users)\b|\btrusted by\b|\bjoin (?:the )?(?:thousands|hundreds|[\d,]+)\b|\bverified user\b|\bour customers (?:say|love|report)\b|\bteams using clodo\b/gi, {}],
     ['out-of-date fact', /\b(?:200|250|275|300|310)\+ (?:data cent(?:er|re)s|edge locations|cities|locations|PoPs)/gi, {}],
 ];
 
 /** JSON-LD types we write. Anything else came from an old data file */
 const SCHEMA_TYPES = new Set([
     'Organization', 'WebSite', 'SoftwareApplication', 'BreadcrumbList', 'WebPage', 'AboutPage', 'CollectionPage',
-    'Article', 'TechArticle', 'BlogPosting', 'FAQPage', 'HowTo', 'ImageObject', 'VideoObject',
+    'Article', 'TechArticle', 'BlogPosting', 'FAQPage', 'HowTo', 'ImageObject', 'VideoObject', 'Service',
 ]);
 
 const count = (html, pattern) => (html.match(pattern) ?? []).length;

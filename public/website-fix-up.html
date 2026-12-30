@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Title, description, social tags and JSON-LD are written at build time from data/seo/page-meta.json -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Website Fix-Up: $149, Pay After You See the Result</title>
+    <meta name="description" content="We fix up to ten problems from your free site audit within five working days, for a fixed $149. You pay after you have seen the scores from before and after.">
+    <link rel="canonical" href="https://www.clodo.dev/website-fix-up">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#0b1220">
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header>
+        <!--#include file="../templates/nav-main.html" -->
+    </header>
+
+    <main id="main-content" class="ck-page">
+<nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <div class="ck-wrap ck-section">
+            <div class="ck-split">
+                <div>
+                    <h1>Your website, fixed for $149</h1>
+                    <p class="ck-lead">Run the free audit, send us the address, and we fix up to ten of the problems it finds. You pay after you have seen the scores from before and after.</p>
+                    <ul class="ck-list">
+                        <li>One fixed price for one website</li>
+                        <li>Done within five working days of getting access</li>
+                        <li>No improvement, no invoice</li>
+                    </ul>
+                    <p><a class="ck-btn ck-btn--quiet" href="https://visibility.clodo.dev/audit">Run the free audit first</a></p>
+                </div>
+                <form class="ck-card ck-form" id="fix-form" action="/request-fix" method="post">
+                    <h2>Ask for a fix-up</h2>
+                    <p>Nothing is charged now. We look at your site and reply with what we would fix.</p>
+                    <input type="text" name="company_fax" class="hp-field" aria-hidden="true" tabindex="-1" autocomplete="off">
+                    <label for="fix-site">Website address</label>
+                    <input id="fix-site" name="site" type="text" inputmode="url" autocomplete="url" placeholder="example.com" maxlength="200" required>
+                    <label for="fix-email">Email address</label>
+                    <input id="fix-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@company.com" maxlength="200" required>
+                    <label class="ck-check"><input type="checkbox" name="consent" value="1" required> <span>You may email me about this request. See the <a href="/privacy">privacy policy</a>.</span></label>
+                    <button type="submit" class="ck-btn">Send request</button>
+                    <p id="fix-status" class="ck-note" role="status" aria-live="polite">Prefer email? Write to <a href="mailto:product@clodo.dev?subject=Website%20fix-up">product@clodo.dev</a>.</p>
+                </form>
+            </div>
+
+            <section class="ck-block" aria-labelledby="included">
+                <h2 id="included">What is included</h2>
+                <div class="ck-table" tabindex="0" role="region" aria-label="What the fix-up includes and what it does not"><table><caption>You choose the ten fixes with us before we start.</caption><thead><tr><th scope="col">We fix</th><th scope="col">Not included</th></tr></thead><tbody>
+<tr><td>Titles, descriptions and headings</td><td>New pages or a redesign</td></tr>
+<tr><td>Structured data for search engines and AI assistants</td><td>Writing articles</td></tr>
+<tr><td>Broken links and redirects</td><td>Moving to another host or system</td></tr>
+<tr><td>Oversized images and scripts that slow pages down</td><td>Advertising or link building</td></tr>
+<tr><td>Text contrast, labels and other accessibility problems</td><td>A promise about rankings. Nobody can make one</td></tr>
+</tbody></table></div>
+            </section>
+
+            <section class="ck-block" aria-labelledby="steps">
+                <h2 id="steps">How it works</h2>
+                <ol class="ck-steps">
+                    <li><h3>You send the address</h3><p>We run the audit, look at the site ourselves, and send you the list of fixes we suggest. If your site does not need us, we say so.</p></li>
+                    <li><h3>You give us access</h3><p>An editor account or a place to send the changes is enough. Please never send a password by email.</p></li>
+                    <li><h3>We fix and measure</h3><p>You get the scores from before and after, and a list of what changed.</p></li>
+                    <li><h3>You decide and pay</h3><p>We send an invoice for $149 once you have seen the result. If the scores did not improve, there is nothing to pay.</p></li>
+                </ol>
+            </section>
+
+            <section class="ck-block" aria-labelledby="proof">
+                <h2 id="proof">Have you done this before?</h2>
+                <p>On our own site. The phone score for performance went from 72 to 94, and accessibility and SEO reached 100. The <a href="/case-studies">case study</a> also shows what did not improve. You would be one of our first customers, which is why you pay last.</p>
+            </section>
+        </div>
+    </main>
+
+    <!--#include file="../templates/footer.html" -->
+
+    <script src="/js/pages/fix-form.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/init-systems.js" defer nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/config/features.js" nonce="N0Nc3Cl0d0"></script>
+    <script type="module" src="/js/main.js" nonce="N0Nc3Cl0d0"></script>
+    <script src="/js/analytics.js" defer nonce="N0Nc3Cl0d0"></script>
+</body>
+</html>

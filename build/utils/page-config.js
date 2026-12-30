@@ -48,12 +48,6 @@ export function resolvePageCssBundle(file) {
     if (file.match(/blog[\\/]/)) return 'blog';
     if (file.match(/case-studies[\\/]/)) return 'case-studies';
 
-    // Exact-match pages
-    const exactMap = {
-        'cloudflare-top-10-saas-edge-computing-workers-case-study-docs': 'cloudflare-top-10-saas-edge-computing-workers-case-study-docs',
-    };
-    if (exactMap[fileName]) return exactMap[fileName];
-
     // Substring-match pages
     if (fileName.includes('subscribe')) return 'subscribe';
 
@@ -66,5 +60,4 @@ export function resolvePageCssBundle(file) {
  */
 export const PAGE_CSS_REPLACEMENTS = [
     { href: 'css/pages/case-studies.css', manifestKey: 'styles-case-studies.css' },
-    { href: 'css/pages/cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css', manifestKey: 'styles-cloudflare-top-10-saas-edge-computing-workers-case-study-docs.css' },
 ];

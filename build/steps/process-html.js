@@ -155,6 +155,7 @@ function hashScriptPaths(content, assetManifest) {
             { name: 'ui/navigation-component.js',         key: 'js/ui/navigation-component.js' },
             { name: 'pages/cloudflare-workers-guide.js',  key: 'js/pages/cloudflare-workers-guide.js' },
             { name: 'pages/cost-calculator.js',            key: 'js/pages/cost-calculator.js' },
+            { name: 'pages/fix-form.js',                   key: 'js/pages/fix-form.js' },
             { name: 'pages/cloudflare-framework.js',      key: 'js/pages/cloudflare-framework.js' },
             { name: 'pages/workers-boilerplate.js',       key: 'js/workers-boilerplate.js',
               fallbackKey: 'js/pages/workers-boilerplate.js' },
@@ -228,7 +229,7 @@ function buildHeaderCriticalCss(file) {
 const DEFER_SCRIPTS = [
     'component-nav.js', 'analytics.js', 'github-integration.js', 'lazy-loading.js',
     'scroll-animations.js', 'main.js', 'defer-css.js', 'config/features.js',
-    'features/index.js', 'features/newsletter.js', 'features/brevo-chat.js',
+    'features/index.js', 'features/newsletter.js',
     'ui/index.js', 'pages/cloudflare-workers-guide.js', 'pages/cloudflare-framework.js',
 ];
 

@@ -6,7 +6,7 @@ const PAGES = [
     '/faq.html',
     '/examples.html',
     '/wrangler-to-clodo-migration.html',
-    '/ruby-on-rails-cloudflare-integration.html',
+    '/website-fix-up.html',
     '/serverless-framework-comparison.html',
     '/worker-scaffolding-tools.html',
     '/advanced-cloudflare-workers-tutorial.html'

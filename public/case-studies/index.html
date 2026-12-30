@@ -21,31 +21,37 @@
     <main id="main-content" class="ck-page">
 <nav class="breadcrumbs" aria-label="Breadcrumb"></nav>
         <div class="ck-wrap ck-section">
-            <h1>Case studies</h1>
-            <p class="ck-lead">Two projects in regulated industries: what they started with, how the work was split into phases, and what changed.</p>
-            <div class="ck-grid ck-grid--2 ck-block">
-                <article class="ck-card">
-                    <p class="ck-eyebrow">Healthcare</p>
-                    <h2><a href="/case-studies/healthcare-saas-platform">Healthcare SaaS platform</a></h2>
-                    <p>How a Fortune 500 healthcare company transformed their patient data platform, reducing development costs from $180K to $60K while achieving 99.9% uptime.</p>
-                    <p><strong>Covers:</strong> architecture choice, timeline by phase, development and running costs.</p>
-                    <p><a class="ck-btn ck-btn--quiet" href="/case-studies/healthcare-saas-platform">Read the healthcare case study</a></p>
-                </article>
-                <article class="ck-card">
-                    <p class="ck-eyebrow">FinTech</p>
-                    <h2><a href="/case-studies/fintech-payment-platform">FinTech payment platform</a></h2>
-                    <p>How a regional bank transformed their payment processing infrastructure, reducing operational costs by 80% while achieving zero-downtime migration.</p>
-                    <p><strong>Covers:</strong> phased cutover, rollback planning, cost comparison and lessons learned.</p>
-                    <p><a class="ck-btn ck-btn--quiet" href="/case-studies/fintech-payment-platform">Read the FinTech case study</a></p>
-                </article>
-            </div>
-            <section class="ck-block" aria-labelledby="others">
-                <h2 id="others">How other companies use Cloudflare</h2>
-                <p>Clodo builds on Cloudflare, so its larger customers are useful examples too. We <a href="/saas-product-startups-cloudflare-case-studies">checked which well-known sites use Cloudflare</a> and what five of them published about it.</p>
+            <h1>Case study: fixing clodo.dev</h1>
+            <p class="ck-lead">In December 2026 we worked through our own website. These are the scores from before and after, what we changed, and what did not improve.</p>
+            <section class="ck-block" aria-labelledby="numbers">
+                <h2 id="numbers">The numbers</h2>
+                <div class="ck-table" tabindex="0" role="region" aria-label="Lighthouse scores of the live home page, before and after"><table><caption>Lighthouse scores of the live home page, out of 100, measured on 30 December 2026 just before and after the change.</caption><thead><tr><td></td><th scope="col">Phone, before</th><th scope="col">Phone, after</th><th scope="col">Desktop, before</th><th scope="col">Desktop, after</th></tr></thead><tbody>
+<tr><th scope="row">Performance</th><td>72</td><td>94</td><td>75</td><td>97</td></tr>
+<tr><th scope="row">Accessibility</th><td>95</td><td>100</td><td>95</td><td>100</td></tr>
+<tr><th scope="row">SEO</th><td>92</td><td>100</td><td>92</td><td>100</td></tr>
+<tr><th scope="row">Best practices</th><td>96</td><td>82</td><td>78</td><td>81</td></tr>
+</tbody></table></div>
+                <p>The best practices score on phones fell. The one remaining warning comes from a script that Cloudflare adds to block bots. Without that script, the same page scored 100.</p>
             </section>
-            <section class="ck-block" aria-labelledby="start">
-                <h2 id="start">Plan your own project</h2>
-                <p>Start with a <a href="/how-to-migrate-from-wrangler">migration from plain Wrangler</a>, read about <a href="/multi-tenant-saas">one database per customer</a>, or see <a href="/pricing">what consulting covers</a>.</p>
+            <section class="ck-block" aria-labelledby="changed">
+                <h2 id="changed">What made the difference</h2>
+                <ul class="ck-list">
+                    <li><strong>A chat widget nobody could use.</strong> It added 400 KB and about a second of work to every page view, and in our tests it removed itself before anyone could click it. Taking it off the first load moved the phone score from 75 to 98 on our test server.</li>
+                    <li><strong>A contact form that went nowhere.</strong> The form on the pricing page had no program behind it, so every message was lost.</li>
+                    <li><strong>Wrong facts for search engines.</strong> A script told them the software was at version 1.0.0 and linked to a GitHub account that did not exist.</li>
+                    <li><strong>Commands that could not work.</strong> Several pages told readers to install packages that were never published.</li>
+                    <li><strong>Text that was hard to read.</strong> We fixed contrast and labels until an automated accessibility check found nothing on all 49 indexed pages, in light and dark mode.</li>
+                    <li><strong>Claims without evidence.</strong> We removed every number and quote that we could not back up with a source.</li>
+                </ul>
+            </section>
+            <section class="ck-block" aria-labelledby="unknown">
+                <h2 id="unknown">What we do not know yet</h2>
+                <p>Whether more people will find the site. Better scores do not guarantee better rankings or more visitors, and it takes weeks to see. We will add the result here.</p>
+            </section>
+            <section class="ck-block" aria-labelledby="next">
+                <h2 id="next">Check your own site</h2>
+                <p>The <a href="https://visibility.clodo.dev/audit">free audit</a> looks for the same kinds of problems on any page. If you would like them fixed for you, see the <a href="/website-fix-up">website fix-up</a>.</p>
+                <p><a class="ck-btn" href="https://visibility.clodo.dev/audit">Audit a page for free</a> <a class="ck-btn ck-btn--quiet" href="/website-fix-up">Have it fixed for $149</a></p>
             </section>
         </div>
     </main>

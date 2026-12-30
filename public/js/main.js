@@ -454,20 +454,6 @@ async function initDeferred() {
             console.error('[Main.js] Failed to load error tracking:', error);
         }
     }
-    
-    // Brevo Chat (engagement magnet)
-    if (window.FeatureFlags.isFeatureEnabled('BREVO_CHAT')) {
-        try {
-            const BrevoChat = await import('./features/brevo-chat.js');
-            const chatManager = new BrevoChat.default();
-            chatManager.init({
-                websiteId: '68fe79edfbaca7d0230ae87d' // Your Brevo website ID
-            });
-            console.log('[Main.js] ✓ Brevo chat loaded');
-        } catch (error) {
-            console.error('[Main.js] Failed to load Brevo chat:', error);
-        }
-    }
 }
 
 /**

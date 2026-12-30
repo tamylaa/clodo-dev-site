@@ -157,7 +157,7 @@ jobs:
 
       - name: Production manifest + CSS smoke check (case study)
         continue-on-error: true
-        run: node tools/check-production-css.mjs https://www.clodo.dev/cloudflare-top-10-saas-edge-computing-workers-case-study-docs
+        run: node tools/check-production-css.mjs https://www.clodo.dev/case-studies
         env:
           NODE_TLS_REJECT_UNAUTHORIZED: '0'
           CHECK_CHALLENGE_AS_WARNING: 'true'  # non-fatal override for transient Cloudflare challenges

@@ -22,12 +22,6 @@ class ContentAnalyzer {
                 expectedTraffic: 5400
             },
             {
-                path: '/ruby-on-rails-cloudflare-integration.html',
-                targetKeyword: 'ruby on rails for cloudflare',
-                publishDate: '2025-12-21',
-                expectedTraffic: 320
-            },
-            {
                 path: '/serverless-framework-comparison.html',
                 targetKeyword: 'serverless',
                 publishDate: '2025-12-21',
