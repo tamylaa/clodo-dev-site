@@ -6,7 +6,7 @@ test.describe('SEO & Robots checks', () => {
   test('index.html should be indexable (meta robots)', async ({ page }) => {
     await page.goto(`${BASE}/index.html`);
     const robots = await page.$eval('meta[name="robots"]', el => el.getAttribute('content'));
-    expect(robots).toContain('index');
+    expect(robots).toMatch(/^index\b/);
   });
 
   test('performance-dashboard should have noindex meta', async ({ page }) => {
@@ -18,7 +18,7 @@ test.describe('SEO & Robots checks', () => {
   test('subscribe page should be indexable (meta robots)', async ({ page }) => {
     await page.goto(`${BASE}/subscribe.html`);
     const robots = await page.$eval('meta[name="robots"]', el => el.getAttribute('content'));
-    expect(robots).toContain('index');
+    expect(robots).toMatch(/^index\b/);
   });
 
   test('thank-you and 404 pages should be noindex and have explicit _headers entry', async ({ request }) => {

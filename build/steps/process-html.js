@@ -122,9 +122,8 @@ function injectHeroImage(content, file, fileName, pathPrefix, pageConfig, images
             const locale = detectLocaleFromPath(join('public', file));
             const entries = [];
             for (const imgId of config.images) {
-                // Exact match first, then fuzzy (id contains the short alias)
-                const found = imagesManifest.find(i => i.id === imgId)
-                    || imagesManifest.find(i => i.id.includes(imgId) && !i.id.endsWith('.svg'));
+                // Exact ids only: a partial match once picked an unrelated image as the hero
+                const found = imagesManifest.find(i => i.id === imgId);
                 if (found) entries.push(found);
             }
             const chosen = entries.length ? entries : findImageEntriesForPage(imagesManifest, file, locale);

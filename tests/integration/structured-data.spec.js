@@ -388,6 +388,16 @@ test.describe('Structured Data Hub Tests', () => {
         expect(pngSource).toBeTruthy();
     });
 
+    test('should fill every media slot on the case studies page', async ({ page }) => {
+        await page.goto('/saas-product-startups-cloudflare-case-studies.html');
+        const slots = await page.$$eval('figure[data-media-slot]', figures => figures.map(figure => ({
+            id: figure.dataset.mediaSlot,
+            alt: figure.querySelector('img')?.getAttribute('alt') ?? null,
+        })));
+        expect(slots.length).toBeGreaterThan(0);
+        for (const slot of slots) expect(slot.alt, `slot ${slot.id} needs an image with alt text`).toBeTruthy();
+    });
+
     test('should work across different pages', async ({ page }) => {
         // Only test pages that have init-systems.js loaded
         const pages = [

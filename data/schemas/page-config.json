@@ -190,9 +190,7 @@
       "industry": "Enterprise SaaS Case Studies",
       "images": [
         "hero-collab",
-        "architecture-cloudflare-collab",
-        "benchmark-discord-shopify-github",
-        "screenshot-collab-features"
+        "architecture-cloudflare-collab"
       ],
       "metrics": [
         {

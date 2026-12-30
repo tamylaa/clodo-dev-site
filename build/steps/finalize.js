@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { resolvePageConfig } from '../utils/page-config.js';
+import { loadImagesManifest } from '../utils/image-helpers.js';
 
 export function generateBuildInfo() {
     console.log('📊 Generating build info...');
@@ -41,6 +42,23 @@ export function generateBuildInfo() {
     console.log(`✅ Wrote dist/build-info.json (schemaCount=${schemaCount})`);
 }
 
+/** URLs of the standalone ImageObject blocks in a page (nested ones are ignored) */
+function getTopLevelImageObjectUrls(content) {
+    const blocks = content.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+    return [...blocks]
+        .map(([, json]) => JSON.parse(json))
+        .filter(schema => schema['@type'] === 'ImageObject' && schema.url)
+        .map(schema => schema.url);
+}
+
+/** Ids of media slots that would show a caption with no image or video */
+function findEmptyMediaSlots(content) {
+    const slots = content.matchAll(/<figure\b[^>]*data-media-slot="([^"]+)"[^>]*>([\s\S]*?)<\/figure>/g);
+    return [...slots]
+        .filter(([, , inner]) => !/<(?:img|picture|video|iframe|svg)\b/i.test(inner))
+        .map(([, id]) => id);
+}
+
 /**
  * Post-build verification: every page with configured images must contain
  * a hero <picture>, ImageObject JSON-LD, and og:image meta tag.
@@ -48,6 +66,7 @@ export function generateBuildInfo() {
 export function verifySeoImageInjection() {
     try {
         const pageConfig = JSON.parse(readFileSync(join('data', 'schemas', 'page-config.json'), 'utf8'));
+        const imagesManifest = loadImagesManifest();
         const failures = [];
         const pagesToCheck = new Set();
 
@@ -66,9 +85,19 @@ export function verifySeoImageInjection() {
             if (config && Array.isArray(config.images) && config.images.length) {
                 const missing = [];
                 if (!content.includes('<picture class="hero-image"')) missing.push('picture');
-                if (!content.includes('"@type":"ImageObject"') && !content.includes('"@type": "ImageObject"')) missing.push('ImageObject JSON-LD');
+                // Check each configured image itself. Looking for any ImageObject is not
+                // enough: the publisher logo is one, so that passed with every image gone.
+                const imageObjectUrls = getTopLevelImageObjectUrls(content);
+                for (const id of config.images) {
+                    const entry = imagesManifest.find(i => i.id === id);
+                    if (!entry) { missing.push(`registry entry "${id}"`); continue; }
+                    if (!entry.alt || !entry.width || !entry.height) missing.push(`alt/width/height for "${id}"`);
+                    const src = entry.optimized?.png_1x || entry.optimized?.webp_1x || entry.file;
+                    if (!imageObjectUrls.some(url => url.endsWith(src))) missing.push(`ImageObject JSON-LD for "${id}"`);
+                }
+                for (const slot of findEmptyMediaSlots(content)) missing.push(`media for slot "${slot}"`);
                 if (!content.includes('property="og:image"') && !content.includes("property='og:image'")) missing.push('og:image meta');
-                // Only treat ImageObject + og:image as hard failures; missing <picture> is a warning
+                // Everything except a missing <picture> is a hard failure
                 const hardMissing = missing.filter(m => m !== 'picture');
                 if (hardMissing.length) failures.push({ page, missing: hardMissing });
                 else if (missing.length) console.warn(`[VERIFY] ⚠️  ${page}: ${missing.join(', ')} not injected (non-fatal)`);
