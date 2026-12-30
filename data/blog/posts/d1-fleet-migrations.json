@@ -16,7 +16,7 @@
     "SQLite",
     "wrangler"
   ],
-  "readingTime": 18,
+  "readingTime": 12,
   "schemas": {
     "article": true,
     "faq": true,
