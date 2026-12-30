@@ -25,7 +25,7 @@ const state = {
     baseUrl: '',
     defaultImage: '/assets/images/og-default.jpg',
     defaultAuthor: 'Clodo Framework Team',
-    twitterHandle: '@clodoframework',
+    twitterHandle: '',
 };
 
 /**
@@ -209,15 +209,11 @@ function addOrganizationSchema(options = {}) {
         url: state.baseUrl,
         logo: makeAbsoluteUrl(options.logo || '/assets/images/logo.svg'),
         description: options.description || 'Modern JavaScript framework for building scalable web applications',
-        sameAs: options.socialLinks || [
-            'https://github.com/clodoframework',
-            'https://twitter.com/clodoframework',
-            'https://linkedin.com/company/clodoframework',
-        ],
+        sameAs: options.socialLinks || ['https://github.com/tamylaa/clodo-framework'],
         contactPoint: {
             '@type': 'ContactPoint',
             contactType: 'Customer Support',
-            email: options.email || 'support@clodo.dev',
+            email: options.email || 'product@clodo.dev',
         },
     };
 

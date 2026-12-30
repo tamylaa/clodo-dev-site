@@ -25,7 +25,6 @@ import { init as navigationInit } from './ui/navigation-component.js';
 
 // Core modules are loaded as IIFEs and available on window object
 // import PerformanceMonitor from './core/performance-monitor.js';
-// import SEO from './core/seo.js';
 // import AccessibilityManager from './core/accessibility.js';
 
 /**
@@ -280,85 +279,6 @@ async function initPerformanceMonitoring() {
 }
 
 /**
- * Initialize SEO system
- * Sets up structured data and meta tags
- */
-async function initSEO() {
-    try {
-        const ensureSEOInit = async () => {
-            if (window.SEO && typeof window.SEO.init === 'function') return true;
-            console.warn('[Main.js] SEO not found on window, attempting dynamic import...');
-            try {
-                await import('./core/seo.js');
-                return !!(window.SEO && typeof window.SEO.init === 'function');
-            } catch (importErr) {
-                console.warn('[Main.js] Dynamic import of SEO failed. Skipping SEO initialization.', importErr);
-                return false;
-            }
-        };
-
-        const available = await ensureSEOInit();
-        if (!available) {
-            console.warn('[Main.js] SEO not available; attaching minimal shim to prevent runtime errors.');
-            window.SEO = window.SEO || {
-                init: () => {},
-                addOrganizationSchema: () => {},
-                addWebSiteSchema: () => {},
-                addSoftwareSchema: () => {},
-                addStructuredData: () => {},
-                setPageMeta: () => {},
-                makeAbsoluteUrl: (u) => (u || ''),
-                getCurrentMeta: () => ({ title: document.title, description: '', url: window.location.href }),
-            };
-            return;
-        }
-
-        // Initialize with defaults
-        window.SEO.init({
-            baseUrl: window.location.origin,
-            defaultImage: '/assets/images/og-default.jpg',
-            defaultAuthor: 'Clodo Framework Team',
-            twitterHandle: '@clodoframework',
-        });
-
-        // Add Organization schema (global)
-        window.SEO.addOrganizationSchema({
-            name: 'Clodo Framework',
-            logo: '/assets/images/logo.svg',
-            description: 'Modern JavaScript framework for building enterprise-grade web applications with unprecedented speed',
-            email: 'support@clodo.dev',
-            socialLinks: [
-                'https://github.com/clodoframework',
-                'https://twitter.com/clodoframework',
-            ],
-        });
-
-        // Add WebSite schema with search
-        window.SEO.addWebSiteSchema({
-            name: 'Clodo Framework',
-            description: 'Transform 6-month development cycles into 6 weeks with production-ready components',
-        });
-
-        // Page-specific schemas based on current page
-        const path = window.location.pathname;
-
-        if (path === '/' || path === '/index.html') {
-            // Homepage - Add Software schema
-            window.SEO.addSoftwareSchema({
-                name: 'Clodo Framework',
-                description: 'Modern JavaScript framework for building enterprise-grade web applications',
-                version: '1.0.0',
-                downloadUrl: window.location.origin + '/docs/quick-start',
-            });
-        }
-
-        console.log('[SEO] Initialized with structured data');
-    } catch (error) {
-        console.error('[Main.js] Failed to initialize SEO:', error);
-    }
-}
-
-/**
  * Initialize core features
  * These run immediately on page load
  */
@@ -367,9 +287,6 @@ async function initCore() {
     
     // Initialize performance monitoring
     await initPerformanceMonitoring();
-    
-    // Initialize SEO
-    await initSEO();
     
     // Initialize accessibility
     await initAccessibility();

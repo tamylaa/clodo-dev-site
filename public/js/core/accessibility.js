@@ -37,7 +37,6 @@ class AccessibilityManager {
         this.enhanceFormAccessibility();
         this.addLiveRegionSupport();
         this.monitorDynamicContent();
-        this.enhanceTouchTargets();
         this.trackInteractions();
 
         console.log('✅ Accessibility enhancements initialized');
@@ -362,29 +361,6 @@ class AccessibilityManager {
         });
 
         observer.observe(document.body, { childList: true, subtree: true });
-    }
-
-    /**
-     * Enhance touch targets for mobile accessibility
-     */
-    enhanceTouchTargets() {
-        // Ensure all clickable elements meet minimum size requirements (44x44px)
-        const minSize = 44;
-
-        // Exclude footer links to maintain consistent styling
-        document.querySelectorAll('a:not(.footer-section a), button, input[type="button"], input[type="submit"]').forEach(element => {
-            const rect = element.getBoundingClientRect();
-
-            if (rect.width < minSize || rect.height < minSize) {
-                // Add padding to meet minimum size
-                const currentPadding = parseInt(window.getComputedStyle(element).padding) || 0;
-                const neededPadding = Math.max(0, (minSize - Math.min(rect.width, rect.height)) / 2);
-
-                if (neededPadding > currentPadding) {
-                    element.style.padding = `${neededPadding}px`;
-                }
-            }
-        });
     }
 
     /**

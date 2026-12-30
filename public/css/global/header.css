@@ -36,15 +36,17 @@ header {
 /* Mobile layout adjustments */
 @media (width <= 767px) {
     .nav-container {
-        justify-content: space-between;
+        gap: var(--spacing-xs);
     }
     
+    /* Logo on the left, every button together on the right with the menu last */
     .logo {
         order: 1;
+        margin-right: auto;
     }
     
     .mobile-menu-toggle {
-        order: 3;
+        order: 5;
     }
     
     .nav-menu {
@@ -101,9 +103,7 @@ header {
 }
 
 .logo-text {
-    background: linear-gradient(135deg, var(--primary-color), var(--primary-dark, var(--primary-color)));
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--text-primary);
 }
 
 /* ===== MOBILE MENU TOGGLE ===== */
@@ -211,6 +211,11 @@ header {
 .nav-link {
     display: flex;
     align-items: center;
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
     padding: var(--spacing-md);
     color: var(--text-primary);
     text-decoration: none;
@@ -245,14 +250,18 @@ header {
 }
 
 .nav-dropdown-toggle::after {
-    content: "▾";
-    margin-left: 0.375rem;
-    font-size: 0.875rem;
-    transition: transform var(--transition-fast);
+    content: "";
+    width: 0.4375rem;
+    height: 0.4375rem;
+    margin: -0.1875rem 0 0 0.5rem;
+    border: solid currentcolor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
 }
 
 .nav-dropdown-toggle[aria-expanded="true"]::after {
-    transform: rotate(180deg);
+    margin-top: 0.1875rem;
+    transform: rotate(-135deg);
 }
 
 .nav-dropdown-menu {
@@ -269,59 +278,29 @@ header {
 
 .nav-dropdown-link {
     display: block;
-    padding: var(--spacing-sm) var(--spacing-lg);
-    color: var(--text-secondary);
+    padding: 0.625rem var(--spacing-lg);
+    color: var(--text-primary);
     text-decoration: none;
-    font-size: 0.875rem;
-    transition: all var(--transition-fast);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.nav-dropdown-link span {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--text-muted);
 }
 
 .nav-dropdown-link:hover {
-    background: var(--bg-hover, var(--bg-primary));
+    background: var(--bg-secondary);
     color: var(--primary-color);
 }
 
-.nav-dropdown-divider {
-    padding: var(--spacing-xs) var(--spacing-lg);
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted, var(--text-secondary));
-    margin-top: var(--spacing-sm);
-}
-
-/* Learn dropdown sections */
-.nav-dropdown-section {
-    margin: var(--spacing-sm) 0 var(--spacing-xs) 0;
-}
-
-.nav-dropdown-section-title {
-    padding: var(--spacing-sm) var(--spacing-lg) var(--spacing-xs) var(--spacing-lg) !important;
-    font-size: 0.875rem !important;
-    font-weight: 600 !important;
-    color: var(--text-primary) !important;
-    cursor: pointer;
-    border-bottom: 1px solid var(--border-color, rgb(255 255 255 / 10%));
-    margin-bottom: var(--spacing-xs);
-}
-
-.nav-dropdown-section-title:hover {
-    background: var(--bg-hover, var(--bg-primary)) !important;
-    color: var(--primary-color) !important;
-}
-
-.nav-dropdown-subitem {
-    padding: var(--spacing-xs) var(--spacing-lg) var(--spacing-xs) calc(var(--spacing-lg) + var(--spacing-md)) !important;
-    font-size: 0.8125rem !important;
-    color: var(--text-secondary) !important;
-    border-left: 2px solid transparent;
-}
-
-.nav-dropdown-subitem:hover {
-    background: var(--bg-hover, var(--bg-primary)) !important;
-    color: var(--primary-color) !important;
-    border-left-color: var(--primary-color);
+.nav-dropdown-link:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
 }
 
 /* ===== NAV ACTIONS (GitHub button, etc.) ===== */
@@ -347,6 +326,12 @@ header {
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
     transition: all var(--transition-fast);
+}
+
+.github-btn svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
 }
 
 .github-btn:hover {
@@ -407,9 +392,9 @@ header {
         min-width: 250px;
         background: var(--bg-primary);
         border: 1px solid var(--border-color);
-        border-radius: var(--radius-md);
-        box-shadow: 0 8px 16px rgb(0 0 0 / 10%);
-        margin-top: 0.5rem;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgb(15 23 42 / 14%);
+        margin-top: 0;
         z-index: 1001;
         max-height: 70vh;
         overflow-y: auto;

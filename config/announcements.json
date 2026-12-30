@@ -7,21 +7,21 @@
   "defaultDelayMs": 2500,
   "globalAnnouncements": [
     {
-      "id": "migration-2025",
+      "id": "fleet-guide-2026",
       "type": "info",
-      "title": "New: Migrate to Cloudflare",
-      "message": "Migrate from Vercel/Railway to Cloudflare with Clodo Framework. Get enterprise-grade performance and security.",
+      "title": "New guide",
+      "message": "One D1 database per customer? Here is how to migrate all of them in one run.",
       "icon": "ℹ️",
       "cta": {
-        "text": "Learn more",
-        "url": "/migrate"
+        "text": "Read it",
+        "url": "/docs/d1-fleet-migrations"
       },
       "dismissible": true,
-      "storageKey": "clodo-announcement-migration-2025",
+      "storageKey": "clodo-announcement-fleet-guide-2026",
       "delayMs": 2500,
       "excludePages": [
         "/cloudflare-workers-guide",
-        "/framework-comparison",
+        "/docs/d1-fleet-migrations",
         "/docs",
         "/examples"
       ],
