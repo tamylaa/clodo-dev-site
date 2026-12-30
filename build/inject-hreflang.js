@@ -2,6 +2,13 @@
 /**
  * Phase 4: Inject hreflang tags into i18n pages
  * Adds alternate language links for proper i18n SEO
+ *
+ * Currently a no-op by design: every /i18n/ entry in the manifest is
+ * indexed:false while those pages are untranslated stubs, and the grouping
+ * below only considers indexed entries, so no slug has two language
+ * versions to cross-link. hreflang must point at indexable pages, so this
+ * must stay inert until a locale carries real content - at which point
+ * flipping that locale's entries back to indexed:true re-enables it.
  * 
  * Usage: node build/inject-hreflang.js
  */
@@ -79,7 +86,13 @@ for (const [slug, pages] of Object.entries(pagesBySlug)) {
 console.log(`\n📊 Results:`);
 console.log(`   Pages processed: ${pagesProcessed}`);
 console.log(`   Hreflang added: ${hreflangAdded}`);
-console.log(`   Success rate: ${((hreflangAdded/pagesProcessed)*100).toFixed(1)}%\n`);
+// Guard the divide: with no indexed i18n pages this is 0/0, which printed
+// "Success rate: NaN%" in every CI log and read like a failure.
+if (pagesProcessed === 0) {
+  console.log('   No indexed i18n pages to cross-link - nothing to do.\n');
+} else {
+  console.log(`   Success rate: ${((hreflangAdded / pagesProcessed) * 100).toFixed(1)}%\n`);
+}
 
 function generateHreflangs(currentPage, allVersions) {
   let tags = '';

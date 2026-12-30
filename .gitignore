@@ -36,8 +36,22 @@ Thumbs.db
 .env.*
 public/brevo-secure-config.js
 
+# Local state written by `wrangler pages dev` / `wrangler dev`
+.wrangler/
+
 # Separate projects
+# Each of these is an unrelated git repository that happens to sit inside this
+# working copy. visibility-marketing was committed as a bare gitlink with no
+# .gitmodules entry, which made `git clone --recurse-submodules` abort - and
+# that is exactly how the Cloudflare Pages Git integration clones, so its build
+# failed before it could read a single file. The gitlink is gone; keep them
+# ignored so none of them can be re-added by accident.
 visibility-analytics/
+visibility-analytics-daily-card/
+visibility-analytics-t4-01/
+visibility-marketing/
+visibility-marketing-findings/
+visibility-marketing-reports/
 scripts/analytics/
 
 # Sensitive files

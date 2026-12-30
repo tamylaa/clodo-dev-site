@@ -27,7 +27,8 @@ export function copyAssets() {
     });
 
     // Standard directories – full recursive copy
-    ['icons', 'js', 'demo'].forEach(dir => {
+    // assets/ holds the latency calculator linked from /edge-vs-cloud-computing
+    ['icons', 'js', 'demo', 'assets'].forEach(dir => {
         const src = join('public', dir);
         if (existsSync(src)) copyRecursive(src, join('dist', dir));
     });
