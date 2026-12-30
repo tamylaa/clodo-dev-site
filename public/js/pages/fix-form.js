@@ -20,6 +20,11 @@
                 body: JSON.stringify(Object.fromEntries(new FormData(form))),
             });
             const result = await response.json().catch(() => ({}));
+            if (response.status === 400 && result.error) {
+                // Something to correct, so the reader can try again
+                status.textContent = result.error;
+                return;
+            }
             if (!response.ok) throw new Error(result.error || 'Something went wrong on our side.');
             form.reset();
             status.textContent = 'Thank you. We will reply by email within two working days.';
