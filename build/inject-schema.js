@@ -167,11 +167,6 @@ function generateProductPageSchema(entry, title, description) {
     "applicationCategory": "DeveloperApplication",
     "softwareVersion": "1.0",
     "operatingSystem": "Any",
-    "aggregateRating": {
-      "@type": "AggregateRating",
-      "ratingValue": "4.8",
-      "ratingCount": "100"
-    },
     "offers": {
       "@type": "Offer",
       "priceCurrency": "USD",

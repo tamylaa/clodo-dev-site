@@ -16,11 +16,6 @@
     "name": "Clodo",
     "url": "https://clodo.dev"
   },
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.8",
-    "reviewCount": "200"
-  },
   "operatingSystem": ["OS Independent"],
   "inLanguage": "en",
   "downloadUrl": "https://npmjs.com/package/clodo",
