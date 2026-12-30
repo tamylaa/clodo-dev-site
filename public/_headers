@@ -88,6 +88,20 @@
   ! Cache-Control
   Cache-Control: private, no-cache, no-store, must-revalidate
 
+# i18n STUB PAGES - noindex until they carry real translated content.
+# All 177 pages under /i18n/<locale>/ hold a translated <h1>, the meta
+# description repeated as the only paragraph, and a link home: 32 words of
+# <main> on average against 1,145 for the English original of the same slug.
+# Google treats that shape as a doorway page, and they were 177 of the 219
+# URLs in sitemap.xml, so 81% of what this site submitted for indexing was
+# near-empty. They stay served and crawlable for anyone who lands on one.
+# "follow" is deliberate: the link back to the English page should still pass
+# equity. Do NOT also Disallow /i18n/ in robots.txt - a blocked page cannot be
+# crawled, so this noindex would never be seen and the URLs could stay indexed
+# on links alone. Remove this block when a locale gets real content.
+/i18n/*
+  X-Robots-Tag: noindex, follow
+
 /404.html
   X-Robots-Tag: noindex, nofollow
   ! Cache-Control

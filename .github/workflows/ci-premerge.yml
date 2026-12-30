@@ -9,7 +9,11 @@ on:
 jobs:
   premerge:
     name: Normalize + Static + Smoke
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.56.1 has no browser build for ubuntu-26.04, which
+    # is what ubuntu-latest now resolves to, so `playwright install
+    # --with-deps` fails before any test runs. Revert to ubuntu-latest only
+    # once the pinned Playwright supports the current LTS image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
 
     steps:

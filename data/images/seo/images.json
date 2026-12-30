@@ -205,6 +205,16 @@
     "optimized": {}
   },
   {
+    "id": "og-product.png",
+    "file": "/images/og-product.png",
+    "optimized": {
+      "avif_1x": "/images/og-product-800w.avif",
+      "avif_2x": "/images/og-product-1600w.avif",
+      "webp_1x": "/images/og-product-800w.webp",
+      "webp_2x": "/images/og-product-1600w.webp"
+    }
+  },
+  {
     "id": "optimized_benchmark-discord-shopify-github-1200x675_benchmark-discord-shopify-github-1200x675-1200.png",
     "file": "/images/optimized/benchmark-discord-shopify-github-1200x675/benchmark-discord-shopify-github-1200x675-1200.png",
     "optimized": {
@@ -418,8 +428,8 @@
     "id": "optimized_screenshot-collab-features-1280x720_screenshot-collab-features-1280x720-400.webp",
     "file": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400.webp",
     "optimized": {
-      "avif_2x": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400-1600w.avif",
       "avif_1x": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400-800w.avif",
+      "avif_2x": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400-1600w.avif",
       "webp_1x": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400-800w.webp",
       "webp_2x": "/images/optimized/screenshot-collab-features-1280x720/screenshot-collab-features-1280x720-400-1600w.webp"
     }
@@ -937,6 +947,16 @@
       "avif_2x": "/images/seo/screenshot-collab-features-1280x720-1600w.avif",
       "webp_1x": "/images/seo/screenshot-collab-features-1280x720-800w.webp",
       "webp_2x": "/images/seo/screenshot-collab-features-1280x720-1600w.webp"
+    }
+  },
+  {
+    "id": "v8-isolates-guide.jpg",
+    "file": "/images/v8-isolates-guide.jpg",
+    "optimized": {
+      "avif_1x": "/images/v8-isolates-guide-800w.avif",
+      "avif_2x": "/images/v8-isolates-guide-1600w.avif",
+      "webp_1x": "/images/v8-isolates-guide-800w.webp",
+      "webp_2x": "/images/v8-isolates-guide-1600w.webp"
     }
   }
 ]

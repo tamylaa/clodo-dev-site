@@ -13,5 +13,13 @@ config/tests/playwright-report/trace/
 test-results/
 build/page-check-logs/
 
-# Ignore entire visibility-analytics directory (generated/problematic files)
+# Ignore the unrelated git repositories that sit inside this working copy.
+# They are not part of this project and are absent from a clean CI checkout,
+# so lint passes in CI but collected 2,598 errors from them locally, which made
+# `npm run build` unusable on a developer machine via its prebuild lint.
 visibility-analytics/
+visibility-analytics-daily-card/
+visibility-analytics-t4-01/
+visibility-marketing/
+visibility-marketing-findings/
+visibility-marketing-reports/
