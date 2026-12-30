@@ -219,7 +219,7 @@
             <header class="blog-post__header blog-post__header--compact">
                 <div class="blog-post__meta">
                     <time datetime="2026-12-30" itemprop="datePublished">December 30, 2026</time>
-                    <span class="blog-post__reading-time">18 min read</span>
+                    <span class="blog-post__reading-time">12 min read</span>
                     <span class="blog-post__category">Technical Deep-Dive</span>
                     <span class="blog-post__byline">By <a href="#author-bio">Tamyla</a></span>
                 </div>
@@ -270,8 +270,7 @@
                 <p>It also buys things that are awkward in a shared schema. Per-tenant export and delete
                 become a single operation rather than a careful <code>DELETE</code> with a
                 <code>WHERE</code> clause you have to get right. A runaway tenant cannot exhaust another
-                tenant's storage. Point-in-time restore, which D1 calls Time Travel and retains for 30
-                days, applies to one tenant rather than all of them at once.</p>
+                tenant's storage. Point-in-time restore, which D1 calls Time Travel and retains for 30 days on the paid plan and 7 on the free plan, applies to one tenant rather than all of them at once.</p>
 
                 <p>The bill for all of that arrives the first time you need to change the schema.</p>
 
@@ -345,7 +344,7 @@ done</code></pre>
                 <h2 id="six-failure-modes">Six things that go wrong</h2>
 
                 <p>Every one of these was a real defect in our own fleet migrator, found by running it
-                rather than by reading it. Each is cited to the file and the behaviour we measured. If you
+                rather than by reading it. If you
                 build this yourself, these are the six to check first.</p>
 
                 <h3>1. The API token ends up in the command string &mdash; and in your logs</h3>
@@ -369,8 +368,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                 pasted into a command line. Ours took names straight from a config file into three
                 separate command builders with no validation at all.</p>
 
-                <p>D1 names are constrained, so validation is easy: allowlist the pattern and reject
-                anything else before the name reaches a command or an API call. Which leads to the
+                <p>The fix is small: allowlist a strict name pattern and reject anything else before the name reaches a command or an API call. Which leads to the
                 sharper version of this bug &mdash; we <em>added</em> validation, shipped it, and found
                 the check ran <em>after</em> the Cloudflare API lookup, so an invalid name still caused a
                 network call first. On a dry run the names were never checked at all.</p>
@@ -388,8 +386,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                 <h3>4. The dry run is not dry</h3>
 
                 <p>A <code>--dry-run</code> that writes to disk is not a dry run. Ours created
-                <code>backups/</code>, <code>migrations/</code> and <code>logs/</code>, and appended to an
-                audit log, before printing a word.</p>
+                <code>backups/</code>, <code>migrations/</code> and <code>logs/</code>, and appended to an audit log.</p>
 
                 <p>We fixed it, shipped, and it was still wrong &mdash; because the directories were
                 created in the <em>constructor</em>, which the dry-run guard in the migration method never
@@ -419,8 +416,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
 
                 <h3>The pattern underneath all six</h3>
 
-                <p>Five of these six reported success. None crashed. That is what made them expensive, and
-                it is why the useful check is almost never "does it throw" but "what artifact did it
+                <p>The worst of these did not look like failures. The token leak, the writing dry run and the empty backup all sat behind output that looked normal. That is why the useful check is often not "does it throw" but "what artifact did it
                 leave behind".</p>
 
                 <p>Our test suite was no help, and the reason is worth repeating. The test named
@@ -432,8 +428,9 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
 
                 <h2 id="backup-first">Why backup-before-migrate is the whole argument</h2>
 
-                <p>D1 Time Travel gives you 30 days of point-in-time restore, per database, and it is
-                excellent. It is also the thing you reach for <em>after</em> you know something went
+                <p>wrangler is not careless here. Cloudflare documents that <code>migrations apply</code> captures a backup <em>after</em> applying, and that a migration which errors is rolled back while earlier ones stay applied. What that does not cover is a migration that succeeds and turns out to be wrong.</p>
+
+                <p>For that there is D1 Time Travel: point-in-time restore per database, for 30 days on the paid plan and 7 on the free plan. It is excellent. It is also the thing you reach for <em>after</em> you know something went
                 wrong, one database at a time, which is an awkward position to be in at scale.</p>
 
                 <p>An explicit export before the migration gives you something different: a file, on
@@ -483,12 +480,12 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
                         <tr>
                             <td>A known fleet, migrated deliberately, with a backup of each database first</td>
                             <td><a href="https://www.npmjs.com/package/@tamyla/clodo-framework" rel="noopener">@tamyla/clodo-framework</a></td>
-                            <td>Exports every database before touching it, reports per-database success, failure and skip, and has a dry run that genuinely writes nothing.</td>
+                            <td>For production, exports the databases before migrating by default (<code>--skip-backup</code> turns that off), reports per-database success, failure and skip, and has a dry run that genuinely writes nothing.</td>
                         </tr>
                         <tr>
                             <td>Point-in-time recovery for one database after the fact</td>
                             <td>D1 Time Travel</td>
-                            <td>Built in, 30 days, no tooling required. Reach for this when you already know what broke.</td>
+                            <td>Built in, 30 days on the paid plan (7 on free), no tooling required. Reach for this when you already know what broke.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -502,7 +499,7 @@ command = `CLOUDFLARE_API_TOKEN=${token} npx wrangler d1 migrations apply ${name
 
                 <p>For completeness, the command in our case looks like this:</p>
 
-                <pre><code>npx clodo-service db migrate --config fleet.json --env production --dry-run</code></pre>
+                <pre><code>npx -p @tamyla/clodo-framework clodo-service db migrate --config fleet.json --env production --dry-run</code></pre>
 
                 <p>It shells out to <code>npx wrangler</code>, so it runs in CI or on a laptop, and
                 deliberately not inside a Worker.</p>
