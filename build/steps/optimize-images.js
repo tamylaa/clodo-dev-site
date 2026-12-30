@@ -13,13 +13,19 @@ function walk(dir, cb) {
     }
 }
 
+/**
+ * Copies public/images to dist/images and generates AVIF/WebP variants.
+ *
+ * This must not write data/images/seo/images.json. That file is hand-curated
+ * (alt text, captions, dimensions, roles) and read by later build steps; this
+ * step used to overwrite it with bare file paths on every build, which blanked
+ * hero alt text and left media slots empty.
+ */
 export async function optimizeImages() {
     console.log('[Images] Optimizing images and generating responsive variants...');
     const src = join('public', 'images');
     const dest = join('dist', 'images');
-    const manifestDir = join('data', 'images', 'seo');
-    const manifestPath = join(manifestDir, 'images.json');
-    const manifest = [];
+    let imageCount = 0;
 
     if (!existsSync(src)) { console.log('   ℹ️  No public/images directory found. Skipping image optimization.'); return; }
 
@@ -32,15 +38,12 @@ export async function optimizeImages() {
         const outDir = dirname(outBase);
         mkdirSync(outDir, { recursive: true });
 
-        const entry = { id: rel.replace(/[^a-z0-9-_.]/gi, '_'), file: `/images/${rel}`, optimized: {} };
+        imageCount++;
 
         // Copy original
         try { writeFileSync(join(dest, rel), readFileSync(filePath)); } catch (e) { console.warn('   ⚠️  Failed to copy image', filePath, e.message); }
 
-        if (!sharp) {
-            manifest.push(entry);
-            return;
-        }
+        if (!sharp) return;
 
         // Generate two widths (1x and 2x) as avif + webp
         const widths = [800, 1600];
@@ -54,8 +57,6 @@ export async function optimizeImages() {
                         const avifOut = join(dest, avifName);
                         mkdirSync(dirname(avifOut), { recursive: true });
                         writeFileSync(avifOut, avifBuf);
-                        if (w === 800) entry.optimized.avif_1x = `/images/${avifName}`;
-                        if (w === 1600) entry.optimized.avif_2x = `/images/${avifName}`;
                     } catch (e) {
                         // AVIF may fail on older sharp builds; continue to webp
                         console.warn('   ⚠️  sharp AVIF conversion failed for', filePath, e.message);
@@ -67,26 +68,15 @@ export async function optimizeImages() {
                     const out = join(dest, name);
                     mkdirSync(dirname(out), { recursive: true });
                     writeFileSync(out, buf);
-                    if (w === 800) entry.optimized.webp_1x = `/images/${name}`;
-                    if (w === 1600) entry.optimized.webp_2x = `/images/${name}`;
                 } catch (e) {
                     console.warn('   ⚠️  sharp conversion failed for', filePath, e.message);
                 }
             })());
         });
-
-        manifest.push(entry);
     });
 
     // Wait for all image tasks to finish
     try { await Promise.all(tasks); } catch (e) { /* ignore individual failures already logged */ }
 
-    // Write manifest
-    try {
-        mkdirSync(manifestDir, { recursive: true });
-        writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
-        console.log(`   ✅ Image manifest written to ${manifestPath} (${manifest.length} entries)`);
-    } catch (e) {
-        console.warn('   ⚠️  Failed to write image manifest:', e.message);
-    }
+    console.log(`   ✅ Processed ${imageCount} image file(s)`);
 }

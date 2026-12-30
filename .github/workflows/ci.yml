@@ -91,7 +91,6 @@ jobs:
 
       - name: Run E2E tests
         run: npm run test:e2e
-        continue-on-error: true
         env:
           CI: true
 
@@ -111,10 +110,7 @@ jobs:
         run: npm run check-nav-stability -- http://localhost:8000
 
       - name: Run Lighthouse CI assertions
-        run: npx lhci autorun --config=./config/lighthouserc.js
-        continue-on-error: true
-        env:
-          LHCI_COLLECT_NUMBER_OF_RUNS: 1
+        run: npx lhci autorun --config=./config/lighthouserc.cjs
 
       - name: Stop server
         if: always()

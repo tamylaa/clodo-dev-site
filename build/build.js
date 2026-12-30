@@ -40,7 +40,7 @@ async function main() {
         // 4. Merge into a single asset manifest
         let assetManifest = { ...cssManifest, ...jsManifest };
 
-        // 5. Optimize images -> generates dist/images and data/images/.../images.json
+        // 5. Optimize images -> generates dist/images
         await optimizeImages();
 
         // 6. Run PurgeCSS to remove unused rules from built CSS (best-effort)

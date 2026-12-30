@@ -12,16 +12,13 @@
  * @see https://github.com/GoogleChrome/lighthouse-ci/blob/main/docs/configuration.md
  */
 
-export default {
+// CommonJS on purpose: LHCI ignores an ES module config without an error, then
+// audits the first few dist pages against its default preset instead.
+module.exports = {
   ci: {
     collect: {
-      // Use Vite dev server for development testing
-      startServerCommand: 'npm run dev',
-      startServerReadyPattern: 'ready in',
-      staticDistDir: null,
-      url: [
-        'http://localhost:5173/',
-      ],
+      // CI has already started the built site on this port
+      url: ['http://localhost:8000/'],
       numberOfRuns: 3, // Run 3 times and take median
       settings: {
         preset: 'desktop',
@@ -94,9 +91,8 @@ export default {
     },
     
     upload: {
-      // Target for CI - can be configured for Lighthouse CI server
-      target: 'temporary-public-storage', // Free temporary storage
-      // For production, use: target: 'lhci', serverBaseUrl: 'https://your-lhci-server.com'
+      target: 'filesystem',
+      outputDir: './.lighthouseci/reports',
     },
     
     // Server configuration (if running own LHCI server)
